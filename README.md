@@ -4,6 +4,15 @@ Marketplace personal de Claude Code con mis skills y agentes.
 
 ## Instalar
 
+Desde GitHub, dentro de cualquier sesión de Claude Code:
+
+```text
+/plugin marketplace add goiblas/goiblas-skills
+/plugin install goiblas@goiblas-skills
+```
+
+Después ejecuta `/reload-plugins` o abre una sesión nueva. Las skills aparecen como `/goiblas:<nombre>`.
+
 Desde una copia local:
 
 ```text
@@ -11,12 +20,7 @@ Desde una copia local:
 /plugin install goiblas@goiblas-skills
 ```
 
-Desde GitHub, cuando el repo esté publicado:
-
-```text
-/plugin marketplace add <usuario>/<repo>
-/plugin install goiblas@goiblas-skills
-```
+Para probar cambios sin instalar nada: `claude --plugin-dir ./plugins/goiblas`. Dentro de la sesión, `/reload-plugins` recarga los cambios.
 
 El plugin no fija `version`, así que cada commit cuenta como versión nueva.
 
@@ -31,7 +35,7 @@ En los marketplaces de terceros el auto-update viene apagado, y `marketplace.jso
   {
     "extraKnownMarketplaces": {
       "goiblas-skills": {
-        "source": { "source": "github", "repo": "<usuario>/<repo>" },
+        "source": { "source": "github", "repo": "goiblas/goiblas-skills" },
         "autoUpdate": true
       }
     }
