@@ -1,0 +1,550 @@
+# goiblas-skills
+
+Marketplace personal de Claude Code con mis skills y agentes.
+
+## Instalar
+
+Desde una copia local:
+
+```text
+/plugin marketplace add <ruta-a-esta-carpeta>
+/plugin install goiblas@goiblas-skills
+```
+
+Desde GitHub, cuando el repo esté publicado:
+
+```text
+/plugin marketplace add <usuario>/<repo>
+/plugin install goiblas@goiblas-skills
+```
+
+El plugin no fija `version`, así que cada commit cuenta como versión nueva.
+
+### Actualizar solo
+
+En los marketplaces de terceros el auto-update viene apagado, y `marketplace.json` no tiene ningún campo para encenderlo. Lo enciende quien instala el plugin, de una de estas dos formas:
+
+- En `/plugin`, pestaña **Marketplaces**: elige `goiblas-skills` y activa el auto-update.
+- En `~/.claude/settings.json`:
+
+  ```json
+  {
+    "extraKnownMarketplaces": {
+      "goiblas-skills": {
+        "source": { "source": "github", "repo": "<usuario>/<repo>" },
+        "autoUpdate": true
+      }
+    }
+  }
+  ```
+
+Con el auto-update encendido:
+
+- La comprobación se hace una vez por sesión, en algún momento de los 10 minutos que siguen al primer mensaje.
+- Si hay commits nuevos, aparece `Plugin updated: goiblas · Run /reload-plugins to apply`. Ejecuta `/reload-plugins` para usarlos ya. Si no, se cargan en el siguiente arranque.
+- Desde una copia local no hace falta: el plugin lee los archivos de la carpeta en cada sesión.
+- `DISABLE_AUTOUPDATER=1` o `DISABLE_UPDATES=1` también apagan el auto-update de plugins. Para mantenerlo, añade `FORCE_AUTOUPDATE_PLUGINS=1`.
+
+Para actualizar a mano: `/plugin marketplace update goiblas-skills`.
+
+No pongas `version` en `plugin.json` ni en `marketplace.json`: si la pones, nadie recibe los commits nuevos hasta que la cambies.
+
+## Skills
+
+| Skill | Qué hace |
+|-------|----------|
+| `/goiblas:create-issue` | Registra una idea o un bug como issue de GitHub: aclara lo justo, busca duplicadas y te enseña el borrador. La crea solo cuando lo confirmas. |
+| `/goiblas:implement` | Implementa una issue de GitHub o una tarea en texto: plan, código, revisión y commits locales. Abre el PR solo cuando se lo pides. |
+| `/goiblas:implement-batch` | Implementa varias issues en paralelo, cada una en su worktree, con un solo plan que apruebas al principio. Abre un PR por issue y fusiona sola los que pasan el CI. |
+| `/goiblas:review-pr` | Revisa una PR con un agente de contexto limpio que ejecuta los checks. Arregla en la rama los hallazgos que elijas. Hace push solo cuando se lo pides. |
+| `/goiblas:discovery` | Explora si una idea merece la pena antes de abrir la issue: qué se reutiliza, qué es nuevo, riesgos y preguntas abiertas. Lo publica en un Artifact con un mockup marcado como CONCEPTO. |
+| `/goiblas:local-qa` | Prueba en tu Chrome la app levantada en localhost, a partir de una issue, una PR o lo que le cuentes. Devuelve un informe con capturas por caso. |
+| `/goiblas:dependency-bump` | Analiza una subida de dependencias (Dependabot, Renovate o local): qué cambia, dónde impacta, si los checks lo cubren y qué probar. Comenta en la PR solo si se lo confirmas. |
+
+## `/goiblas:create-issue`
+
+```text
+/goiblas:create-issue el total del carrito no aplica el cupón con dos productos iguales
+/goiblas:create-issue
+```
+
+Sin argumento usa lo que se esté hablando en la conversación. Solo se lanza a mano.
+
+### Flujo
+
+```text
+entrada → repo → aclarar lo justo → duplicadas y etiquetas → BORRADOR (lo confirmas) → crear
+```
+
+| Fase | Qué pasa |
+|------|----------|
+| 0–1 | Recoge la petición y comprueba el repo: que admite issues, si es público y si es un fork. |
+| 2 | Decide el tipo (bug, mejora, investigación o técnica) y pregunta solo lo que cambia la issue. Si la petición es demasiado vaga, para sin borrador. |
+| 3 | Compara con las issues abiertas y busca entre las cerradas. Elige etiquetas entre las que ya tiene el repo. |
+| 4 | Te enseña el borrador completo y espera. |
+| 5 | Con tu "sí", crea la issue y te da la URL y el comando para implementarla. |
+
+### Qué lleva la issue
+
+- **Contexto**, de 1 a 3 frases, y **criterios de aceptación** como casillas. `implement` toma esos criterios como la verdad.
+- Un bug lleva además los pasos para reproducirlo y qué se esperaba frente a qué pasa.
+- Una investigación lleva la pregunta y los criterios de salida, en lugar de criterios de aceptación.
+- Cuenta el qué, no el cómo: el enfoque y los archivos se deciden en el plan de `implement`.
+- Va en el idioma de las issues que ya tiene el repo. Si no tiene ninguna, en español.
+- Si el repo tiene plantillas de issue, sigue la que encaje.
+
+### Punto de control
+
+Uno: confirmar el borrador. Sin tu "sí" no se escribe nada en GitHub.
+
+Además, la skill no preaprueba `gh issue create`. Salvo que tu configuración de permisos ya lo permita, Claude Code te pedirá permiso al ejecutarlo.
+
+### Qué no hace
+
+- Editar, comentar o cerrar issues que ya existen.
+- Crear etiquetas, o asignar milestones, proyectos o personas.
+- Crear issues en un repo distinto del actual.
+
+### Requisitos
+
+- `gh` con sesión iniciada (`gh auth status`).
+- Lanzarla desde una copia local de un repo con remoto en GitHub.
+
+## `/goiblas:implement`
+
+```text
+/goiblas:implement 123
+/goiblas:implement https://github.com/owner/repo/issues/123
+/goiblas:implement añadir un botón para copiar el enlace
+/goiblas:implement 123 --model fable --effort high
+```
+
+Solo se lanza a mano. Claude no la activa por su cuenta.
+
+### Modelo y esfuerzo
+
+Sin flags, los dos agentes usan el modelo de la sesión. Para una tarea concreta:
+
+- `--model <opus|sonnet|haiku|fable>`: modelo del executor y del reviewer.
+- `--effort <low|medium|high|xhigh|max>`: esfuerzo de razonamiento de los dos.
+
+Los flags no afectan al plan, que se hace en la conversación principal. Para planificar con otro modelo, cámbialo con `/model` antes de lanzar la skill.
+
+### Flujo
+
+```text
+preparar → leer la tarea → detectar checks → PLAN (lo apruebas)
+   → rama → executor ⇄ reviewer (máx. 3 vueltas) → commits locales → PARA
+   → "crea el PR" → push + PR
+```
+
+| Fase | Quién | Qué pasa |
+|------|-------|----------|
+| 0–3 | conversación principal | Lee la issue, comprueba el estado de git y detecta los comandos de lint, typecheck y test. |
+| 4 | conversación principal | Plan Mode. Te pregunta las dudas que cambian el plan y esperas a aprobarlo. |
+| 5–6 | conversación principal | Crea la rama `tipo/issue-resumen` y convierte el plan en un JSON para los agentes. |
+| 7 | `task-executor` | Escribe el código y los tests, y pasa los checks hasta que salen limpios. |
+| 8 | `task-reviewer` | Revisa con contexto limpio. Los problemas críticos se arreglan solos. Los opcionales los eliges tú. |
+| 9–10 | conversación principal | Commits atómicos en local y lista de lo que hay que probar a mano. |
+| 11 | conversación principal | Solo si lo pides: push y PR con `Closes #N`. |
+
+### Puntos de control
+
+Hay tres momentos en los que la skill espera tu decisión:
+
+1. Aprobar el plan.
+2. Elegir qué warnings y sugerencias del reviewer se arreglan.
+3. Pedir el PR.
+
+Además, la skill no preaprueba `git push` ni `gh pr create`. Salvo que tu configuración de permisos ya los permita, Claude Code te pedirá permiso al ejecutarlos.
+
+### Prueba en navegador
+
+Solo en proyectos con Playwright (`playwright.config.*` o la dependencia `@playwright/test`).
+
+- El plan dice si la tarea lleva prueba en navegador, para qué criterios y con qué comando. Al aprobar el plan la autorizas.
+- El executor escribe un test end-to-end imitando uno que ya exista, de donde saca cómo iniciar sesión, y lanza solo ese test con `--trace on`.
+- El informe final da la ruta de la traza. Se abre con `playwright show-trace <ruta>`.
+- Si el test no se puede ejecutar por el entorno (servidor, base de datos, navegadores sin instalar), queda como "no ejecutada" y el flujo sigue.
+
+Vídeo: Playwright no tiene opción de línea de comandos para grabarlo. Para tenerlo, activa `video: 'on'` en el `use` de la configuración de Playwright del proyecto. La skill no cambia esa configuración.
+
+### Ramas
+
+La skill crea la rama sola, sin pedir confirmación:
+
+- Si ya estás en la rama de la issue (`feat/123-…` o `123-…`), sigue en ella.
+- Si esa rama existe pero estás en otra, cambia a ella.
+- Si no existe, crea `tipo/issue-resumen` desde la rama por defecto actualizada, estés donde estés.
+
+Las reglas del proyecto se leen de su `CLAUDE.md`. No hace falta ningún archivo de reglas aparte.
+
+### Requisitos
+
+- `git`
+- `gh` con sesión iniciada (`gh auth status`). Sin él, la skill funciona pero no lee issues ni abre PR.
+
+### Adaptarla a un proyecto
+
+La skill detecta los comandos a partir de `package.json`. Si un proyecto usa otros, escríbelos en su `CLAUDE.md` y tendrán prioridad:
+
+```markdown
+## Checks
+
+- lint: `pnpm lint`
+- typecheck: `pnpm typecheck`
+- test: `pnpm vitest run`
+```
+
+Las reglas de arquitectura del proyecto también van en su `CLAUDE.md`. Los dos agentes lo reciben automáticamente.
+
+## `/goiblas:implement-batch`
+
+```text
+/goiblas:implement-batch 12 15 18
+/goiblas:implement-batch 12 15 --parallel 2
+/goiblas:implement-batch 12 15 18 --model sonnet --effort high
+```
+
+Solo se lanza a mano. Es la única skill del plugin que hace push, abre PR y fusiona sin pedírtelo en cada paso: lo autorizas una vez, al aprobar el plan.
+
+- De 1 a 6 issues por ejecución. Solo issues, no texto libre: créalas antes con `/goiblas:create-issue`.
+- `--parallel <1-4>`: cuántas se trabajan a la vez. Por defecto 3.
+- `--model` y `--effort` funcionan igual que en `implement`.
+
+### Flujo
+
+```text
+preparar → leer las issues → PLAN CONJUNTO (lo apruebas)
+   → cada issue en su worktree: executor ⇄ reviewer (máx. 3 vueltas) → commits → push + PR
+   → CI → fusión de una en una → borrar worktree y rama
+   → informe
+```
+
+| Fase | Quién | Qué pasa |
+|------|-------|----------|
+| 0–3 | conversación principal | Lee las issues y deja fuera las cerradas y las que ya tienen rama o PR. Detecta los checks, si hay CI y el método de fusión del repo. |
+| 4 | conversación principal | Plan Mode. Un solo plan con una ficha por issue y los choques entre ellas. Es la única parada. |
+| 5 | conversación principal | Guarda el plan y el estado en disco, para aguantar una ejecución larga. |
+| 6 | `task-executor` y `task-reviewer` | Cada issue se implementa y se revisa en su worktree. Se arreglan solos los problemas críticos y los warnings. |
+| 6 | conversación principal | Commits, push, PR, espera del CI, fusión y limpieza. |
+| 7 | conversación principal | Informe con el resultado de cada issue y lo que te toca a ti. |
+
+### Qué apruebas con el plan
+
+- Una ficha por issue: criterios de aceptación, enfoque, archivos, tests, commits y rama.
+- Los **choques**: dos issues que tocan el mismo archivo, que añaden dependencias o que añaden una migración no van a la vez. La segunda espera a que la primera esté fusionada y sale de la base ya actualizada.
+- Qué issues se fusionan solas (`automática`) y cuáles se quedan en PR abierto (`manual`). Puedes cambiarlo antes de aprobar.
+- La lista literal de lo que autorizas: ramas, worktrees, push, PR, fusión y borrado de lo fusionado.
+
+Después del plan no pregunta nada más. Una issue que se atasca se queda parada con su motivo y las demás siguen.
+
+### Cuándo no fusiona sola
+
+Una issue se queda en PR abierto si:
+
+- El repo no tiene CI, o la issue no tiene ningún check.
+- Las reglas del proyecto piden tu confirmación antes de fusionar.
+- Toca migraciones o borra datos, autenticación, permisos, pagos, secretos, CI, despliegue o infraestructura.
+- Cambia una API o un formato que usan otros.
+- Tras 3 vueltas quedan warnings sin arreglar.
+
+Para que nunca fusione sola en un proyecto, escribe en su `CLAUDE.md` que las fusiones necesitan tu confirmación.
+
+### Comprobaciones antes de cada fusión
+
+Se fusiona de una en una. Antes de cada una:
+
+1. Si la base ha cambiado desde que pasó el CI de ese PR, pone la rama al día (`gh pr update-branch`) y espera al CI otra vez. Así el verde es del código tal como va a quedar.
+2. El PR sigue abierto, no es draft y no tiene cambios pedidos.
+3. La rama está en el mismo commit que se revisó. Si alguien ha subido algo más, no fusiona.
+4. No hay conflictos y ninguna regla de la rama lo impide.
+5. Todos los checks están en verde.
+
+Nunca usa `--admin`, `--force` ni `--no-verify`, y nunca resuelve un conflicto a mano.
+
+### Si el CI falla
+
+- **Lo causa el PR** → lo arregla, hasta 2 veces, y el arreglo pasa por el revisor.
+- **Ya fallaba en la rama base** → deja el PR abierto y lo dice. No arregla la base.
+- **Fallo pasajero** (red, tiempo agotado) → relanza los jobs fallidos una vez.
+
+### Reanudar
+
+El estado son archivos `.claude/worktrees/.implement-batch.*`. Si la sesión se corta, lanza la skill otra vez: detecta la ejecución a medias y te ofrece reanudarla.
+
+### Permisos
+
+La skill preaprueba sus comandos de git y `gh`, pero Claude Code solo mantiene esa preaprobación hasta tu siguiente mensaje. Después depende de tu configuración:
+
+- Con el modo de permisos automático, corre sin pararse.
+- Sin él, te pedirá permiso en el push, en el PR y en la fusión. Para evitarlo, añade reglas en `.claude/settings.local.json` del proyecto:
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "Bash(git fetch *)",
+      "Bash(git ls-files *)",
+      "Bash(git worktree list *)",
+      "Bash(git worktree add *)",
+      "Bash(git worktree remove *)",
+      "Bash(git branch -d *)",
+      "Bash(git push origin --delete *)",
+      "Bash(git -C * status *)",
+      "Bash(git -C * diff *)",
+      "Bash(git -C * log *)",
+      "Bash(git -C * rev-parse *)",
+      "Bash(git -C * merge-base *)",
+      "Bash(git -C * add *)",
+      "Bash(git -C * commit *)",
+      "Bash(git -C * pull --ff-only *)",
+      "Bash(git -C * push -u origin *)",
+      "Bash(gh issue view *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr checks *)",
+      "Bash(gh pr update-branch *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh run view *)",
+      "Bash(gh run list *)",
+      "Bash(gh run rerun *)",
+      "Bash(sleep *)",
+      "Bash(tar --null -T - -cf -)",
+      "Bash(tar -xf - -C *)",
+      "Bash(pnpm install --frozen-lockfile)"
+    ]
+  }
+}
+```
+
+- Cambia la última por el comando de instalación de tu gestor de paquetes.
+- Las reglas `git -C * …` están sin probar: la documentación dice que el `*` puede ir en medio del patrón, pero no trae ningún ejemplo con `-C`. Si te sigue pidiendo permiso en esos comandos, es esto.
+- Valen para cualquier sesión de Claude Code en ese proyecto, no solo para esta skill. Con `Bash(gh pr merge *)` permitido, Claude puede fusionar un PR sin preguntarte siempre que algo se lo pida.
+
+Los agentes ejecutan los checks con `cd <worktree> && <comando>`. Si hoy `implement` te pide permiso para `pnpm lint`, aquí también.
+
+### Límites
+
+- **No hay prueba en navegador.** Varias copias del proyecto arrancando su servidor chocan en el puerto. Si una issue la necesita, usa `implement`.
+- **Recursos compartidos.** Si tus tests usan la misma base de datos o el mismo puerto, lanza con `--parallel 1` o define los comandos de worktree del proyecto.
+- **CI.** Cada PR puede pasar el CI dos veces: al abrirse y al ponerse al día antes de fusionar.
+- **Repos públicos.** El texto de una issue llega a los agentes y nadie mira antes de fusionar. Lee las issues antes de pasarlas.
+- **La copia principal no se toca.** Para tener lo fusionado, haz `git pull` en la rama base.
+
+### Adaptarla a un proyecto
+
+Además de los checks (como en `implement`), el `CLAUDE.md` del proyecto puede definir cómo se crea y se borra un worktree. Hace falta si un worktree necesita algo más que `git worktree add` y las dependencias: una base de datos propia o puertos distintos.
+
+```markdown
+## Worktrees
+
+- crear: `pnpm worktree:new <rama> <base>`
+- borrar: `pnpm worktree:rm <rama>`
+```
+
+Sin esa sección, la skill crea el worktree en `.claude/worktrees/`, instala las dependencias según el lockfile y copia los archivos que liste `.worktreeinclude`. Ese archivo va en la raíz, con la sintaxis de `.gitignore`, y sirve para los `.env`:
+
+```text
+.env
+.env.local
+```
+
+### Requisitos
+
+- `git` y `gh` con sesión iniciada, y permiso de escritura en el repo.
+- Lanzarla desde la copia principal del repo, no desde un worktree.
+
+## `/goiblas:review-pr`
+
+```text
+/goiblas:review-pr
+/goiblas:review-pr 42
+/goiblas:review-pr https://github.com/owner/repo/pull/42
+/goiblas:review-pr 42 --model fable --effort high
+```
+
+Sin número revisa la PR de la rama actual. Solo se lanza a mano.
+
+Los flags `--model` y `--effort` funcionan igual que en `implement`.
+
+### Flujo
+
+```text
+preparar → checkout de la PR → detectar checks → pr-reviewer → INFORME (eliges)
+   → executor ⇄ pr-reviewer (máx. 3 vueltas) → commits locales → PARA
+   → "súbelo" → push
+```
+
+| Fase | Quién | Qué pasa |
+|------|-------|----------|
+| 0–2 | conversación principal | Lee los datos de la PR, se coloca en su rama y detecta los comandos de lint, typecheck y test. |
+| 3 | `pr-reviewer` | Revisa con contexto limpio: lee el cambio, ejecuta los checks y comprueba lo que afirma la descripción. |
+| 4 | conversación principal | Te enseña el informe y espera a que digas qué hallazgos arreglar. |
+| 5 | `task-executor` | Arregla solo los hallazgos elegidos y pasa los checks. |
+| 6 | `pr-reviewer` | Uno nuevo comprueba que cada arreglo resuelve su hallazgo, que no rompe nada que antes funcionara y que cada descarte está probado. |
+| 7–8 | conversación principal | Un commit por arreglo, en local, y lista de lo que hay que probar a mano. |
+| 9 | conversación principal | Solo si lo pides: push a la rama de la PR. |
+
+### Puntos de control
+
+1. Elegir qué hallazgos se arreglan: "todos", "los críticos", "C1 y W2" o "ninguno".
+2. Pedir el push.
+
+La skill nunca escribe en la PR: ni comentarios, ni aprobación, ni merge.
+
+### Contexto limpio
+
+El revisor es un sub-agente y arranca en blanco: recibe el número de la PR, el commit base y los checks. No ve la conversación, así que puedes lanzar la skill en el mismo chat donde implementaste el cambio.
+
+### Hallazgos
+
+Cada hallazgo trae el archivo y la línea, con qué entrada falla y qué ve el usuario.
+
+- `CRITICAL`: rompe algo o hace fallar un check. Lleva evidencia `VERIFICADO` o `SIN VERIFICAR`.
+- `WARNING`: puede dar problemas, incumple una regla del proyecto o la descripción afirma algo que el código no hace.
+- `SUGGESTION`: mejora de calidad.
+
+Un hallazgo `SIN VERIFICAR` se arregla empezando por el test que lo reproduce. Si el test pasa sin cambiar nada, el hallazgo era falso y se descarta. Antes de darlo por descartado, el revisor comprueba que ese test usa justo el caso del hallazgo. Si no, vuelve a la lista de arreglos.
+
+### Checks que ya fallaban
+
+El revisor guarda qué tests y qué errores fallaban antes de arreglar nada.
+
+- Esos fallos no se tocan, salvo que un hallazgo elegido los pida.
+- Solo cuenta como roto por un arreglo un fallo que no estaba en esa lista.
+- Límite: con más de 30 fallos en un check la lista va por archivo. Ahí no se ve un arreglo que quita un error y mete otro en el mismo archivo.
+
+### Requisitos
+
+- `git` y `gh` con sesión iniciada.
+- Lanzarla desde una copia local del repo de la PR, con las dependencias instaladas. Sin ellas los checks quedan como "no ejecutado" y la revisión es solo de lectura: una PR sin hallazgos sale entonces como "solo leída", no como "limpia".
+
+## `/goiblas:discovery`
+
+```text
+/goiblas:discovery exportar el historial de pedidos a CSV
+/goiblas:discovery 57
+```
+
+Acepta la idea en texto o el número de una issue. Solo se lanza a mano.
+
+### Flujo
+
+```text
+entender la idea → investigar el código → capturas reales (si la app está levantada) → mockup → informe → Artifact
+```
+
+- **El informe es lo importante**: qué se reutiliza (con ruta de archivo), qué es nuevo, riesgos y preguntas abiertas. No te dice si es viable: eso lo decides tú.
+- **El mockup replica la pantalla real** con los estilos del proyecto y añade solo lo que cambia. Lleva siempre la etiqueta CONCEPTO.
+- Las capturas son opcionales: sin la app levantada, el Artifact sale solo con el mockup.
+- Termina con el comando para abrir la issue con `/goiblas:create-issue`.
+
+### Qué no hace
+
+- Editar código, arrancar la app ni crear la issue.
+
+### Requisitos
+
+- La extensión Claude in Chrome, solo para las capturas.
+
+## `/goiblas:local-qa`
+
+```text
+/goiblas:local-qa 42
+/goiblas:local-qa mira cómo queda el formulario de alta en móvil
+/goiblas:local-qa
+```
+
+Sin argumento prueba la rama actual: su issue si el nombre empieza por el número, o su diff. Solo se lanza a mano.
+
+### Flujo
+
+```text
+entrada → app levantada → plan de casos → recorrido con evidencia → informe
+```
+
+- Un caso por criterio de aceptación, más los casos límite que el diff podría romper.
+- Cada PASS o FAIL lleva evidencia: una captura, una petición con su status o un dato releído tras recargar.
+- Veredicto: OK, OK con observaciones, hay que arreglar o bloqueado.
+
+### Límites
+
+- **Solo localhost.** Usa tu Chrome real, así que no navega a ningún otro dominio.
+- No arranca la app: si no responde, te dice qué comando la levanta.
+- Si la app pide sesión, la inicias tú en la pestaña. Nunca escribe contraseñas.
+- No publica nada en la PR ni en la issue.
+
+### Requisitos
+
+- La extensión Claude in Chrome conectada.
+- `gh` con sesión iniciada para leer issues y PR (opcional con texto libre).
+
+## `/goiblas:dependency-bump`
+
+```text
+/goiblas:dependency-bump 88
+/goiblas:dependency-bump
+```
+
+Sin argumento usa la PR de la rama actual o, si no tiene, los cambios locales. Solo se lanza a mano.
+
+### Qué responde
+
+| Eje | Qué mira |
+|-----|----------|
+| Qué cambia | El lockfile (no el título de la PR), el changelog de cada versión intermedia y otros paquetes movidos. |
+| Radio de impacto | Dónde se importa, qué partes del paquete se usan y si el riesgo está en ejecución o en el build. |
+| Prueba manual | Si los workflows de CI cubren la zona afectada. Un CI en verde que no la prueba no cuenta. |
+| Confianza | Nota y porcentaje, con la incertidumbre concreta que queda. |
+
+### Punto de control
+
+Uno: comentar el informe en la PR. Sin tu "sí" no escribe nada en GitHub.
+
+### Qué no hace
+
+- Instalar, tocar el lockfile, aprobar ni mergear.
+
+### Requisitos
+
+- `gh` con sesión iniciada. Para paquetes de npm, `npm` para encontrar el repo de origen.
+
+## Desarrollo
+
+```bash
+bash scripts/ci-checks.sh               # lanza las mismas comprobaciones que el CI
+claude --plugin-dir ./plugins/goiblas   # carga el plugin sin instalarlo
+```
+
+Dentro de una sesión, `/reload-plugins` recarga los cambios.
+
+### Comprobaciones
+
+`.github/workflows/validate.yml` ejecuta `scripts/ci-checks.sh` en cada PR y en cada push a `main`:
+
+- `check-references.mjs`: falla si una mención `goiblas:<nombre>` apunta a una skill o un agente que no existe. Por ejemplo, al renombrar una skill sin actualizar las que la llaman.
+- `claude plugin validate` del plugin y del marketplace. Va sin `--strict` porque ese modo falla por no tener `version`, y no la ponemos a propósito.
+
+Para añadir una comprobación, añádela a `ci-checks.sh`. El workflow la recoge solo.
+
+## Estructura
+
+```text
+.claude-plugin/marketplace.json     lista de plugins del marketplace
+.github/workflows/validate.yml      CI: lanza scripts/ci-checks.sh
+scripts/ci-checks.sh                todas las comprobaciones del repo
+scripts/check-references.mjs        comprueba las menciones goiblas:<nombre>
+plugins/goiblas/
+  .claude-plugin/plugin.json        manifiesto del plugin
+  skills/create-issue/SKILL.md      registra una petición como issue de GitHub
+  skills/implement/SKILL.md         orquesta la implementación de una tarea
+  skills/implement-batch/SKILL.md   orquesta varias issues en paralelo, hasta la fusión
+  skills/review-pr/SKILL.md         orquesta la revisión de una PR
+  skills/discovery/SKILL.md         explora una idea y publica un Artifact
+  skills/local-qa/SKILL.md          prueba la app en localhost con Chrome
+  skills/dependency-bump/SKILL.md   analiza una subida de dependencias
+  agents/task-executor.md           agente que implementa y arregla
+  agents/task-reviewer.md           agente que revisa lo que hacen implement e implement-batch
+  agents/pr-reviewer.md             agente que revisa una PR
+```

@@ -1,0 +1,40 @@
+# goiblas-skills
+
+Marketplace personal de Claude Code con un solo plugin, `goiblas`. Qué hace cada skill y cómo se instala está en `README.md`.
+
+## Idioma
+
+- Skills, agentes, `README.md` y este archivo se escriben en español.
+- Identificadores, código, nombres de archivo y commits de este repo, en inglés. Commits atómicos con conventional commits.
+- Lo que generan las skills: código, ramas y commits en inglés. Título y cuerpo de la PR en español.
+
+## Versiones
+
+No pongas `version` en `plugin.json` ni en `marketplace.json`. Sin ella, cada commit cuenta como versión nueva y el auto-update la recoge. Con ella, nadie recibe cambios hasta que la subas a mano.
+
+Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta de `version`.
+
+## Skills
+
+- Cada skill vive en `plugins/goiblas/skills/<nombre>/SKILL.md`. El nombre de la carpeta es su nombre: `goiblas:<nombre>`.
+- En el encabezado YAML:
+  - `name` igual a la carpeta.
+  - `description` en español: qué hace y qué no hace nunca sin confirmación.
+  - `argument-hint` con los argumentos que acepta.
+  - `disable-model-invocation: true`: las skills solo se lanzan a mano.
+  - `allowed-tools` con patrones concretos, como `Bash(gh pr view *)`. Nunca `Bash(*)` ni comodines amplios.
+- Lo que escribe fuera del repo (push, PR, issues, comentarios) solo pasa después de un punto de control explícito con el usuario.
+
+## Agentes
+
+- Cada agente vive en `plugins/goiblas/agents/<nombre>.md` y lo lanza una skill. Su `description` dice cuál.
+- `model: inherit`, porque el modelo lo decide la skill que lo lanza: el de `--model` si se pasa, o el de la sesión.
+- `tools` con lo mínimo. Los agentes no tocan git ni escriben en GitHub: eso lo hace la skill.
+
+## Al cambiar algo
+
+- Si renombras una skill o un agente, actualiza todas sus menciones `goiblas:<nombre>`. `scripts/check-references.mjs` falla si queda alguna rota.
+- Si añades una skill o cambias su comportamiento, actualiza `README.md`: la tabla de skills, la sección de la skill y «Estructura».
+- Antes de hacer commit, ejecuta `bash scripts/ci-checks.sh`. Es lo mismo que lanza el CI.
+- Una comprobación nueva va en `scripts/ci-checks.sh`. El workflow la recoge sola.
+- Para probar sin instalar: `claude --plugin-dir ./plugins/goiblas`. Dentro de la sesión, `/reload-plugins` recarga los cambios.

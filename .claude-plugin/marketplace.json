@@ -1,0 +1,16 @@
+{
+  "name": "goiblas-skills",
+  "owner": {
+    "name": "goiblas"
+  },
+  "metadata": {
+    "description": "Marketplace personal de Claude Code con skills y agentes para proyectos web."
+  },
+  "plugins": [
+    {
+      "name": "goiblas",
+      "source": "./plugins/goiblas",
+      "description": "Skills y agentes personales para explorar ideas, crear issues, implementar tareas, probar en local y revisar PR y subidas de dependencias en proyectos web."
+    }
+  ]
+}
