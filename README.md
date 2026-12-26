@@ -635,7 +635,7 @@ preparar → intentar romperla ⇄ arreglar (máx. 20 rondas) → CI → veredic
 
 **Cuando te necesita,** deja en la PR una lista de puntos. Cada uno dice dónde mirar, por qué te lo pide, los pasos, una pregunta concreta, qué haría la revisión y, si se ve, una captura o un vídeo. Puedes contestar en el chat o en la PR, también desde el móvil: la sesión espera casi dos horas.
 
-**Cuando fusiona, cierra todo:** actualiza la rama base en local, borra la rama y las carpetas de la PR, ejecuta lo que diga `## Al fusionar` y, dentro de [Herdr](https://herdr.dev), cierra el panel y la sesión de Claude. Si hay cambios sin commitear o algo falla, no lo toca, no cierra y te lo dice.
+**Cuando fusiona, cierra todo:** actualiza la rama base en local, borra la rama y las carpetas de la PR, instala dependencias y aplica las migraciones pendientes en tu base de datos local si hace falta, o lo que diga `## Al fusionar`, y, dentro de [Herdr](https://herdr.dev), cierra el panel y la sesión de Claude. Si hay cambios sin commitear o algo falla, no lo toca, no cierra y te lo dice.
 
 **Bugs que ya estaban:** crea su tarea, 3 como mucho, y no los arregla en esta PR.
 

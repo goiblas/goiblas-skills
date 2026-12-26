@@ -2,12 +2,12 @@
 // Applies a review written by the review skill to its PR.
 //
 // Usage:
-//   review.mjs decide  --file <review.json>
+//   review.mjs decide  --file <review.json> [--dry-run --session <id>]
 //   review.mjs publish --file <review.json> --session <id>
 //   review.mjs watch   --file <review.json> --minutes <n>
 //   review.mjs merge   --file <review.json> --session <id> [--method squash|merge|rebase] [--confirmed]
 //
-// decide only reads. publish comments what the user has to look at. merge decides again with the
+// decide only reads. With --dry-run it is the end of the review, so it records the events. publish comments what the user has to look at. merge decides again with the
 // live state, merges only if nothing blocks it, and comments the summary.
 // watch waits until the user answers in the PR, merges it or closes it, and prints which.
 // --confirmed is for an explicit yes from the user: it waives questions, never broken checks.
@@ -82,7 +82,7 @@ async function record(review, session, events) {
   }
 }
 
-function decisionEvents(review, decision) {
+function decisionEvents(review, decision, extra = {}) {
   return [
     ...review.findings.map(({ severity, category, status, rounds, foundBy, proven }) => ({
       type: "review.finding",
@@ -108,6 +108,7 @@ function decisionEvents(review, decision) {
         uiChanged: review.ui.changed,
         viewports: review.ui.viewports,
         media: mediaPaths(review).length,
+        ...extra,
       },
     },
   ];
@@ -150,6 +151,7 @@ try {
       method: { type: "string" },
       minutes: { type: "string", default: "115" },
       confirmed: { type: "boolean", default: false },
+      "dry-run": { type: "boolean", default: false },
     },
   });
   values = parsed.values;
@@ -158,7 +160,7 @@ try {
     throw new Error("Usage: review.mjs <decide|publish|watch|merge>");
   }
   if (!values.file) throw new Error("--file is required");
-  if (["publish", "merge"].includes(command) && !values.session) throw new Error("--session is required");
+  if ((["publish", "merge"].includes(command) || values["dry-run"]) && !values.session) throw new Error("--session is required");
   const content = JSON.parse(readFileSync(values.file, "utf8"));
   validateReview(content);
   review = content;
@@ -171,6 +173,7 @@ try {
     console.log(JSON.stringify(await watch(review, Number(values.minutes)), null, 2));
   } else if (command === "decide") {
     console.log(JSON.stringify(decision, null, 2));
+    if (values["dry-run"]) await record(review, values.session, decisionEvents(review, decision, { dryRun: true }));
   } else if (command === "publish") {
     if (!["confirm", "human-review"].includes(decision.outcome)) {
       throw new Error(`nothing to ask the user: the outcome is "${decision.outcome}"`);

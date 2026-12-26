@@ -76,6 +76,17 @@ test("after a merge, back to an updated main without the branch or the reviewer'
   assert.ok(!existsSync(join(repo, ".claude/worktrees/review-7")));
 });
 
+test("works from inside the reviewer's copy, which it deletes", () => {
+  const { repo, git, run } = setup();
+  const copy = join(repo, ".claude/worktrees/review-7");
+  git(repo, "worktree", "add", "-q", "--detach", copy, "HEAD");
+  const result = run("clean", { cwd: copy });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.json.problems, []);
+  assert.equal(git(repo, "branch", "--list", "feat/x"), "");
+  assert.ok(existsSync(join(repo, "squashed.txt")));
+});
+
 test("never throws away uncommitted or unpushed work", () => {
   const dirty = setup();
   writeFileSync(join(dirty.repo, "x.txt"), "sin guardar");

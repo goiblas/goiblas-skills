@@ -85,6 +85,7 @@ gh pr view <PR> --json number,title,url,state,isDraft,author,baseRefName,headRef
 **Dos carpetas:**
 
 - `COPY`, para el revisor. Ahí puede romper cosas sin tocar tu trabajo: `git worktree add --detach .claude/worktrees/review-<PR> <headRefOid>`. Instala las dependencias con el lockfile y copia lo que liste `.worktreeinclude`, sin enseñar su contenido.
+  No hagas `cd` a `COPY`: trabaja con rutas absolutas o `git -C`, porque al cerrar se borra.
 - `WORKDIR`, donde se arregla: la carpeta que ya tenga abierta la rama, si está limpia y en `headRefOid`. Si nadie la tiene abierta, crea `.claude/worktrees/pr-<PR>` cuando haya algo que arreglar. Si está abierta con cambios o commits sin subir, para y dilo. Nunca `--force`.
 
 Asegúrate de que git ignora `.claude/worktrees/`. Si no, añádelo al `info/exclude` de `git rev-parse --git-common-dir`.
@@ -146,12 +147,14 @@ Acaba cuando no quede nada abierto. Marca `stuck` si llegas al máximo de rondas
 
 ## Fase 4 — CI
 
+Si `HAS_CI` es `false`, sáltate esta fase.
+
 En segundo plano: `sleep 30 && gh pr checks <PR> -R <REPO> --watch --fail-fast --interval 30`.
 
 - **Falla por el cambio** → es un fallo `critical`, con `foundBy` `ci`. Fase 3.
 - **Ya fallaba en la rama base** → no lo arregles. Marca `stuck` y dilo en el resumen.
 - **Fallo pasajero** → relanza los jobs fallidos una sola vez.
-- **Tres intentos sin ningún check** → `hasCi` es `false`.
+- **El repo tiene CI, pero tras tres intentos no aparece ningún check** → `hasCi` es `false`.
 
 ## Fase 5 — Veredicto
 
@@ -189,7 +192,7 @@ El script cruza el veredicto con el estado real de la PR. No discutas su resulta
 
 Tras un push tuyo o `update`, actualiza `headSha` solo si has comprobado que esos commits son los que esperabas.
 
-**Con `--dry-run`**, enseña la decisión y los puntos en el chat y termina.
+**Con `--dry-run`**, añade al comando `--dry-run --session "${CLAUDE_SESSION_ID}"`, que registra los eventos. Enseña la decisión y los puntos en el chat, borra `COPY` y termina.
 
 **Fusionar:**
 

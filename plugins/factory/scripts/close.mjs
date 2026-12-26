@@ -55,6 +55,7 @@ function clean(pr, number) {
   };
 
   // The reviewer's copy is disposable by contract. The other folder is not.
+  // The session may be inside it: from here on, only main.path is sure to exist.
   const own = join(main.path, ".claude", "worktrees");
   const copy = join(own, `review-${number}`);
   if (existsSync(copy)) {
@@ -67,7 +68,7 @@ function clean(pr, number) {
   attempt(() => git(main.path, "fetch", "origin", base));
 
   let leftForHerdr = false;
-  const holder = isCrossRepository ? undefined : worktrees(cwd).find((tree) => tree.branch === branch);
+  const holder = isCrossRepository ? undefined : worktrees(main.path).find((tree) => tree.branch === branch);
   if (holder && branch !== base) {
     attempt(() => {
       if (!isClean(holder.path)) throw new Error(`${holder.path} tiene cambios sin commitear: no se toca`);

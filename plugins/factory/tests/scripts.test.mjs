@@ -164,6 +164,14 @@ test("gives the folder of a run, inside FACTORY_HOME", () => {
   assert.equal(run("event.mjs", ["dir", "runs", "../x"]).status, 1);
 });
 
+test("a task created by a review belongs to that review", async () => {
+  record("review.started", "--data", '{"pr":1}');
+  record("task.created", "--data", '{"source":"review"}');
+  const [started, created] = await events();
+  assert.equal(created.run_id, started.run_id);
+  assert.notEqual(created.duration_ms, null);
+});
+
 test("unknown usage is stored as null, not as zero", async () => {
   record("task.started");
   record("task.drafted");

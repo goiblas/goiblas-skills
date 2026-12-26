@@ -216,6 +216,16 @@ test("merge pins the reviewed commit, posts the summary and records it", async (
   assert.equal(recorded[3].data.confirmed, false);
 });
 
+test("a dry run records its decision, marked as such, and writes nothing in GitHub", async () => {
+  const { run, calls, events } = setup(review({ rounds: 0 }));
+  assert.equal(run("decide").status, 0);
+  assert.equal(run("decide", "--dry-run").status, 0);
+  const decided = (await events()).filter((event) => event.type === "review.decided");
+  assert.equal(decided.length, 1);
+  assert.equal(decided[0].data.dryRun, true);
+  assert.equal(calls("pr comment").length + calls("pr merge").length, 0);
+});
+
 test("refuses to merge what needs the user, unless confirmed", () => {
   const { run, calls } = setup(review({ points: [point()] }));
   assert.equal(run("merge").status, 2);

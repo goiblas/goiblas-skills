@@ -82,6 +82,7 @@ export const EVENTS = {
       "uiChanged",
       "viewports",
       "media",
+      "dryRun", // it only said what it would do
     ],
   },
   "review.merged": { phase: "review", keys: ["pr", "confirmed"] },

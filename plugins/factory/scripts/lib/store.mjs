@@ -55,13 +55,15 @@ export function recordEvent(db, { type, session, project = null, task = null, ro
   if (mode !== null && !MODES.includes(mode)) throw new Error(`Unknown mode "${mode}". Known: ${MODES.join(", ")}`);
   const now = new Date();
 
+  // A task created halfway through a review belongs to it: its time and tokens are the review's.
+  const owner = ["review", "followup"].includes(data.source) ? data.source : phase;
   const run = type.endsWith(".started")
     ? undefined
     : db
         .prepare(
           "SELECT run_id, ts, project FROM events WHERE session_id = ? AND phase = ? AND type LIKE '%.started' ORDER BY id DESC LIMIT 1",
         )
-        .get(session, phase);
+        .get(session, owner);
   // The route is chosen after the run starts, so it comes from the latest event that has one.
   const latest = (column) =>
     run &&

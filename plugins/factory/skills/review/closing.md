@@ -14,13 +14,27 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/close.mjs" clean --repo <REPO> --pr <PR>
 
 Actualiza la rama base en local, borra la copia del revisor y las carpetas de la PR, y borra la rama local si está fusionada. Lo que tenga cambios sin commitear o commits sin subir no lo toca, y lo dice en `problems`. No lo arregles a la fuerza: cuéntalo.
 
-Devuelve `base`, la carpeta con la rama base al día.
+Devuelve `base`, la carpeta con la rama base al día. Trabaja desde ahí el resto del cierre: la de antes puede haberse borrado.
 
 ## 2. Ponerse al día
 
-En `base`, los comandos de `## Al fusionar` del proyecto. Sin esa sección, instala dependencias solo si ha cambiado el lockfile.
+En `base`, los comandos de `## Al fusionar` del proyecto, en su orden. Sus reglas (`CLAUDE.md`, `AGENTS.md`) mandan sobre lo que sigue. Si `base` no ha quedado al día, no hagas este paso y dilo.
 
-Las migraciones, **solo contra la base de datos local**. Comprueba a dónde apunta la conexión antes de lanzarlas, sin enseñar sus claves. Si no es local, o no lo sabes, no las lances y dilo.
+Sin esa sección, solo lo que ha cambiado, con los scripts del propio proyecto:
+
+- **Ha cambiado el lockfile** → instala con él, sin modificarlo.
+- **Hay migraciones nuevas** → aplica las pendientes.
+- **Ha cambiado algo que genera código**, como el esquema del ORM → regenera.
+
+Al final, propón en el resumen la sección `## Al fusionar` que habría evitado tener que deducirlo. No la escribas.
+
+**Las migraciones:**
+
+- **Solo contra la base de datos local.** Comprueba antes a qué servidor apunta la conexión, sin enseñar sus claves. Si no es este ordenador, o no lo sabes, no las lances y dilo.
+- **Solo comandos que apliquen lo pendiente**, como `prisma migrate deploy`. Nunca los que pueden recrear la base o proponerlo: `prisma migrate reset`, `prisma migrate dev`, `prisma db push`.
+- **Lee antes las pendientes.** Si alguna borra tablas, columnas o filas, o el estado no cuadra con el historial, para y dilo. No lo arregles tú.
+
+Lo que falle aquí no se reintenta a la fuerza: va en "Local", con el comando para seguir a mano.
 
 ## 3. Lo que queda para después
 
@@ -57,7 +71,7 @@ Si sale con código 2, el temporizador no está instalado. No lo instales: di qu
 
 ## 5. Cerrar la sesión
 
-Solo si `problems` está vacío, el paso 2 ha ido bien y no hay nada que el usuario tenga que contestar. Es siempre lo último que haces:
+La despedida tiene que estar ya escrita en el chat, entera. Solo si `problems` está vacío, el paso 2 ha ido bien y no hay nada que el usuario tenga que contestar. Es siempre lo último que haces:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/close.mjs" session --session "${CLAUDE_SESSION_ID}" --repo <REPO> --pr <PR>

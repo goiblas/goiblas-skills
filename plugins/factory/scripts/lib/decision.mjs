@@ -24,7 +24,7 @@ export function validateReview(review) {
 
   check(Number.isInteger(review.pr), "pr must be a number");
   for (const key of ["repo", "headSha", "summary"]) check(text(review[key]), `${key} is required`);
-  check(Number.isInteger(review.rounds) && review.rounds > 0, "rounds must be a positive number");
+  check(Number.isInteger(review.rounds) && review.rounds >= 0, "rounds must be zero or more");
   oneOf(["auto", "ask"], review.mergePolicy, "mergePolicy");
   for (const key of ["reversible", "hasCi", "stuck"]) check(typeof review[key] === "boolean", `${key} must be true or false`);
   check(typeof review.ui?.changed === "boolean", "ui.changed must be true or false");
