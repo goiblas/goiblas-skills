@@ -547,7 +547,7 @@ Todas valen en cualquiera de los dos archivos.
 Se abre solo al empezar una implementación o una revisión, y también al volver a una sesión que se quedó a medias. Está para que sepas dónde está todo en unos segundos. Tiene dos pestañas:
 
 - **Resumen:** qué necesita de ti, tarea, fase y ronda, por dónde va el plan, lo último que ha pasado, las decisiones con las dudosas primero, y los enlaces a la issue, la PR y la versión de prueba.
-- **Plan:** los pasos, con lo hecho y lo que falta.
+- **Plan:** los pasos, con lo hecho y lo que falta, y debajo el plan entero. Sale desde que te pide que lo apruebes.
 
 Si lo cierras no vuelve a abrirse solo: `/factory-panel` lo abre. Con el panel cerrado, un aviso te dice cuándo te necesita.
 

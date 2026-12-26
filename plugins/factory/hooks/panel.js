@@ -1,6 +1,7 @@
 // The side panel: what the workflow is doing in this session, readable at a glance.
 //
-// It only draws. The state is written by scripts/lib/panel.mjs, in a file per session.
+// It only draws. The state is written by scripts/lib/panel.mjs, in a file per session. What it
+// adds is the plan while the user decides on it: no skill can write at that moment.
 
 const PANE = 'factory'
 const COMMAND = 'factory-panel'
@@ -51,6 +52,16 @@ async function refresh($) {
   if (asks && !isFirst && asks !== (before?.needs ?? [])[0]) $.ui.toast('Te necesita: ' + asks)
 }
 
+/** Changes the state through its script. The panel must never stop a tool. */
+async function save($, id, data) {
+  try {
+    await $.process.run(['node', $.plugin.root + '/scripts/panel.mjs', 'set', '--session', id], { stdin: JSON.stringify(data) })
+    await refresh($)
+  } catch {
+    // the panel stays as it was
+  }
+}
+
 /** At the user's request it opens at any width. */
 async function openPanel($) {
   opened = session
@@ -99,13 +110,16 @@ function summary(s) {
   return lines
 }
 
+/** The steps first, which say how it goes, and then the whole plan. */
 function planLines(s) {
   const { plan, current } = planOf(s)
-  if (plan.length === 0) return [['dim', 'Todavía no hay plan']]
-  return plan.map((text, index) => {
+  if (plan.length === 0 && !s.planText) return [['dim', 'Todavía no hay plan']]
+  const steps = plan.map((text, index) => {
     if (index + 1 < current) return ['dim', '✓ ' + text]
     return index + 1 === current ? ['now', '▸ ' + text] : ['item', '○ ' + text]
   })
+  if (!s.planText) return steps
+  return [...steps, ...(steps.length > 0 ? [['blank', ' ']] : []), ['markdown', s.planText]]
 }
 
 const STYLES = {
@@ -140,6 +154,25 @@ export function register(on) {
     return {}
   })
 
+  // The answer to the plan arrives when next() ends, however long the user takes.
+  on('tool.call', { tool: 'ExitPlanMode' }, async ($, e, next) => {
+    const id = session
+    if (e.agentId || state?.phase !== 'Implementando' || state.done) return next(e)
+    await save($, id, {
+      step: 'esperando tu aprobación',
+      needs: ['Aprueba el plan'],
+      ...(typeof e.plan === 'string' && { planText: e.plan }),
+    })
+    let isApproved = false
+    try {
+      const result = await next(e)
+      isApproved = !result.deny && !result.isError
+      return result
+    } finally {
+      await save($, id, { step: isApproved ? 'construyendo' : 'planificando', needs: [] })
+    }
+  })
+
   // One line above the prompt while the panel has no room to open by itself.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (!isWaiting || !state || state.done || e.props.hasSurvey) return next(e)
@@ -160,7 +193,7 @@ export function register(on) {
   on('ui.render', { component: 'Pane' }, async ($, e, next) => {
     if (e.requestId !== PANE) return next(e)
     isWaiting = false // the terminal was widened
-    const { Box, Text, Button, Link } = $.ui.resolve(e)
+    const { Box, Text, Button, Link, Markdown } = $.ui.resolve(e)
     if (!state) return Text({ dimColor: true, children: ['Esta sesión no tiene ninguna tarea de factory.'] })
 
     const { plan, done } = planOf(state)
@@ -176,8 +209,11 @@ export function register(on) {
           $.ui.invalidate('ui.render')
         },
       })
-    const line = ([style, text, url]) =>
-      style === 'link' ? Link({ href: url, label: text }) : Text({ ...STYLES[style], children: [text] })
+    const line = ([style, text, url]) => {
+      if (style === 'link') return Link({ href: url, label: text })
+      if (style === 'markdown') return Markdown({ text })
+      return Text({ ...STYLES[style], children: [text] })
+    }
 
     return Box({
       flexDirection: 'column',

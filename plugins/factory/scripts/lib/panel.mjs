@@ -10,7 +10,8 @@ import { dataDir } from "./paths.mjs";
 
 const KEEP_MS = 30 * 86_400_000;
 const LIMITS = { needs: 5, plan: 12, decisions: 12, links: 8 };
-export const PANEL_KEYS = ["title", "step", "round", "maxRounds", "at", "worktree", "last", ...Object.keys(LIMITS)];
+const MAX_PLAN_TEXT = 20_000;
+export const PANEL_KEYS = ["title", "planText", "step", "round", "maxRounds", "at", "worktree", "last", ...Object.keys(LIMITS)];
 
 const INTERRUPTIONS = {
   "rate-limit": "Parada: límite de uso",
@@ -25,6 +26,10 @@ const clean = (value, max = 240) => {
   const text = String(value).replace(/[\p{Cc}\p{Cs}]+/gu, " ").trim();
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 };
+
+/** Keeps the lines, because it is Markdown. */
+const cleanMarkdown = (value) =>
+  String(value).replace(/\r\n?/g, "\n").replace(/[^\P{Cc}\n\t]+|\p{Cs}+/gu, " ").trim().slice(0, MAX_PLAN_TEXT);
 
 const now = () => {
   const pad = (value) => String(value).padStart(2, "0");
@@ -75,7 +80,8 @@ export function parsePatch(input) {
     } else if (["round", "maxRounds", "at"].includes(key)) {
       if (!Number.isInteger(value) || value < 0) throw new Error(`${key} must be a whole number`);
       patch[key] = value;
-    } else patch[key] = key === "last" ? { text: clean(value), at: now() } : clean(value);
+    } else if (key === "planText") patch[key] = cleanMarkdown(value);
+    else patch[key] = key === "last" ? { text: clean(value), at: now() } : clean(value);
   }
   return patch;
 }
@@ -104,6 +110,7 @@ export function updatePanel(session, input) {
   const patch = parsePatch(input);
   const next = { ...before, ...patch, links: mergeLinks(before.links, patch.links) };
   if (patch.plan && patch.at === undefined) next.at = 1; // a new plan starts at its first step
+  if (patch.plan && !patch.step && before.step === "planificando") next.step = "construyendo";
   writePanel(session, next);
 }
 

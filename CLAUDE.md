@@ -66,7 +66,8 @@ Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta 
 
 ## Panel lateral de `factory`
 
-- `hooks/panel.js` solo dibuja. Lo que enseña lo escribe `scripts/lib/panel.mjs` en `~/.goiblas-factory/panels/`.
+- `hooks/panel.js` dibuja lo que `scripts/lib/panel.mjs` escribe en `~/.goiblas-factory/panels/`.
+- Lo único que aporta es el plan mientras el usuario decide: en ese momento ninguna skill puede escribir. Lo coge con `tool.call` y no con un hook de `hooks.json`, porque nombrar ahí `ExitPlanMode` cambia cómo se abre `/plan` en todas sus sesiones.
 - Lo que se pueda saber por un evento lo pone `panelFromEvent`, no la skill. La skill manda solo el título, el plan, las decisiones y lo que necesita del usuario.
 - Orden fijo y pocas líneas: primero qué necesita del usuario. Si algo no le ayuda a decidir o a situarse, no va.
 - Un fallo del panel nunca para el trabajo ni pierde un evento.
