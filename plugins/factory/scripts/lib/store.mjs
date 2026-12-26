@@ -80,7 +80,7 @@ export function recordEvent(db, { type, session, project = null, task = null, ro
   const phase = event.phase ?? openRun(db, session)?.phase ?? "none";
 
   // A task created halfway through a review belongs to it: its time and tokens are the review's.
-  const owner = ["review", "followup"].includes(data.source) ? data.source : phase;
+  const owner = ["review", "followup", "audit"].includes(data.source) ? data.source : phase;
   const run = type.endsWith(".started")
     ? undefined
     : db

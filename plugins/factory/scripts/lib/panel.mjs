@@ -153,6 +153,10 @@ function changes(type, data, row, before) {
         needs: data.outcome === "ok" ? [] : ["Lee el resultado en el chat"],
         last: last({ ok: "Todo bien", problem: "Hay un problema" }[data.outcome] ?? "No se ha podido saber"),
       };
+    case "audit.started":
+      return { reset: true, ...start("Revisando el producto", "usando la app") };
+    case "audit.finished":
+      return { step: "terminada", done: true, needs: [], last: last(`${data.accepted ?? 0} problemas pasan a tareas`) };
     case "run.interrupted":
       return { last: last(INTERRUPTIONS[data.cause] ?? "Parada") };
     default:
@@ -165,7 +169,7 @@ export function panelFromEvent({ session, type, data, row }) {
   try {
     const before = readPanel(session);
     // Only the start of a phase opens a panel. The rest update the one there is.
-    if (!before && !["implement.started", "review.started", "followup.started"].includes(type)) return;
+    if (!before && !["implement.started", "review.started", "followup.started", "audit.started"].includes(type)) return;
     const change = changes(type, data, row, before ?? {});
     if (!change) return;
     const { reset, links, ...rest } = change;

@@ -67,6 +67,14 @@ No opines de estilo ni repitas lo que ya vigila el linter.
 
 Para cada cambio que nota el usuario, ¿sale de la tarea? Fíjate en los flujos que ya funcionaban: pasos, orden, textos, valores por defecto, rutas, validaciones y componentes compartidos.
 
+**¿Complica el flujo?** Aunque lo pidiera la tarea, mira si después del cambio quien usa la app lo tiene más difícil:
+
+- Hay otra forma de hacer algo que ya se podía hacer. Busca los controles que ya cambiaban ese mismo dato.
+- La misma cosa se llama de dos maneras, o funciona distinto al crear y al editar.
+- Hay más pasos, o una opción que casi nadie necesita a la misma altura que las importantes.
+
+Repórtalo como `usability`, con el antes y el después. Solo lo que trae esta PR: lo que ya era un lío no se toca aquí.
+
 ## 5. Simplificar
 
 ¿Se puede hacer lo mismo con menos? Código que ya existe en el proyecto o en la plataforma, capas de más, opciones que nadie usa, casos imposibles, código muerto.
@@ -93,7 +101,7 @@ Propón solo lo que quede claramente más simple, no cambie el comportamiento y 
 ### Fallos
 **[F1] <Qué ve el usuario>**
 - Gravedad: critical | important | minor
-- Categoría: bug | edge-case | security | criteria | tests | accessibility | responsive | performance | project-rule | unrequested | simplify
+- Categoría: bug | edge-case | security | criteria | tests | accessibility | responsive | performance | project-rule | unrequested | usability | simplify
 - Encontrado con: <la prueba>
 - Demostrado: sí | no
 - Debió evitarlo: task (la tarea no lo decía) | implement | checks (falta un test o una regla) | nobody

@@ -759,6 +759,24 @@ Con menos de 5 casos dice "aún no se sabe". No cambia nada sin tu sí. Entonces
 
 El coste en dólares sale de los precios oficiales, que la skill busca y guarda. Con una suscripción es un equivalente, no lo que pagas.
 
+### `/factory:audit`
+
+```text
+/factory:audit añadir un producto
+/factory:audit
+```
+
+Revisa el producto, o una parte, y te propone tareas para mejorarlo. Usa la app en local como alguien que quiere conseguir algo, **sin mirar el código**, y anota dudas, pasos de más y vueltas atrás. Después busca en el código lo que se puede cambiar desde varios sitios o se llama de dos maneras. Otro agente intenta desmontar lo que encuentra.
+
+- Te enseña 7 problemas como mucho, con su dato, su captura y una propuesta. **Solo crea las tareas que elijas.**
+- Sin argumento hace la lista de flujos del producto y mira los 3 más importantes. La siguiente vez sigue por donde iba.
+- Lo que descartas se guarda y no te lo repite.
+- Si le cuentas qué te molesta, no se lo dice al agente que mira. Al final te dice si lo ha encontrado solo.
+
+Ve bien lo repetido, lo inconsistente y lo que no responde. No sabe qué confunde de verdad a tus usuarios ni qué te gusta: eso sale marcado como dudoso.
+
+Necesita Playwright en el proyecto y que la app y su base de datos sean locales. Crea datos de prueba con `audit-` en el nombre.
+
 ### `/factory:next`
 
 ```text
@@ -830,6 +848,8 @@ Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQ
 | `agent.finished` | Lo que ha gastado y tardado cada agente |
 | `run.interrupted` | La sesión se para por un límite de uso, un error, la cuenta o un permiso |
 | `pr.outcome` | Qué ha sido de una PR: fusionada, cerrada o revertida. Lo mira el retro |
+| `audit.started`, `audit.finished` | Una revisión del producto: flujos, problemas encontrados, desmontados y aceptados |
+| `audit.finding` | Uno por problema enseñado: categoría, impacto y si lo aceptaste |
 | `next.started`, `next.discarded` | Se miran las tareas listas, y si al final no se hace nada |
 | `next.queued` | La lista que apruebas: tamaño, límites y qué cambiaste de la propuesta |
 | `next.finished` | Cómo acaba la cola: fusionadas, esperándote, fallidas, gasto y por qué paró |
@@ -920,6 +940,7 @@ plugins/factory/
   skills/review/closing.md          qué se hace cuando la PR está fusionada o cerrada
   skills/followup/SKILL.md          revisa algo cuando ya está en producción
   skills/retro/SKILL.md             revisa el flujo y propone cambios
+  skills/audit/SKILL.md             revisa el producto y propone tareas
   skills/next/SKILL.md              elige qué hacer ahora y lanza la cola
   workflows/plan-options.js         tres planes en paralelo y se elige uno
   workflows/build.js                construir, comprobar y arreglar por rondas
@@ -928,6 +949,7 @@ plugins/factory/
   agents/reviewer.md                agente que comprueba si se cumple la tarea
   agents/pr-reviewer.md             agente que intenta romper la PR y da el veredicto
   agents/visual-checker.md          agente que mira la app en tres tamaños
+  agents/product-auditor.md         agente que usa la app y busca dónde se tropieza
   agents/fixer.md                   agente que arregla los fallos
   hooks/panel.js                    dibuja el panel lateral
   scripts/panel.mjs                 escribe lo que enseña el panel

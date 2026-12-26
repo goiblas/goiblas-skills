@@ -136,6 +136,12 @@ export function measure(runs, rows, { from, to }) {
       abandoned: countBy(started.filter((run) => !run.ended && Date.parse(run.ts) < Date.now() - STALE), (run) => run.phase),
       stops: countBy(of("implement.finished"), (row) => row.data.stop),
     },
+    audits: Object.fromEntries(
+      [...groupBy(of("audit.finding"), (row) => row.data.category)].map(([name, list]) => [
+        name,
+        { shown: list.length, accepted: list.filter((row) => row.data.decision === "accepted").length },
+      ]),
+    ),
     queues: of("next.finished").map((row) => row.data),
     speed: {
       workMinutesPerMergedTask: minutes(median(merged.map((item) => item.workMs))),

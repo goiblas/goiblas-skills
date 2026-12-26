@@ -233,6 +233,18 @@ test("counts from the message that launches the skill, without taking from the r
   assert.equal(all.find((row) => row.type === "review.decided").usage.opus.output, 7);
 });
 
+test("tells which kinds of product problems the user accepts", async () => {
+  const { record, run, events } = setup();
+  record("audit.started", { scope: "part", flows: 1 }, "--project", "acme/app");
+  for (const decision of ["accepted", "rejected"]) record("audit.finding", { category: "duplicated", impact: "high", decision });
+  record("task.created", { source: "audit", taskType: "iterative" });
+  assert.equal(record("audit.finished", { accepted: 1 }).status, 0);
+  const all = await events();
+  assert.equal(new Set(all.map((row) => row.run_id)).size, 1, "the task belongs to the audit");
+  assert.deepEqual(JSON.parse(run("retro.mjs", ["report"]).stdout).current.audits, { duplicated: { shown: 2, accepted: 1 } });
+  assert.equal(run("event.mjs", ["dir", "audits", "acme-app"]).status, 0);
+});
+
 test("an empty database gives a report, not an error", () => {
   const { run } = setup();
   const result = run("retro.mjs", ["report"]);

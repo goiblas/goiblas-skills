@@ -109,6 +109,12 @@ export const EVENTS = {
   // From the hooks: the session stopped without anyone asking it to.
   "run.interrupted": { phase: null, keys: ["cause", "tool"] },
 
+  "audit.started": { phase: "audit", keys: ["scope", "flows"] },
+  // One per problem shown, also the rejected ones: it says which kinds are worth looking for.
+  "audit.finding": { phase: "audit", keys: ["category", "impact", "confidence", "decision", "taskType"] },
+  // `hintFound`: the user had said what bothers them, and it was found without being told.
+  "audit.finished": { phase: "audit", keys: ["flows", "found", "refuted", "shown", "accepted", "hintFound"] },
+
   "next.started": { phase: "next", keys: ["ready", "filter"] },
   // `removed` and `added` are what the user changed in the proposal: it says if tasks are well chosen.
   "next.queued": { phase: "next", keys: ["proposed", "tasks", "removed", "added", "withUser", "notReady", "parallel", "budget"] },
@@ -135,12 +141,13 @@ export const CLOSING = {
   implement: ["implement.finished"],
   review: ["review.closed"],
   followup: ["followup.finished"],
+  audit: ["audit.finished"],
   next: ["next.discarded", "next.finished"],
   retro: ["retro.finished"],
 };
 
 // When to write down what each subagent has spent.
-export const AGENTS_AFTER = ["implement.finished", "review.decided", "review.closed", "followup.finished", "retro.finished"];
+export const AGENTS_AFTER = ["implement.finished", "review.decided", "review.closed", "followup.finished", "audit.finished", "retro.finished"];
 
 // Who should have caught a fault: a vague task, the implementation, the project's own checks or
 // the review. `nobody` when it could only be seen in production.

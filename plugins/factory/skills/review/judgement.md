@@ -35,6 +35,8 @@ Las dudas que dejó quien implementó pasan por lo mismo. Muchas ya las resuelve
 | Instala una que nadie pidió y hace falta | `decision`, con para qué sirve y qué alternativa hay |
 | Cambia un paso de un flujo que ya funcionaba, sin que lo pida la tarea ni haga falta | Se deshace |
 | Ese mismo cambio es necesario para cumplir la tarea | `decision`, con antes y después |
+| Añade otra forma de hacer algo que ya existía, y la tarea no pedía las dos | Se deja una, si está claro cuál. Si no, `decision`, con captura de las dos |
+| La tarea pide algo que deja el flujo más difícil | `decision`, con antes y después y la alternativa más simple |
 | Toca un componente compartido y otras pantallas se ven distintas | Míralas. Si cambian a la vista, `look` |
 | Responsive bien en los tres tamaños | Nada |
 | Responsive que no se ha podido mirar | `look`, con qué pantalla y a qué ancho |
