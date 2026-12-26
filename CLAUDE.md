@@ -28,13 +28,14 @@ Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta 
   - `argument-hint` con los argumentos que acepta.
   - `disable-model-invocation: true`: las skills solo se lanzan a mano.
   - `allowed-tools` con patrones concretos, como `Bash(gh pr view *)`. Nunca `Bash(*)` ni comodines amplios.
-- Lo que escribe fuera del repo (push, PR, issues, comentarios) solo pasa después de un punto de control explícito con el usuario.
+- Lo que escribe fuera del repo (push, PR, issues, comentarios) solo pasa después de un punto de control explícito con el usuario. La excepción es `factory:review`: lanzarla ya es el permiso, y lo dice su `description`.
 
 ## Agentes
 
 - Cada agente vive en `plugins/<plugin>/agents/<nombre>.md` y lo lanza una skill. Su `description` dice cuál.
 - `model: inherit`, porque el modelo lo decide la skill que lo lanza: el de `--model` si se pasa, o el de la sesión.
 - `tools` con lo mínimo. Los agentes no tocan git ni escriben en GitHub: eso lo hace la skill.
+- En `factory`, solo se fusiona con `scripts/review.mjs`. El criterio está en la skill. Lo que nunca se puede saltar está en `scripts/lib/decision.mjs`, con tests.
 
 ## Eventos de `factory`
 

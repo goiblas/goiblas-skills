@@ -517,7 +517,7 @@ Uno: comentar el informe en la PR. Sin tu "sí" no escribe nada en GitHub.
 
 ## Plugin `factory`
 
-Flujo de trabajo por tareas, común a todos los proyectos. De momento tiene la primera pieza: crear tareas.
+Flujo de trabajo por tareas, común a todos los proyectos. De momento tiene dos piezas: crear tareas y revisar PR.
 
 ### `/factory:create-task`
 
@@ -555,6 +555,48 @@ repo → tipo → aclarar lo justo → duplicadas → BORRADOR (lo confirmas) �
 - en una Mejora, añadir la sección "Analítica" con los eventos que se miden
 ```
 
+### `/factory:review`
+
+```text
+/factory:review 42
+/factory:review --dry-run
+```
+
+Revisa una PR desde cero y decide qué pasa con ella. Sin número, la de la rama actual.
+
+**Lanzarla es el permiso** para arreglar fallos, hacer push a la rama de la PR, comentar y fusionar. Con `--dry-run` no sale nada de tu máquina: revisa y te cuenta qué haría.
+
+```text
+preparar → revisar ⇄ arreglar (máx. 20 rondas) → CI → decidir → fusionar | pedirte algo concreto
+```
+
+| Salida | Cuándo |
+|--------|--------|
+| Fusiona | CI en verde, cada criterio con una prueba, sin fallos importantes y sin nada que preguntarte |
+| Confirmación | Todo funciona, pero hay una decisión que es tuya |
+| Revisión humana | Hay algo que tienes que ver o que no se ha podido probar |
+
+Cuando te necesita, deja en la PR una lista de puntos. Cada uno dice dónde mirar, qué pregunta tienes que contestar, qué haría la revisión y, si se ve, una captura o un vídeo. También dice qué está ya comprobado.
+
+**Con qué criterio te avisa.** Se pregunta si la tarea lo pedía, si está comprobado y qué pasa si sale mal. Un cambio en un flujo que ya funcionaba, sin que nadie lo pidiera, se deshace. Si es necesario, te lo pregunta con el antes y el después. Los ejemplos están en `skills/review/judgement.md`.
+
+**Adaptarla a un proyecto.** Una sección `## Revisión` en su `CLAUDE.md`, con tus palabras. Se lee de la rama base, así que una PR no puede cambiarla para sí misma:
+
+```markdown
+## Revisión
+
+- El proceso de donación no se toca sin avisarme.
+- Las dependencias me dan igual si tienen mantenimiento.
+- El móvil es lo primero: la mitad de los usuarios entra desde ahí.
+```
+
+**Lo que nunca se salta**, ni con tu confirmación: CI en rojo, conflictos, commits sin revisar y reglas de la rama. Además siempre pregunta si revertir la PR no arreglaría lo que hace, si la tarea es iterativa o si la PR es de otra persona.
+
+**Requisitos:**
+
+- `gh` con sesión iniciada. Para subir capturas y vídeos, `gh` 2.99 o posterior. Con una versión anterior el comentario se publica sin ellos.
+- Para mirar la interfaz, Playwright en el proyecto. Sin él, lo que se ve en pantalla queda como no comprobado y te lo pide a ti.
+
 ### Eventos
 
 Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQLite común a todos tus proyectos. Sirven para el retro semanal. No salen de tu máquina.
@@ -566,10 +608,17 @@ Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQ
 | `task.created` | Se crea la issue |
 | `task.discarded` | Se descarta por duplicada, por vaga o porque no la quieres |
 | `task.failed` | GitHub devuelve un error |
+| `review.started` | Empieza la revisión, con el tamaño de la PR |
+| `review.round` | Cada ronda de arreglos: fallos nuevos, arreglados, descartados y abiertos |
+| `review.finding` | Uno por fallo: gravedad, categoría y si era real |
+| `review.decided` | La decisión y sus motivos |
+| `review.corrected` | Lo que dice tu respuesta: si hizo bien en avisarte, si sobraba o si se le escapó algo |
+| `review.merged` | Se fusiona, y si hizo falta tu confirmación |
+| `review.failed` | Falla un paso con GitHub |
 
 - Un `task.drafted` sin nada después es una tarea abandonada.
 - Todos llevan proyecto, sesión y versión del flujo: una huella del contenido de las skills y los agentes, para comparar antes y después de un cambio.
-- Duración y tokens se cuentan desde `task.started`. Si creas varias tareas de una vez, son acumulados: no los sumes.
+- Duración y tokens se cuentan desde el `started` de cada fase y son acumulados: no los sumes entre eventos de la misma ejecución.
 - La duración incluye el tiempo que tardas en contestar.
 - Los tokens salen de las transcripciones de Claude Code, cuyo formato es interno y puede cambiar. Si no se pueden leer, quedan como desconocidos, no como cero.
 
@@ -629,8 +678,18 @@ plugins/factory/
   .claude-plugin/plugin.json        manifiesto del plugin
   skills/create-task/SKILL.md       crea una tarea como issue de GitHub
   skills/create-task/types.md       los seis tipos, con sus criterios y plantillas
+  skills/review/SKILL.md            revisa una PR y decide si fusionar
+  skills/review/judgement.md        con qué criterio te avisa
+  skills/review/review-format.md    formato del resultado de una revisión
+  agents/reviewer.md                agente que busca fallos y comprueba criterios
+  agents/visual-checker.md          agente que mira la app en tres tamaños
+  agents/fixer.md                   agente que arregla los fallos
   scripts/create-task.mjs           crea la issue y registra el evento
+  scripts/review.mjs                decide, comenta y fusiona
   scripts/event.mjs                 registra y lista eventos
+  scripts/lib/decision.mjs          reglas para fusionar
+  scripts/lib/comment.mjs           comentario de la PR
+  scripts/lib/gh.mjs                llamadas a gh
   scripts/lib/catalog.mjs           catálogo de eventos
   scripts/lib/store.mjs             base de datos SQLite local
   scripts/lib/usage.mjs             tokens de una sesión

@@ -8,11 +8,11 @@
 //
 // Exit codes: 0 issue created (its URL goes to stdout), 1 nothing created.
 
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import { TASK_TYPES, validateEvent } from "./lib/catalog.mjs";
+import { gh } from "./lib/gh.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
 
 const LABELS = {
@@ -23,13 +23,6 @@ const LABELS = {
   research: ["d876e3", "Una pregunta que termina en decisión y tareas"],
   iterative: ["0e8a16", "Se define y se trabaja por rondas con una persona"],
 };
-
-function gh(args, input) {
-  const result = spawnSync("gh", args, { input, encoding: "utf8" });
-  if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(result.stderr.trim() || `gh exited with ${result.status}`);
-  return result.stdout.trim();
-}
 
 let values;
 let data;

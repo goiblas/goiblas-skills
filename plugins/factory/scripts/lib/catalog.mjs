@@ -26,6 +26,31 @@ export const EVENTS = {
   "task.created": { phase: "task", keys: [...QUALITY, "criteriaCount", "bodyChars", "labelCreated"] },
   "task.discarded": { phase: "task", keys: [...QUALITY, "reason"] },
   "task.failed": { phase: "task", keys: ["step", "taskType"] },
+
+  "review.started": { phase: "review", keys: ["pr", "taskType", "files", "additions", "deletions"] },
+  // One per pass: what the reviewers found and whether the round improved anything.
+  "review.round": { phase: "review", keys: ["pr", "round", "reviewers", "opened", "fixed", "discarded", "stillOpen"] },
+  // One per finding, when the review ends.
+  "review.finding": { phase: "review", keys: ["pr", "severity", "category", "status", "rounds"] },
+  "review.decided": {
+    phase: "review",
+    keys: [
+      "pr",
+      "taskType",
+      "outcome", // merge, confirm or human-review
+      "reasons", // why it did not merge alone
+      "rounds",
+      "criteria",
+      "criteriaProven",
+      "uiChanged",
+      "viewports",
+      "media",
+    ],
+  },
+  "review.merged": { phase: "review", keys: ["pr", "confirmed"] },
+  // What the user's answer says about the decision. The most useful event for the retro.
+  "review.corrected": { phase: "review", keys: ["pr", "correction", "reason"] },
+  "review.failed": { phase: "review", keys: ["pr", "step"] },
 };
 
 const MAX_STRING = 60;
