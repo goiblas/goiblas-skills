@@ -2,7 +2,7 @@
 name: next
 description: >-
   Elige qué tareas abiertas hacer ahora y las trabaja solas, varias a la vez, cada una en su sesión de Claude dentro de Herdr. Propone la lista, su orden y sus límites, y no empieza nada sin tu confirmación. Tu sí es el permiso para que cada tarea haga push de su rama, abra su PR, la revise y la fusione si no hay dudas. También enseña cómo va la cola y la para.
-argument-hint: "[--parallel <n>] [--budget <dólares>] [--all] [nº de issue…] | status | stop"
+argument-hint: "[--parallel <n>] [--all] [nº de issue…] | status | stop"
 disable-model-invocation: true
 allowed-tools:
   - Bash(git rev-parse *)
@@ -18,9 +18,6 @@ allowed-tools:
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" status *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" status)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" stop)
-  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/retro.mjs" report *)
-  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/retro.mjs" prices *)
-  - WebFetch(domain:platform.claude.com)
 ---
 
 # Next
@@ -68,7 +65,6 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record next.started --session "${
 | Etiqueta de las tareas listas | `ready` |
 | Tareas a la vez | 2 |
 | PR esperándole a partir de las que no empieza más | 5 |
-| Tope de gasto | Lo propones tú |
 | Permisos de las sesiones | `auto` |
 
 **Si no hay ninguna marcada,** no termines: mira las abiertas y propón las que veas listas, diciendo que no llevaban la etiqueta. Su sí vale igual. No pongas etiquetas.
@@ -93,8 +89,6 @@ Lee cada candidata entera y mira por encima el código que toca. No planifiques:
 
 **Tareas a la vez.** Si cada worktree levanta su base de datos o sus contenedores, no pases de 2 salvo que `## Cola` diga más.
 
-**Tope de gasto.** Con los eventos anteriores: `node "${CLAUDE_PLUGIN_ROOT}/scripts/retro.mjs" report --weeks 8`, y en `byRoute` el coste por tarea. Propón la suma de las de la lista más la mitad. Sin historial, 10 $ por tarea, y dilo. Si `pricesFrom` es `null`, busca los precios oficiales de los modelos que vas a usar y guárdalos con `retro.mjs prices`, con `input`, `output`, `cacheRead`, `cacheWrite` (5 minutos) y `cacheWrite1h`: sin ellos no hay tope que valga. Los agentes pueden usar otros modelos, así que guarda todos los actuales.
-
 ## 3. Proponer
 
 Enséñalo así y termina el turno:
@@ -111,7 +105,7 @@ Enséñalo así y termina el turno:
 **Contigo:** #38 Rediseñar el editor → `/factory:implement 38`
 **No están listas:** #55 no dice qué formato exportar
 
-**Límites:** 2 a la vez · hasta <n> $ · con 5 esperándote no empieza más
+**Límites:** 2 a la vez · con 5 esperándote no empieza más
 **Permisos:** modo automático, sin preguntarte por cada comando
 
 Con tu sí, cada una abre su PR y la fusiona si la revisión no tiene dudas. ¿Empiezo? Dime "sí" o qué cambio.
@@ -134,7 +128,6 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" start --session "${CLAUDE_SESSION_
   "cwd": "<carpeta principal>",
   "parallel": 2,
   "maxWaiting": 5,
-  "budget": 40,
   "permissionMode": "auto",
   "tasks": [
     { "issue": 42, "title": "Total del carrito mal" },
@@ -148,7 +141,7 @@ EOF
 `permissionMode` es `auto`, `acceptEdits` o `manual`. Con los dos últimos, las tareas se pararán a pedir permisos: dilo. Añade `model` o `effort` solo si los pide.
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record next.queued --session "${CLAUDE_SESSION_ID}" --data '{"proposed":4,"tasks":3,"removed":1,"added":0,"withUser":1,"notReady":1,"parallel":2,"budget":40}'
+node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record next.queued --session "${CLAUDE_SESSION_ID}" --data '{"proposed":4,"tasks":3,"removed":1,"added":0,"withUser":1,"notReady":1,"parallel":2}'
 ```
 
 La cola corre en su propio espacio de Herdr, "Cola", y no gasta tokens. Termina con:

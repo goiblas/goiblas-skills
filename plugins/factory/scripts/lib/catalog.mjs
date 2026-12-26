@@ -117,12 +117,12 @@ export const EVENTS = {
 
   "next.started": { phase: "next", keys: ["ready", "filter"] },
   // `removed` and `added` are what the user changed in the proposal: it says if tasks are well chosen.
-  "next.queued": { phase: "next", keys: ["proposed", "tasks", "removed", "added", "withUser", "notReady", "parallel", "budget"] },
+  "next.queued": { phase: "next", keys: ["proposed", "tasks", "removed", "added", "withUser", "notReady", "parallel"] },
   "next.discarded": { phase: "next", keys: ["reason", "ready"] },
   // Written by the queue when it ends. Says if the limits are the right ones.
   "next.finished": {
     phase: "next",
-    keys: ["tasks", "parallel", "merged", "waiting", "failed", "queued", "stopped", "dollars", "budget", "hours"],
+    keys: ["tasks", "parallel", "merged", "waiting", "failed", "queued", "stopped", "hours"],
   },
 
   "retro.started": { phase: "retro", keys: ["weeks"] },

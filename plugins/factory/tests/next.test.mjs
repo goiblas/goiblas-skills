@@ -18,7 +18,6 @@ const input = (changes = {}) => ({
   cwd: "/app",
   parallel: 2,
   maxWaiting: 5,
-  budget: 100,
   permissionMode: "auto",
   tasks: [1, 2, 3, 4].map((issue) => ({ issue, title: `Tarea ${issue}` })),
   ...changes,
@@ -51,8 +50,6 @@ test("it stops starting tasks when it should", () => {
   const two = (state, extra = {}) => ({ 1: { state, ...extra }, 2: { state, ...extra } });
   assert.equal(see(create(), two("failed")).stopped, "failures");
   assert.equal(see(create(), { 1: { state: "failed" } }, { 2: { state: "merged" } }, { 3: { state: "failed" } }).stopped, null, "not in a row");
-  assert.equal(see(create({ budget: 5 }), two("running", { cost: 3 })).stopped, "budget");
-  assert.equal(see(create(), two("running", { cost: null })).stopped, "cost-unknown");
   assert.equal(update(create(), {}, later(25 * 60)).stopped, "time");
   assert.deepEqual(toLaunch(see(create({ maxWaiting: 2 }), two("waiting"))), []);
 
@@ -95,7 +92,6 @@ test("rejects what would be unsafe or never end", () => {
     [{ tasks: [{ issue: 1, title: "a" }, { issue: 1, title: "a" }] }, /twice/],
     [{ permissionMode: "bypassPermissions" }, /permissionMode/],
     [{ model: "opus'; x" }, /model/],
-    [{ budget: undefined }, /budget/],
     [{ parallel: 50 }, /parallel/],
   ]) {
     assert.throws(() => create(changes), message);
@@ -109,7 +105,6 @@ function setup() {
   mkdirSync(bin);
   mkdirSync(projects, { recursive: true });
   mkdirSync(join(home, "data"));
-  writeFileSync(join(home, "data", "prices.json"), JSON.stringify({ models: { opus: { input: 1, output: 1000, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 } } }));
   const world = join(home, "world.json");
   const set = (changes) => writeFileSync(world, JSON.stringify({ issues: {}, prs: {}, gone: [], ...changes }));
   set({});
@@ -164,7 +159,6 @@ test("a batch from the first task to the summary", () => {
   record(second.session, "review.decided", { pr: 12, outcome: "confirm" });
   const now = tick();
   assert.deepEqual(now.map((task) => task.state), ["merged", "waiting", "running"]);
-  assert.equal(now[0].cost, 1);
   const panel = JSON.parse(readFileSync(join(home, "data", "panels", "main.json"), "utf8"));
   assert.match(panel.needs[0], /^#2 .*necesita tu respuesta/);
   assert.match(panel.links[0].url, /pull\/12$/);
@@ -172,7 +166,7 @@ test("a batch from the first task to the summary", () => {
 
   set({ prs: { 12: "MERGED" }, gone: ["p4"] }); // the user merges one and the session of the other dies
   assert.deepEqual(tick().map((task) => task.state), ["merged", "merged", "failed"]);
-  assert.match(run("next.mjs", ["status"]).stdout, /^Terminada · fusionada: 2 · fallida: 1 · 2\.00 \$/);
+  assert.match(run("next.mjs", ["status"]).stdout, /^Terminada · fusionada: 2 · fallida: 1\n/);
   assert.match(run("event.mjs", ["list"]).stdout, /next\.finished.*"merged":2/);
 });
 

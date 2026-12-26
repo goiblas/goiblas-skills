@@ -41,6 +41,10 @@ export function costOf(usage, prices) {
   return total;
 }
 
+/** Tokens written by each model, most first, or null. Says who did the work better than the total, which is mostly cache. */
+const modelsOf = (usage) =>
+  usage ? Object.fromEntries(Object.entries(usage).map(([model, { output }]) => [model, output]).sort(([, a], [, b]) => b - a)) : null;
+
 const outputOf = (usage) => (usage ? Object.values(usage).reduce((sum, model) => sum + model.output, 0) : null);
 
 /** One object per run, with what it spent. */
@@ -65,11 +69,42 @@ export function buildRuns(rows, prices, closing) {
       taskType: own.findLast((row) => row.data.taskType)?.data.taskType ?? null,
       pr: events.find((row) => row.data.pr)?.data.pr ?? null,
       ended: own.some((row) => closing[start.phase]?.includes(row.type) || row.data.dryRun),
+      effort: value("effort"),
       output: outputOf(last?.usage),
+      models: modelsOf(last?.usage),
+      model: Object.keys(modelsOf(last?.usage) ?? {})[0] ?? null, // the one that wrote the most
       cost: costOf(last?.usage, prices),
       waitingMs: last?.waiting_ms ?? null,
       workMs: last && last.waiting_ms !== null ? last.duration_ms - last.waiting_ms : null,
       events,
+    };
+  });
+}
+
+/** One line per task with work in the period: how long it took, how big it was and which models did it. */
+function tasksOf(started, runs) {
+  const key = (run) => `${run.project}#${run.task}`;
+  const work = (run) => run.task !== null && ["implement", "review"].includes(run.phase);
+  return [...groupBy(started.filter(work), key).keys()].map((name) => {
+    const mine = runs.filter((run) => work(run) && key(run) === name);
+    const events = mine.flatMap((run) => run.events);
+    const sum = (field) => (mine.every((run) => run[field] !== null) ? mine.reduce((all, run) => all + run[field], 0) : null);
+    const minutes = (value) => (value === null ? null : round(value / 60_000, 1));
+    const models = {};
+    for (const run of mine) for (const [model, output] of Object.entries(run.models ?? {})) models[model] = (models[model] ?? 0) + output;
+    const size = events.findLast((row) => row.data.additions !== undefined)?.data;
+    return {
+      task: name,
+      taskType: mine.find((run) => run.taskType)?.taskType ?? null,
+      route: mine.findLast((run) => run.route)?.route ?? null,
+      effort: [...new Set(mine.map((run) => run.effort).filter(Boolean))],
+      workMinutes: minutes(sum("workMs")),
+      waitingMinutes: minutes(sum("waitingMs")),
+      models: mine.some((run) => run.models === null) ? null : models,
+      lines: size ? size.additions + (size.deletions ?? 0) : null,
+      rounds: events.filter((row) => ["implement.round", "review.round"].includes(row.type)).length,
+      corrected: events.some((row) => row.type === "implement.corrected" && row.data.correction !== "new-request"),
+      merged: events.some((row) => row.type === "review.merged"),
     };
   });
 }
@@ -148,6 +183,8 @@ export function measure(runs, rows, { from, to }) {
       workMinutesPerMergedTask: minutes(median(merged.map((item) => item.workMs))),
       waitingMinutesPerMergedTask: minutes(median(merged.map((item) => item.waitingMs))),
     },
+    tasks: tasksOf(started, runs),
+    byModel: split(started, "model"),
     byTaskType: split(started, "taskType"),
     byRoute: split(started, "route"),
     detail: {

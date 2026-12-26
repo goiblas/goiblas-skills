@@ -12,7 +12,7 @@ const isIn = (list, text) => typeof text === "string" && list.test(text);
 
 /** Checks what the skill proposes and returns the batch ready to be saved. */
 export function createBatch(input, { id, session, now }) {
-  const { repo, cwd, parallel, maxWaiting, budget, permissionMode, model, effort, tasks } = input ?? {};
+  const { repo, cwd, parallel, maxWaiting, permissionMode, model, effort, tasks } = input ?? {};
   const whole = (name, value, max) => {
     if (!Number.isInteger(value) || value < 1 || value > max) throw new Error(`${name} must be a whole number from 1 to ${max}`);
   };
@@ -20,7 +20,6 @@ export function createBatch(input, { id, session, now }) {
   if (typeof cwd !== "string" || !cwd.startsWith("/")) throw new Error("cwd must be an absolute path");
   whole("parallel", parallel, 6);
   whole("maxWaiting", maxWaiting, 20);
-  if (!(budget > 0)) throw new Error("budget is required, in dollars");
   if (!["auto", "acceptEdits", "manual"].includes(permissionMode)) throw new Error("permissionMode must be auto, acceptEdits or manual");
   // These end up in a command line.
   if (model !== undefined && !isIn(/^[\w.-]+(\[1m\])?$/, model)) throw new Error("model is not valid");
@@ -45,11 +44,10 @@ export function createBatch(input, { id, session, now }) {
     cwd,
     parallel,
     maxWaiting,
-    budget,
     permissionMode,
     ...(model && { model }),
     ...(effort && { effort }),
-    stopped: null, // why no more tasks start: budget, failures, usage-limit, cost-unknown, time or user
+    stopped: null, // why no more tasks start: failures, usage-limit, time or user
     finishedAt: null,
     tasks: tasks.map(({ issue, title, after = [] }) => ({ issue, title, after, state: "queued" })),
   };
@@ -93,16 +91,13 @@ export function stateOf({ events, pr, pane, quietMinutes, launchedMinutes }) {
 function reasonToStop(batch, now) {
   if (batch.stopped === "user") return "user";
   if (batch.tasks.some((task) => task.usageLimit)) return "usage-limit";
-  const spent = batch.tasks.map((task) => task.cost).filter((cost) => cost !== undefined);
-  if (spent.includes(null)) return "cost-unknown";
-  if (spent.reduce((sum, cost) => sum + cost, 0) >= batch.budget) return "budget";
   const settled = batch.tasks.filter((task) => task.settledAt && task.state !== "skipped").sort((a, b) => b.settledAt.localeCompare(a.settledAt));
   if (settled.length >= MAX_FAILURES && settled.slice(0, MAX_FAILURES).every((task) => task.state === "failed")) return "failures";
   if (Date.parse(now) - Date.parse(batch.createdAt) > MAX_HOURS * 3_600_000) return "time";
   return null;
 }
 
-/** Applies what has been seen of the launched tasks. `seen` goes from issue to the result of stateOf plus its cost and PR. */
+/** Applies what has been seen of the launched tasks. `seen` goes from issue to the result of stateOf plus its PR. */
 export function update(batch, seen, now) {
   const tasks = batch.tasks.map((task) => {
     if (!seen[task.issue] || FINAL.includes(task.state)) return task;
@@ -131,7 +126,7 @@ export function toLaunch(batch) {
 export function isFinished(batch) {
   const has = (state) => batch.tasks.some((task) => task.state === state);
   if (has("running")) return false;
-  if (["user", "time", "budget", "cost-unknown", "failures"].includes(batch.stopped)) return true;
+  if (["user", "time", "failures"].includes(batch.stopped)) return true;
   // What is queued behind something that waits for the user can still go on when they answer.
   return !has("queued") || !(has("waiting") || toLaunch(batch).length > 0);
 }
