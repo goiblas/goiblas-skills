@@ -54,6 +54,10 @@ test("tells the time waiting for the user from the time of background tasks", as
       typed(500, [{ type: "tool_result", tool_use_id: "t2" }]),
       said("d", 510),
       typed(900, "<task-notification>done</task-notification>"),
+      said("e", 910),
+      typed(1900, "Another Claude session sent a message:\n<teammate-message>done</teammate-message>"),
+      said("f", 1910),
+      { ...typed(2900, "done"), origin: { kind: "peer" } },
     ]),
   );
   record("implement.round", { round: 1 });
@@ -97,6 +101,21 @@ test("the hook records an interruption only while a run is open, and never fails
   assert.equal(found[0].task, 3);
   assert.deepEqual(found[0].data, { cause: "rate-limit", tool: "Bash" });
   assert.equal(run("hook.mjs", ["x"], "not json").status, 0);
+});
+
+test("a question to the user is not an interruption, and a permission is", async () => {
+  const { transcripts, run, record, events } = setup();
+  record("task.started");
+  const file = join(transcripts, "s1.jsonl");
+  const ask = said("a", 1, 10, [{ type: "tool_use", id: "t1", name: "AskUserQuestion" }]);
+  const permission = () => run("hook.mjs", ["permission"], JSON.stringify({ session_id: "s1" }));
+  const count = async () => (await events()).filter((row) => row.type === "run.interrupted").length;
+  writeFileSync(file, lines([ask]));
+  permission();
+  assert.equal(await count(), 0);
+  writeFileSync(file, lines([ask, typed(2, [{ type: "tool_result", tool_use_id: "t1" }]), said("b", 3, 10, [{ type: "tool_use", id: "t2", name: "Bash" }])]));
+  permission();
+  assert.equal(await count(), 1);
 });
 
 test("a database from before gets the new columns and keeps its rows", async () => {

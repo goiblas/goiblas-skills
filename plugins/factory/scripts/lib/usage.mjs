@@ -80,11 +80,29 @@ function sumUsage(entries) {
 
 const parts = (entry) => (Array.isArray(entry.message?.content) ? entry.message.content : []);
 
-/** Whether a person wrote it. Tool results and background tasks that end also come as user messages. */
+const NOT_A_PERSON = /^(<task-notification>|<(agent|teammate|cross-session)-message|Another Claude session)/;
+
+/**
+ * Whether a person wrote it. Tool results, background tasks that end and other agents also come as
+ * user messages. `origin` says it, but some messages do not have it, such as those of other agents.
+ */
 function isPerson(entry) {
   if (entry.type !== "user" || entry.isMeta || parts(entry).some((part) => part.type === "tool_result")) return false;
   const text = typeof entry.message?.content === "string" ? entry.message.content : (parts(entry)[0]?.text ?? "");
-  return !text.startsWith("<task-notification>");
+  return entry.origin?.kind ? entry.origin.kind === "human" : !NOT_A_PERSON.test(text);
+}
+
+/** Whether Claude is waiting right now for the answer to a question or to a plan. */
+export function isAsking(session) {
+  const main = transcriptFiles(session).find((file) => file.agent === null);
+  if (!main) return false;
+  const entries = readEntries(main.path);
+  const last = entries.findLast((entry) => entry.type === "assistant")?.message.id;
+  const answered = entries.flatMap(parts).filter((part) => part.type === "tool_result").map((part) => part.tool_use_id);
+  return entries
+    .filter((entry) => entry.type === "assistant" && entry.message.id === last)
+    .flatMap(parts)
+    .some((part) => part.type === "tool_use" && ASKS_THE_USER.includes(part.name) && !answered.includes(part.id));
 }
 
 /** From the end of a turn, or a question, until the user answers. */
