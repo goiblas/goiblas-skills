@@ -40,12 +40,17 @@ Las dudas que dejó quien implementó pasan por lo mismo. Muchas ya las resuelve
 | Responsive que no se ha podido mirar | `look`, con qué pantalla y a qué ancho |
 | Una animación nueva que pedía la tarea | `look` con vídeo, si el resultado es cuestión de gusto |
 | Un pago que solo se puede probar de verdad en producción | `look`, con los pasos exactos |
+| El revisor y el autor no se ponen de acuerdo | `decision`, con los dos argumentos en una frase cada uno y la prueba que haya |
+| La PR dice que la implementación no terminó del todo | `decision`, salvo que hayas comprobado que ya no falta nada |
+| Un bug que ya estaba antes de la PR | Nada: va a una tarea |
 | Una migración que borra una columna | `reversible` es `false`: pregunta siempre |
 
 ## Cómo se escribe un punto
 
 - **Título:** el sitio o lo que cambia. "Resumen del carrito en móvil", no "Revisar CSS".
 - **Dónde:** pantalla, ruta y tamaño. Que pueda llegar sin buscar.
+- **Por qué:** qué pasaría si nadie lo mira, y por qué no lo has podido resolver tú. Una frase.
+- **Pasos:** los justos para llegar y verlo, uno por línea, con los datos de prueba que hagan falta. Que se pueda seguir desde el móvil o sin conocer el código.
 - **Pregunta:** una sola, que se conteste con sí, no o una opción. "¿Te vale que el total tape parte del último producto?", no "¿Qué te parece?".
 - **Recomendación:** qué harías tú y por qué, en una frase.
 - **Prueba visual:** siempre que sea algo que se ve. Captura si está quieto, vídeo si se mueve o son varios pasos.

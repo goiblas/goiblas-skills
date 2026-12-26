@@ -8,6 +8,8 @@ function renderPoint(point, index, withMedia) {
     `### ${index + 1}. ${point.title}`,
     "",
     `- **Dónde:** ${point.where}`,
+    `- **Por qué te lo pido:** ${point.why}`,
+    ...((point.steps ?? []).length > 0 ? ["- **Pasos:**", ...point.steps.map((step, i) => `  ${i + 1}. ${step}`)] : []),
     `- **${point.needs === "look" ? "Mira" : "Decide"}:** ${point.question}`,
     `- **Yo haría:** ${point.recommendation}`,
   ];
@@ -30,6 +32,10 @@ export function renderComment(review, decision, { withMedia = true } = {}) {
   else {
     const verb = decision.outcome === "human-review" ? "Necesito que mires" : "Necesito que decidas";
     out.push(`## ${verb} ${total} ${total === 1 ? "cosa" : "cosas"}`, "", review.summary);
+    const { url, command } = review.tryIt ?? {};
+    if (url || command) {
+      out.push("", `**Para probarlo:** ${[url, command && `en local, \`${command}\``].filter(Boolean).join(" · ")}`);
+    }
     if (review.points.length > MAX_POINTS) {
       out.push("", "> Salen muchos puntos: seguramente la tarea era demasiado grande. Van primero los más importantes.");
     }
@@ -45,6 +51,16 @@ export function renderComment(review, decision, { withMedia = true } = {}) {
     out.push("", decision.outcome === "merge" ? "### Comprobado" : "### Ya comprobado, no hace falta que lo mires", "");
     out.push(...proven.map((criterion) => `- ${criterion.text} — ${criterion.proof}`));
   }
+  const simplified = review.findings.filter((finding) => finding.category === "simplify" && finding.status === "fixed");
+  const fixed = review.findings.filter((finding) => finding.category !== "simplify" && finding.status === "fixed");
+  const section = (title, lines) => lines.length > 0 && out.push("", `### ${title}`, "", ...lines.map((line) => `- ${line}`));
+  section("Encontrado y arreglado", fixed.map((finding) => finding.title));
+  section("Simplificado", simplified.map((finding) => finding.title));
+  section("Bugs anteriores, en su propia tarea", (review.tasksCreated ?? []).map((number) => `#${number}`));
+  section(
+    "Para revisar después del despliegue",
+    (review.followups ?? []).map((item) => `${item.title}, a los ${item.delayMinutes} minutos: ${item.check}`),
+  );
   if (minor.length > 0) out.push("", "### Detalles menores sin aplicar", "", ...minor.map((finding) => `- ${finding.title}`));
   if (decision.outcome !== "merge") {
     out.push("", "---", "Si te encaja, fusiónala o responde «fusiona». Si no, responde con el número y qué cambiarías.");

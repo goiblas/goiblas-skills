@@ -4,10 +4,13 @@
 // that nothing merges while something is broken, unproven or waiting for an answer.
 
 const SEVERITIES = ["critical", "important", "minor"];
-const STATUSES = ["open", "fixed", "discarded"];
+const STATUSES = ["open", "fixed", "discarded", "disputed"];
 const EVIDENCE = ["test", "measure", "screenshot", "video", "command", "none"];
 const NEEDS = ["decision", "look"];
-const REASONS = ["unrequested", "unverified", "impact", "taste", "doubt", "project-rule"];
+const REASONS = ["unrequested", "unverified", "impact", "taste", "doubt", "project-rule", "disputed"];
+const PROBES = ["check", "criteria", "edge-test", "regression", "mutation", "browser", "measure", "security"];
+const FOUND_BY = [...PROBES, "reading", "ci", "user"];
+const FOLLOWUPS = ["performance", "errors", "job", "other"];
 const CHECKS = ["pass", "fail", "not-run", "none"];
 const VIEWPORTS = { mobile: "móvil", tablet: "tableta", desktop: "escritorio" };
 
@@ -22,6 +25,7 @@ export function validateReview(review) {
   check(Number.isInteger(review.pr), "pr must be a number");
   for (const key of ["repo", "headSha", "summary"]) check(text(review[key]), `${key} is required`);
   check(Number.isInteger(review.rounds) && review.rounds > 0, "rounds must be a positive number");
+  oneOf(["auto", "ask"], review.mergePolicy, "mergePolicy");
   for (const key of ["reversible", "hasCi", "stuck"]) check(typeof review[key] === "boolean", `${key} must be true or false`);
   check(typeof review.ui?.changed === "boolean", "ui.changed must be true or false");
   for (const name of list(review.ui?.viewports, "ui.viewports")) oneOf(Object.keys(VIEWPORTS), name, "ui.viewports");
@@ -35,9 +39,24 @@ export function validateReview(review) {
     for (const key of ["id", "title", "category"]) check(text(item[key]), `findings[${i}].${key} is required`);
     oneOf(SEVERITIES, item.severity, `findings[${i}].severity`);
     oneOf(STATUSES, item.status, `findings[${i}].status`);
+    oneOf(FOUND_BY, item.foundBy, `findings[${i}].foundBy`);
+    check(typeof item.proven === "boolean", `findings[${i}].proven must be true or false`);
+  });
+  list(review.probes, "probes").forEach((item, i) => {
+    oneOf(PROBES, item.name, `probes[${i}].name`);
+    oneOf(["ran", "skipped", "failed"], item.result, `probes[${i}].result`);
+    check(item.result === "ran" || text(item.why), `probes[${i}].why is required when it did not run`);
+  });
+  list(review.tasksCreated ?? [], "tasksCreated").forEach((number, i) => {
+    check(Number.isInteger(number), `tasksCreated[${i}] must be an issue number`);
+  });
+  list(review.followups ?? [], "followups").forEach((item, i) => {
+    oneOf(FOLLOWUPS, item.kind, `followups[${i}].kind`);
+    for (const key of ["title", "check"]) check(text(item[key]), `followups[${i}].${key} is required`);
+    check(Number.isInteger(item.delayMinutes) && item.delayMinutes > 0, `followups[${i}].delayMinutes must be a positive number`);
   });
   list(review.points, "points").forEach((item, i) => {
-    for (const key of ["title", "where", "question", "recommendation"]) {
+    for (const key of ["title", "where", "why", "question", "recommendation"]) {
       check(text(item[key]), `points[${i}].${key} is required`);
     }
     oneOf(NEEDS, item.needs, `points[${i}].needs`);
@@ -55,10 +74,12 @@ export function validateReview(review) {
  */
 export function decide(review, pr) {
   const blockers = [];
-  // A stuck review has nobody left to fix or wait for anything, so all of it goes to the user.
+  // Nobody here fixes someone else's PR, and a stuck review has nobody left to fix or wait for
+  // anything. Either way all of it goes to the user.
+  const handsOff = review.stuck || pr.isExternal;
   const retryable = ["fix", "wait", "update"];
   const add = (action, reason, message, hard = false) =>
-    blockers.push({ action: review.stuck && retryable.includes(action) ? "ask" : action, reason, message, hard });
+    blockers.push({ action: handsOff && retryable.includes(action) ? "ask" : action, reason, message, hard });
 
   if (pr.state !== "OPEN") add("stop", "not-open", `La PR está en ${pr.state}.`, true);
   if (pr.headSha !== review.headSha) add("review-again", "stale", "La rama tiene commits que no se han revisado.", true);
@@ -86,9 +107,10 @@ export function decide(review, pr) {
   }
 
   for (const finding of review.findings) {
+    if (finding.status === "disputed") add("ask", "disputed", `Sin acuerdo: ${finding.title}`);
     if (finding.status !== "open" || finding.severity === "minor") continue;
     // The user may accept a known problem once the rounds run out.
-    add("fix", "finding", `Sin arreglar: ${finding.title}`, !review.stuck);
+    add("fix", "finding", `Sin arreglar: ${finding.title}`, !handsOff);
   }
 
   if (review.criteria.length === 0) add("ask", "no-criteria", "No hay criterios con los que saber si está hecho.");
@@ -102,6 +124,7 @@ export function decide(review, pr) {
     }
   }
   if (!review.reversible) add("ask", "irreversible", "Revertir la PR no desharía todo lo que hace.");
+  if (review.mergePolicy === "ask") add("ask", "merge-policy", "En este proyecto fusionas tú.");
   if (review.taskType === "iterative") add("ask", "iterative", "Es una tarea iterativa: el resultado lo das tú por bueno.");
   for (const point of review.points) add(point.needs === "look" ? "look" : "ask", point.reason, point.title);
 

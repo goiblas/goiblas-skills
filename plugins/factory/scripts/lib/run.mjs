@@ -5,7 +5,7 @@ import { MODES, ROUTES, TASK_TYPES } from "./catalog.mjs";
 
 export const MARKER = "<!-- factory-implement -->";
 const STOPS = ["clean", "stuck", "max-rounds", "blocked"];
-const EVIDENCE = ["test", "measure", "command", "screenshot", "video", "none"];
+const EVIDENCE = ["test", "measure", "command", "visual", "none"];
 const STATUS = ["fixed", "open", "discarded"];
 const CONFIDENCE = ["high", "medium", "low"];
 const RESULTS = ["pass", "fail", "none"];
@@ -14,6 +14,9 @@ const LISTS = ["changes", "rounds", "criteria", "findings", "checks", "decisions
 function oneOf(name, value, allowed) {
   if (!allowed.includes(value)) throw new Error(`${name} must be one of ${allowed.join(", ")}, not "${value}"`);
 }
+
+// What only shows on a screen is not proven yet, but it is not a doubt either: the review looks.
+const isProven = (criterion) => !["visual", "none"].includes(criterion.evidence);
 
 /** Returns the run with every list present, or throws saying what is wrong. */
 export function parseRun(run) {
@@ -35,7 +38,7 @@ export function parseRun(run) {
   }
   for (const { text, evidence, proof } of full.criteria) {
     oneOf(`evidence of "${text}"`, evidence, EVIDENCE);
-    if (evidence !== "none" && !proof) throw new Error(`"${text}" has evidence but no proof`);
+    if (isProven({ evidence }) && !proof) throw new Error(`"${text}" has evidence but no proof`);
   }
   for (const finding of full.findings) oneOf(`status of "${finding.title}"`, finding.status, STATUS);
   for (const check of full.checks) oneOf(`result of ${check.name}`, check.result, RESULTS);
@@ -88,9 +91,13 @@ export function renderBody(run) {
   section(
     "Comprobado",
     [
-      ...run.criteria.filter((item) => item.evidence !== "none").map((item) => `- ${item.text} — ${item.proof}`),
+      ...run.criteria.filter(isProven).map((item) => `- ${item.text} — ${item.proof}`),
       ...run.checks.filter((check) => check.result === "pass").map((check) => `- \`${check.name}\` pasa`),
     ],
+  );
+  section(
+    "Falta verlo en pantalla",
+    run.criteria.filter((item) => item.evidence === "visual").map((item) => `- ${item.text}`),
   );
   if (run.task) out.push(`Closes #${run.task}`, "");
   return out.join("\n");
@@ -134,7 +141,7 @@ export function runEvents(run) {
         stop: run.stop,
         rounds: run.rounds.length,
         criteria: run.criteria.length,
-        criteriaProven: run.criteria.filter((item) => item.evidence !== "none").length,
+        criteriaProven: run.criteria.filter(isProven).length,
         criteriaChanged: run.criteriaChanged ?? 0,
         decisions: run.decisions.length,
         doubts: findDoubts(run).length,

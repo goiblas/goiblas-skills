@@ -1,8 +1,8 @@
 ---
 name: implement
 description: >-
-  Implementa una tarea de GitHub, o una descrita en texto, por el camino que pida su complejidad: rápido, normal o profundo. Termina en commits locales y solo abre la PR cuando se lo pides. Con --persistent trabaja sin preguntar, itera hasta que no encuentra nada que mejorar y abre la PR con las dudas arriba. Lanzarlo con --persistent es el permiso para hacer push de la rama y abrir la PR. Con --review además lanza la revisión, que puede fusionarla.
-argument-hint: "<nº o URL de issue | descripción> [--persistent] [--review] [--path quick|normal|deep] [--rounds <n>] [--model <modelo>] [--effort <nivel>]"
+  Implementa una tarea de GitHub, o una descrita en texto, por el camino que pida su complejidad: rápido, normal o profundo. Al abrir la PR lanza siempre la revisión a fondo, que decide si la fusiona. Por defecto espera a que le pidas la PR. Con --pr la abre sola, y con --persistent además trabaja sin preguntar. Usar --pr o --persistent, o pedir la PR, es el permiso para hacer push de la rama, abrirla y lanzar la revisión.
+argument-hint: "<nº o URL de issue | descripción> [--persistent] [--pr] [--path quick|normal|deep] [--rounds <n>] [--model <modelo>] [--effort <nivel>]"
 disable-model-invocation: true
 allowed-tools:
   - Bash(git rev-parse *)
@@ -29,11 +29,18 @@ allowed-tools:
   - Bash(gh issue view *)
   - Bash(gh pr view *)
   - Bash(gh pr list *)
+  - Bash(gh pr checks *)
   - Bash(cat "${CLAUDE_SKILL_DIR}/persistent.md")
   - Bash(cat "${CLAUDE_SKILL_DIR}/types.md")
   - Bash(cat "${CLAUDE_SKILL_DIR}/plan-format.md")
   - Bash(cat "${CLAUDE_SKILL_DIR}/run-format.md")
+  - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md")
+  - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/review/judgement.md")
+  - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/review/review-format.md")
+  - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/review/closing.md")
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" decide *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" watch *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/implement.mjs" *)
   - Workflow(factory:plan-options)
   - Workflow(factory:build)
@@ -43,13 +50,13 @@ allowed-tools:
 
 Entrada: `$ARGUMENTS`
 
-Llevas una tarea hasta una rama lista para revisar: preparar → elegir camino → planificar → construir y comprobar → entregar.
+Llevas una tarea hasta una rama lista para revisar: preparar → elegir camino → planificar → construir y comprobar → PR → revisión a fondo.
 
 Tres ideas mandan:
 
 - **El proceso se ajusta a la tarea.** Cambiar un texto no necesita un plan. Rehacer un módulo sí.
 - **Hecho es demostrado.** Un criterio está cumplido cuando hay una prueba, no cuando el código parece correcto.
-- **Quien escribe no aprueba.** Aquí no se fusiona nada. Eso lo decide `factory:review`.
+- **Quien escribe no aprueba.** La comprobación de aquí es corta: ¿cumple la tarea? Romperla y decidir si se fusiona es trabajo de `factory:review`.
 
 Eres el único que toca git y GitHub.
 
@@ -59,9 +66,9 @@ Los archivos de esta skill se leen con `cat "<ruta>"`, tal cual. La herramienta 
 
 - La tarea: un número o una URL de issue, o texto libre. Sin nada, pregunta y para.
 - `--persistent`: modo persistente. Lee ahora `${CLAUDE_SKILL_DIR}/persistent.md`: cambia varias fases.
-- `--review`: solo con `--persistent`. Al abrir la PR, lanza la revisión.
+- `--pr`: abre la PR al terminar, sin esperar a que el usuario lo pruebe. Vale igual si lo dice `## Implementación` del proyecto.
 - `--path`: fuerza el camino. Sin él, lo eliges tú en la fase 2.
-- `--rounds <n>`: máximo de rondas. Por defecto, 3 en rápido y normal, 5 en profundo y 20 en persistente.
+- `--rounds <n>`: máximo de rondas. Por defecto, 3, y 20 en persistente.
 - `--model` y `--effort`: se pasan a todos los agentes. Sin ellos, usan los de la sesión.
 
 ## Fase 1 — Preparar
@@ -105,9 +112,9 @@ Lee el código que toca la tarea **antes** de elegir. El título engaña.
 
 | Camino | Cuándo | Qué hace |
 |--------|--------|----------|
-| `quick` | Se ve qué cambiar y dónde. Pocos archivos, sin decisiones | Lo escribes tú. Sin plan que aprobar. Un revisor |
+| `quick` | Se ve qué cambiar y dónde. Pocos archivos, sin decisiones | Lo escribes tú. Sin plan que aprobar |
 | `normal` | Lo habitual: varios archivos o alguna decisión | Plan corto que se aprueba. Un agente construye y otro revisa |
-| `deep` | Hay varias soluciones razonables y elegir mal sale caro, o es demasiado para un solo agente | Workflow: tres planes, se elige el mejor, se construye por fases y revisan tres agentes |
+| `deep` | Hay varias soluciones razonables y elegir mal sale caro, o es demasiado para un solo agente | Workflow: tres planes, se elige el mejor, se construye por fases |
 
 En la duda entre dos, el más corto. **Sube de camino** si al trabajar descubres que no era tan simple, y dilo. No bajes a mitad.
 
@@ -142,7 +149,7 @@ Con el plan aprobado, escribe `PLAN` con la forma que da `${CLAUDE_SKILL_DIR}/pl
 
 ## Fase 4 — Construir y comprobar
 
-**`quick`**: escribe el cambio y su test, pasa los checks y lanza `factory:reviewer` con `MODE: full` y `FOCUS: all`. Arregla tú lo que encuentre y compruébalo con otro `reviewer` en `recheck`.
+**`quick`**: escribe el cambio y su test, pasa los checks y lanza `factory:reviewer` con `MODE: full`. Arregla tú lo que encuentre y compruébalo con otro `reviewer` en `recheck`.
 
 **`normal`**: lanza `factory:builder` con el plan entero. Después, cada ronda es `factory:reviewer` → `factory:fixer` → `factory:reviewer` nuevo en `recheck`.
 
@@ -152,7 +159,7 @@ En los tres:
 
 - Dale al revisor solo sus entradas: `WORKDIR`, `BASE_SHA`, la tarea, los checks y `PROJECT_RULES`. Sin el plan, sin tu opinión y sin contarle por qué está así.
 - Se arregla lo `critical` e `important`, los criterios sin prueba y lo que nadie pidió y se puede quitar. Lo `minor` se anota y no se pregunta.
-- Si cambia la interfaz, lanza `factory:visual-checker` cuando los checks pasen. Las capturas van a `RUN_DIR`.
+- Lo que solo se ve en pantalla queda como `visual`: lo mira la revisión de la PR en tres tamaños. No lo repitas aquí.
 - Para con `stuck` si dos rondas seguidas no reducen los fallos abiertos, o con `max-rounds` si llegas al máximo.
 - Si el builder vuelve bloqueado, enseña el error tal cual y pregunta.
 
@@ -171,7 +178,9 @@ Escribe `RUN_DIR/run.json` como dice `${CLAUDE_SKILL_DIR}/run-format.md` y regis
 node "${CLAUDE_PLUGIN_ROOT}/scripts/implement.mjs" finish --file "<RUN_DIR>/run.json" --session "${CLAUDE_SESSION_ID}"
 ```
 
-**No hagas push ni abras la PR.** Enseña esto y termina el turno:
+**Con `--pr` o `--persistent`**, sigue con la fase 7.
+
+**Si no, no hagas push ni abras la PR.** Enseña esto y termina el turno:
 
 ```
 ## Hecho: #<ISSUE> <título>
@@ -200,9 +209,9 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record implement.corrected --sess
 
 `correction` es `decision` (elegiste otra cosa de la que quería), `bug` (algo no funcionaba), `missing` (faltaba algo de la tarea), `extra` (sobraba) o `new-request` (es una idea nueva, no un fallo tuyo).
 
-## Fase 7 — PR
+## Fase 7 — PR y revisión
 
-Solo con una petición clara: "abre la PR", "súbelo". "Ok" o "funciona" no lo son: pregunta.
+Sin `--pr` ni `--persistent`, solo con una petición clara: "abre la PR", "súbelo". "Ok" o "funciona" no lo son: pregunta.
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/implement.mjs" body --file "<RUN_DIR>/run.json" --out "<RUN_DIR>/pr.md"
@@ -212,7 +221,17 @@ gh pr create --base <BASE> --head <rama> --title "<título en español>" --body-
 
 Actualiza antes `run.json` si has cambiado algo desde que lo escribiste. Si el repo tiene plantilla de PR, pasa el contenido a sus secciones y conserva las dudas arriba. Si la rama ya tiene PR, haz solo el push y actualiza su texto.
 
-Termina con la URL y con el comando para revisarla: `/factory:review <N>`.
+**Lanza siempre la revisión**, en esta misma conversación. Lee sus instrucciones y síguelas para esa PR, con los mismos `--model` y `--effort`:
+
+```bash
+cat "${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md"
+```
+
+- Donde ponga la carpeta del plugin, es `${CLAUDE_PLUGIN_ROOT}`. La sesión es `${CLAUDE_SESSION_ID}`.
+- Tú eres el autor: arreglas o discutes lo que encuentre el revisor. Conoces el código, y por eso el veredicto no es tuyo.
+- Al revisor no le pases el plan, `run.json` ni nada de esta conversación.
+
+Si el usuario pide expresamente solo la PR, sin revisar, termina con la URL.
 
 ## Reglas
 

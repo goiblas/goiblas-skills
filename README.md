@@ -559,25 +559,32 @@ repo → tipo → aclarar lo justo → duplicadas → BORRADOR (lo confirmas) �
 
 ```text
 /factory:implement 42
+/factory:implement 42 --pr
 /factory:implement 42 --persistent
-/factory:implement 42 --persistent --review
 ```
 
 Lleva una tarea hasta una rama lista para revisar. Claude lee el código y elige el camino. `--path` lo fuerza.
 
 | Camino | Para | Qué hace |
 |--------|------|----------|
-| `quick` | Cambio pequeño y claro | Sin plan que aprobar. Código, checks y un revisor |
-| `normal` | Lo habitual | Plan corto que apruebas, un agente construye y otro revisa |
-| `deep` | Varias soluciones posibles o mucho alcance | Tres planes en paralelo, se elige el mejor, se construye por fases y revisan tres agentes |
+| `quick` | Cambio pequeño y claro | Sin plan que aprobar. Código, checks y una comprobación |
+| `normal` | Lo habitual | Plan corto que apruebas, un agente construye y otro comprueba |
+| `deep` | Varias soluciones posibles o mucho alcance | Tres planes en paralelo, se elige el mejor y se construye por fases |
 
-**Sin `--persistent`** termina en commits locales. Abre la PR cuando se lo pides.
+Antes de la PR hay una comprobación corta: ¿cumple la tarea? Al abrirla se lanza siempre `/factory:review`, que la revisa a fondo y decide si la fusiona.
 
-**Con `--persistent`** no pregunta nada. Lanzarlo así es el permiso para hacer push de su rama y abrir la PR.
+| | Cuándo abre la PR |
+|---|---|
+| Por defecto | Cuando se lo pides, después de probarlo en local |
+| `--pr` | Sola, al terminar |
+| `--persistent` | Sola, y sin preguntarte nada por el camino |
+
+Pedir la PR, o usar `--pr` o `--persistent`, es el permiso para hacer push de su rama, abrirla y revisarla.
+
+**Con `--persistent`:**
 
 - Ante una duda elige lo más fácil de deshacer y lo apunta. Las dudas salen arriba en la PR.
-- Repite revisar, arreglar y comprobar con agentes nuevos. Para cuando dos rondas seguidas no encuentran nada, cuando dos rondas de arreglos no mejoran nada o a las 20 rondas. `--rounds` cambia el máximo.
-- No fusiona. Con `--review`, un agente nuevo ejecuta la revisión al terminar, y esa sí puede fusionar si no queda ninguna duda.
+- Repite comprobar y arreglar hasta que un agente nuevo no encuentra nada. Para antes si dos rondas seguidas no mejoran nada, o a las 20. `--rounds` cambia el máximo.
 - Nunca hace lo que no se puede deshacer: borrar datos, migrar una base de datos que no sea local, desplegar, enviar algo o gastar dinero.
 
 **Antes de irte y dejarlo trabajando:**
@@ -594,6 +601,7 @@ Los bucles son dos workflows, `/factory:plan-options` y `/factory:build`. Los la
 ## Implementación
 
 - Persistente: 10 rondas como máximo.
+- Abre la PR sola al terminar.
 - Todo lo que toque pagos va por el camino profundo.
 - Los tests de navegador se lanzan con `pnpm e2e`.
 ```
@@ -605,13 +613,19 @@ Los bucles son dos workflows, `/factory:plan-options` y `/factory:build`. Los la
 /factory:review --dry-run
 ```
 
-Revisa una PR desde cero y decide qué pasa con ella. Sin número, la de la rama actual.
+Revisa a fondo una PR y decide qué pasa con ella. La lanza `/factory:implement` al abrir la PR. También la puedes lanzar tú. Sin número, la de la rama actual.
 
-**Lanzarla es el permiso** para arreglar fallos, hacer push a la rama de la PR, comentar y fusionar. Con `--dry-run` no sale nada de tu máquina: revisa y te cuenta qué haría.
+**Lanzarla es el permiso** para arreglar fallos, hacer push a la rama de la PR, comentar, crear tareas de bugs que ya estaban y fusionar. Con `--dry-run` no sale nada de tu máquina: revisa y te cuenta qué haría.
 
 ```text
-preparar → revisar ⇄ arreglar (máx. 20 rondas) → CI → decidir → fusionar | pedirte algo concreto
+preparar → intentar romperla ⇄ arreglar (máx. 20 rondas) → CI → veredicto → fusionar y cerrar | pedirte algo concreto
 ```
+
+**Revisor y autor hablan.** El revisor es un agente que no ha visto cómo se hizo, y es el mismo de principio a fin. Demuestra cada fallo. La sesión que implementó lo arregla, o explica con un hecho por qué no está de acuerdo. Si no se ponen de acuerdo en dos intentos, decides tú.
+
+**Elige las pruebas según el riesgo:** checks y criterios siempre. Tests de casos límite, regresiones, mutaciones, medidas, seguridad y uso de la app en tres tamaños, cuando el cambio lo pide. Trabaja en una copia desechable del repo, así que puede romper código sin tocar tu trabajo.
+
+**También simplifica,** si queda más simple y se comporta igual.
 
 | Salida | Cuándo |
 |--------|--------|
@@ -619,11 +633,17 @@ preparar → revisar ⇄ arreglar (máx. 20 rondas) → CI → decidir → fusio
 | Confirmación | Todo funciona, pero hay una decisión que es tuya |
 | Revisión humana | Hay algo que tienes que ver o que no se ha podido probar |
 
-Cuando te necesita, deja en la PR una lista de puntos. Cada uno dice dónde mirar, qué pregunta tienes que contestar, qué haría la revisión y, si se ve, una captura o un vídeo. También dice qué está ya comprobado.
+**Cuando te necesita,** deja en la PR una lista de puntos. Cada uno dice dónde mirar, por qué te lo pide, los pasos, una pregunta concreta, qué haría la revisión y, si se ve, una captura o un vídeo. Puedes contestar en el chat o en la PR, también desde el móvil: la sesión espera casi dos horas.
+
+**Cuando fusiona, cierra todo:** actualiza la rama base en local, borra la rama y las carpetas de la PR, ejecuta lo que diga `## Al fusionar` y, dentro de [Herdr](https://herdr.dev), cierra el panel y la sesión de Claude. Si hay cambios sin commitear o algo falla, no lo toca, no cierra y te lo dice.
+
+**Bugs que ya estaban:** crea su tarea, 3 como mucho, y no los arregla en esta PR.
+
+**Revisiones futuras:** si hay algo que solo se sabe en producción, el revisor apunta qué mirar, cómo y cuánto después del despliegue. Hoy quedan escritas en la PR: todavía no se lanzan solas.
 
 **Con qué criterio te avisa.** Se pregunta si la tarea lo pedía, si está comprobado y qué pasa si sale mal. Un cambio en un flujo que ya funcionaba, sin que nadie lo pidiera, se deshace. Si es necesario, te lo pregunta con el antes y el después. Los ejemplos están en `skills/review/judgement.md`.
 
-**Adaptarla a un proyecto.** Una sección `## Revisión` en su `CLAUDE.md`, con tus palabras. Se lee de la rama base, así que una PR no puede cambiarla para sí misma:
+**Adaptarla a un proyecto.** Las secciones `## Revisión` y `## Al fusionar` de su `CLAUDE.md`, con tus palabras. Se leen de la rama base, así que una PR no puede cambiarla para sí misma:
 
 ```markdown
 ## Revisión
@@ -631,6 +651,12 @@ Cuando te necesita, deja en la PR una lista de puntos. Cada uno dice dónde mira
 - El proceso de donación no se toca sin avisarme.
 - Las dependencias me dan igual si tienen mantenimiento.
 - El móvil es lo primero: la mitad de los usuarios entra desde ahí.
+- Fusiono yo siempre.
+
+## Al fusionar
+
+- `pnpm install`
+- `pnpm db:migrate`, contra la base de datos local
 ```
 
 **Lo que nunca se salta**, ni con tu confirmación: CI en rojo, conflictos, commits sin revisar y reglas de la rama. Además siempre pregunta si revertir la PR no arreglaría lo que hace, si la tarea es iterativa o si la PR es de otra persona.
@@ -661,10 +687,13 @@ Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQ
 | `implement.corrected` | Lo que cambias tú después |
 | `review.started` | Empieza la revisión, con el tamaño de la PR |
 | `review.round` | Cada ronda de arreglos: fallos nuevos, arreglados, descartados y abiertos |
-| `review.finding` | Uno por fallo: gravedad, categoría y si era real |
+| `review.finding` | Uno por fallo: gravedad, categoría, cómo se encontró, si se demostró y si era real o hubo desacuerdo |
+| `review.probe` | Uno por tipo de prueba, también si se descartó o no encontró nada |
+| `review.followup` | Una revisión pendiente para después del despliegue |
 | `review.decided` | La decisión y sus motivos |
 | `review.corrected` | Lo que dice tu respuesta: si hizo bien en avisarte, si sobraba o si se le escapó algo |
 | `review.merged` | Se fusiona, y si hizo falta tu confirmación |
+| `review.closed` | Se cierra la sesión, con o sin Herdr |
 | `review.failed` | Falla un paso con GitHub |
 
 - Un `task.drafted` sin nada después es una tarea abandonada.
@@ -746,16 +775,19 @@ plugins/factory/
   skills/review/SKILL.md            revisa una PR y decide si fusionar
   skills/review/judgement.md        con qué criterio te avisa
   skills/review/review-format.md    formato del resultado de una revisión
+  skills/review/closing.md          qué se hace cuando la PR está fusionada o cerrada
   workflows/plan-options.js         tres planes en paralelo y se elige uno
-  workflows/build.js                construir, revisar y arreglar por rondas
+  workflows/build.js                construir, comprobar y arreglar por rondas
   agents/planner.md                 agente que escribe o compara planes
   agents/builder.md                 agente que construye
-  agents/reviewer.md                agente que busca fallos y comprueba criterios
+  agents/reviewer.md                agente que comprueba si se cumple la tarea
+  agents/pr-reviewer.md             agente que intenta romper la PR y da el veredicto
   agents/visual-checker.md          agente que mira la app en tres tamaños
   agents/fixer.md                   agente que arregla los fallos
   scripts/create-task.mjs           crea la issue y registra el evento
   scripts/implement.mjs             escribe el texto de la PR y registra los eventos
-  scripts/review.mjs                decide, comenta y fusiona
+  scripts/review.mjs                decide, comenta, espera tu respuesta y fusiona
+  scripts/close.mjs                 limpia y cierra la sesión de Herdr
   scripts/event.mjs                 registra y lista eventos
   scripts/lib/run.mjs               qué cuenta como duda
   scripts/lib/decision.mjs          reglas para fusionar

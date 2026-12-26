@@ -29,15 +29,10 @@
   "checks": { "format": null, "lint": "pnpm lint", "typecheck": "pnpm typecheck", "test": "pnpm vitest run", "build": null },
   "projectRules": "Las secciones Implementación y Revisión del proyecto",
   "persistent": false,
-  "maxRounds": 5,
-  "screens": ["/cart"],
-  "mediaDir": "/Users/yo/.goiblas-factory/runs/acme-app-42",
+  "maxRounds": 3,
   "model": null,
   "effort": null
 }
 ```
 
-- Pásala como objeto, no como texto.
-- `screens`: las pantallas que cambian. Vacío si la tarea no toca la interfaz.
-
-Devuelve `stop`, `reason`, `rounds`, `findings`, `criteria`, `checks`, `decisions`, `dependencies`, `outsidePlan`, `media` y `unchecked` (lo que nadie pudo comprobar). Son los mismos nombres que usa `run.json`.
+Pásala como objeto, no como texto. Devuelve `stop`, `reason`, `rounds`, `findings`, `criteria`, `checks`, `decisions`, `dependencies` y `outsidePlan`. Son los mismos nombres que usa `run.json`.

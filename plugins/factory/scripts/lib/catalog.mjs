@@ -25,7 +25,7 @@ const QUALITY = [
 export const EVENTS = {
   "task.started": { phase: "task", keys: ["source"] },
   "task.drafted": { phase: "task", keys: [...QUALITY, "criteriaCount"] },
-  "task.created": { phase: "task", keys: [...QUALITY, "criteriaCount", "bodyChars", "labelCreated"] },
+  "task.created": { phase: "task", keys: [...QUALITY, "criteriaCount", "bodyChars", "labelCreated", "source"] },
   "task.discarded": { phase: "task", keys: [...QUALITY, "reason"] },
   "task.failed": { phase: "task", keys: ["step", "taskType"] },
 
@@ -60,9 +60,15 @@ export const EVENTS = {
 
   "review.started": { phase: "review", keys: ["pr", "taskType", "files", "additions", "deletions"] },
   // One per pass: what the reviewers found and whether the round improved anything.
-  "review.round": { phase: "review", keys: ["pr", "round", "reviewers", "opened", "fixed", "discarded", "stillOpen"] },
+  "review.round": { phase: "review", keys: ["pr", "round", "opened", "fixed", "discarded", "stillOpen"] },
   // One per finding, when the review ends.
-  "review.finding": { phase: "review", keys: ["pr", "severity", "category", "status", "rounds"] },
+  "review.finding": {
+    phase: "review",
+    keys: ["pr", "severity", "category", "status", "rounds", "foundBy", "proven"],
+  },
+  // One per kind of test, also when it was skipped or found nothing: it says which ones pay off.
+  "review.probe": { phase: "review", keys: ["pr", "probe", "result", "findings"] },
+  "review.followup": { phase: "review", keys: ["pr", "kind", "delayMinutes"] },
   "review.decided": {
     phase: "review",
     keys: [
@@ -81,6 +87,7 @@ export const EVENTS = {
   "review.merged": { phase: "review", keys: ["pr", "confirmed"] },
   // What the user's answer says about the decision. The most useful event for the retro.
   "review.corrected": { phase: "review", keys: ["pr", "correction", "reason"] },
+  "review.closed": { phase: "review", keys: ["pr", "herdr"] },
   "review.failed": { phase: "review", keys: ["pr", "step"] },
 };
 

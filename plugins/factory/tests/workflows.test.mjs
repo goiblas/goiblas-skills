@@ -34,7 +34,6 @@ const isRecheck = (call) => call.prompt.includes("MODE: recheck");
 const team = (overrides = {}) => (call, calls) => {
   if (call.type === "builder") return overrides.builder?.(call) ?? built;
   if (call.type === "fixer") return overrides.fixer?.(call) ?? { results: [], checks: [] };
-  if (call.type === "visual-checker") return overrides.look(call);
   if (isRecheck(call)) {
     const status = overrides.recheck?.(call) ?? "fixed";
     return { results: ids(call.prompt).map((id) => ({ id, status, note: "" })), newFindings: [] };
@@ -43,14 +42,11 @@ const team = (overrides = {}) => (call, calls) => {
   return overrides.review?.(nth) ?? reviewed();
 };
 
-test("persistent mode needs two clean reviews in a row", async () => {
+test("one review that finds nothing is enough", async () => {
   const { result, count } = await runWorkflow("build", input(), team());
   assert.equal(result.stop, "clean");
-  assert.equal(result.rounds.length, 2);
+  assert.equal(count("reviewer"), 1);
   assert.equal(count("fixer"), 0);
-
-  const interactive = await runWorkflow("build", input({ persistent: false }), team());
-  assert.equal(interactive.result.rounds.length, 1);
 });
 
 test("after a fix it looks again from scratch", async () => {
@@ -58,7 +54,6 @@ test("after a fix it looks again from scratch", async () => {
   assert.equal(result.stop, "clean");
   assert.deepEqual(result.rounds, [
     { opened: 1, fixed: 1, discarded: 0, stillOpen: 0 },
-    { opened: 0, fixed: 0, discarded: 0, stillOpen: 0 },
     { opened: 0, fixed: 0, discarded: 0, stillOpen: 0 },
   ]);
   assert.equal(result.findings[0].status, "fixed");
@@ -71,20 +66,20 @@ test("stops when two rounds of fixes in a row change nothing", async () => {
   assert.equal(result.findings[0].status, "open");
 });
 
-test("never goes over the maximum, 20 by default", async () => {
+test("never goes over the maximum, 20 by default when nobody is there", async () => {
   const always = team({ review: (nth) => reviewed([bug(`Fallo ${nth}`)]) });
   assert.equal((await runWorkflow("build", input(), always)).result.rounds.length, 20);
+  assert.equal((await runWorkflow("build", input({ persistent: false }), always)).result.rounds.length, 3);
   const { result } = await runWorkflow("build", input({ maxRounds: 4 }), always);
   assert.equal(result.stop, "max-rounds");
   assert.equal(result.rounds.length, 4);
 });
 
-test("polishes minor findings only in the first persistent rounds", async () => {
-  const picky = team({ review: (nth) => reviewed([bug(`Detalle ${nth}`, "minor")]) });
-  const persistent = await runWorkflow("build", input(), picky);
-  assert.equal(persistent.result.stop, "clean");
-  assert.equal(persistent.count("fixer"), 3);
-  assert.equal((await runWorkflow("build", input({ persistent: false }), picky)).count("fixer"), 0);
+test("minor findings are noted, not fixed", async () => {
+  const { result, count } = await runWorkflow("build", input(), team({ review: () => reviewed([bug("Detalle", "minor")]) }));
+  assert.equal(result.stop, "clean");
+  assert.equal(count("fixer"), 0);
+  assert.equal(result.findings[0].status, "open");
 });
 
 test("a discarded finding is not opened again", async () => {
@@ -117,19 +112,12 @@ test("asks once for a missing proof and then leaves it to the user", async () =>
   assert.equal(result.criteria[0].evidence, "none");
 });
 
-test("what is only visible counts as proven when someone has looked", async () => {
+test("what is only visible is left for the review of the PR", async () => {
   const visual = { text: "Se ve en móvil", evidence: "visual", proof: "" };
-  const look = (evidence, unchecked) => () => ({
-    viewports: [], problems: [], media: [], unchecked, criteria: [{ text: visual.text, evidence, proof: "m.png" }],
-  });
-  const agents = (looks) => team({ review: () => reviewed([], [{ ...visual }]), look: looks });
-  const seen = await runWorkflow("build", input({ screens: ["/"] }), agents(look("screenshot", [])));
-  assert.equal(seen.result.criteria[0].evidence, "screenshot");
-  const unseen = await runWorkflow("build", input({ screens: ["/"] }), agents(look("none", ["No arranca la app"])));
-  assert.equal(unseen.result.criteria[0].evidence, "none");
-  assert.equal(unseen.count("fixer"), 0);
-  assert.deepEqual(unseen.result.unchecked, ["No arranca la app"]);
-  assert.equal((await runWorkflow("build", input(), agents())).result.criteria[0].evidence, "none");
+  const { result, count } = await runWorkflow("build", input(), team({ review: () => reviewed([], [visual]) }));
+  assert.equal(result.stop, "clean");
+  assert.equal(count("fixer"), 0);
+  assert.equal(result.criteria[0].evidence, "visual");
 });
 
 test("a lost agent never looks like a clean result", async () => {
@@ -152,10 +140,8 @@ test("a blocked phase stops the ones after it", async () => {
   assert.equal(calls.length, 1);
 });
 
-test("splits only the first review of a big change, and never shows the plan to a reviewer", async () => {
-  const big = { ...plan, summary: "PLAN-SECRETO", phases: [{ title: "Una" }, { title: "Dos" }] };
-  const { calls, count } = await runWorkflow("build", input({ plan: big }), team());
-  assert.equal(count("reviewer"), 4);
+test("never shows the plan to a reviewer", async () => {
+  const { calls } = await runWorkflow("build", input({ plan: { ...plan, summary: "PLAN-SECRETO" } }), team());
   assert.ok(calls.filter((call) => call.type === "reviewer").every((call) => !call.prompt.includes("PLAN-SECRETO")));
 });
 

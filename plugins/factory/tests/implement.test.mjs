@@ -66,6 +66,13 @@ test("everything uncertain goes to the top of the PR", () => {
   assert.doesNotMatch(body, /Un nombre|Ya no/);
 });
 
+test("what only shows on a screen is announced, not reported as a doubt", () => {
+  const visual = run({ criteria: [{ text: "Se ve en móvil", evidence: "visual" }] });
+  assert.equal(findDoubts(visual).length, 0);
+  assert.match(renderBody(visual), /## Falta verlo en pantalla\n\n- Se ve en móvil/);
+  assert.equal(runEvents(visual).at(-1).data.criteriaProven, 0);
+});
+
 test("what the user already decided is not a doubt", () => {
   assert.equal(findDoubts(run({ decisions: [decision({ confidence: "low", reversible: false, asked: true })] })).length, 0);
 });

@@ -1,0 +1,132 @@
+// Real git repositories, with a fake gh and a fake herdr.
+
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+
+const script = fileURLToPath(new URL("../scripts/close.mjs", import.meta.url));
+
+/** A repo whose PR branch has been squashed into main on the remote. */
+function setup({ state = "MERGED" } = {}) {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "factory-close-")));
+  const repo = join(home, "app");
+  const git = (cwd, ...args) =>
+    execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8", stdio: "pipe" }).trim();
+  const commit = (cwd, file) => {
+    writeFileSync(join(cwd, file), file);
+    git(cwd, "add", file);
+    git(cwd, "commit", "-qm", file);
+  };
+  mkdirSync(repo);
+  git(home, "init", "-q", "--bare", "-b", "main", "origin.git");
+  git(repo, "init", "-q", "-b", "main");
+  git(repo, "remote", "add", "origin", join(home, "origin.git"));
+  writeFileSync(join(repo, ".gitignore"), ".claude/\n");
+  git(repo, "add", ".gitignore");
+  git(repo, "commit", "-qm", "init");
+  git(repo, "push", "-q", "origin", "main");
+  git(repo, "switch", "-qc", "feat/x");
+  commit(repo, "x.txt");
+  const head = git(repo, "rev-parse", "HEAD");
+  // The squash, made by "GitHub".
+  git(home, "clone", "-q", join(home, "origin.git"), "other");
+  commit(join(home, "other"), "squashed.txt");
+  git(join(home, "other"), "push", "-q", "origin", "main");
+
+  const bin = join(home, "bin");
+  mkdirSync(bin);
+  const pr = { state, headRefName: "feat/x", headRefOid: head, baseRefName: "main", isCrossRepository: false };
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(pr)}\nEOF\n`);
+  writeFileSync(join(bin, "herdr"), `#!/bin/sh\necho "$@" >> "${home}/herdr.log"\n[ "$1" != "$HERDR_FAILS" ]\n`);
+  for (const name of ["gh", "herdr"]) chmodSync(join(bin, name), 0o755);
+
+  const run = (command, { cwd = repo, env = {} } = {}) => {
+    const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("HERDR_")));
+    const result = spawnSync(process.execPath, [script, command, "--repo", "acme/app", "--pr", "7", "--session", "s1"], {
+      cwd,
+      encoding: "utf8",
+      env: { ...clean, PATH: bin + delimiter + process.env.PATH, FACTORY_HOME: join(home, "data"), FACTORY_CLOSE_DELAY: "0", NODE_NO_WARNINGS: "1", ...env },
+    });
+    return { ...result, json: command === "clean" && result.status === 0 ? JSON.parse(result.stdout) : null };
+  };
+  const herdr = async () => {
+    for (let i = 0; i < 20 && !existsSync(join(home, "herdr.log")); i += 1) await sleep(50);
+    await sleep(100);
+    return existsSync(join(home, "herdr.log")) ? readFileSync(join(home, "herdr.log"), "utf8").trim().split("\n") : [];
+  };
+  return { home, repo, git, commit, run, herdr };
+}
+const PANE = { HERDR_ENV: "1", HERDR_PANE_ID: "p1", HERDR_WORKSPACE_ID: "w1" };
+
+test("after a merge, back to an updated main without the branch or the reviewer's copy", () => {
+  const { repo, git, run } = setup();
+  git(repo, "worktree", "add", "-q", "--detach", ".claude/worktrees/review-7", "HEAD");
+  writeFileSync(join(repo, ".claude/worktrees/review-7/x.txt"), "broken on purpose");
+  const { json } = run("clean");
+  assert.deepEqual(json.problems, []);
+  assert.equal(json.base, repo);
+  assert.equal(git(repo, "branch", "--show-current"), "main");
+  assert.ok(existsSync(join(repo, "squashed.txt")));
+  assert.equal(git(repo, "branch", "--list", "feat/x"), "");
+  assert.ok(!existsSync(join(repo, ".claude/worktrees/review-7")));
+});
+
+test("never throws away uncommitted or unpushed work", () => {
+  const dirty = setup();
+  writeFileSync(join(dirty.repo, "x.txt"), "sin guardar");
+  assert.match(dirty.run("clean").json.problems.join(), /sin commitear/);
+  assert.equal(readFileSync(join(dirty.repo, "x.txt"), "utf8"), "sin guardar");
+  assert.equal(dirty.git(dirty.repo, "branch", "--show-current"), "feat/x");
+
+  const ahead = setup();
+  ahead.commit(ahead.repo, "later.txt");
+  assert.match(ahead.run("clean").json.problems.join(), /no estaban en la PR/);
+  assert.notEqual(ahead.git(ahead.repo, "branch", "--list", "feat/x"), "");
+});
+
+test("a PR closed without merging keeps its branch, and an open one stops everything", () => {
+  const closed = setup({ state: "CLOSED" });
+  assert.deepEqual(closed.run("clean").json.problems, []);
+  assert.notEqual(closed.git(closed.repo, "branch", "--list", "feat/x"), "");
+
+  const open = setup({ state: "OPEN" });
+  assert.equal(open.run("clean").status, 2);
+  assert.equal(open.run("session", { env: PANE }).status, 2);
+  assert.equal(open.git(open.repo, "branch", "--show-current"), "feat/x");
+});
+
+test("removes the worktree of the PR, unless the session lives in it", async () => {
+  const elsewhere = setup();
+  const moveOut = ({ repo, git, home }) => {
+    git(repo, "switch", "-q", "main");
+    git(repo, "worktree", "add", "-q", join(home, "wt"), "feat/x");
+    return join(home, "wt");
+  };
+  const path = moveOut(elsewhere);
+  assert.deepEqual(elsewhere.run("clean").json.problems, []);
+  assert.ok(!existsSync(path));
+
+  const inside = setup();
+  const own = moveOut(inside);
+  const { json } = inside.run("clean", { cwd: own, env: PANE });
+  assert.deepEqual([json.problems, json.leftForHerdr, json.base], [[], true, inside.repo]);
+  assert.ok(existsSync(own));
+  assert.equal(inside.git(inside.repo, "branch", "--list", "feat/x"), "");
+  inside.run("session", { cwd: own, env: { ...PANE, HERDR_FAILS: "worktree" } });
+  assert.deepEqual(await inside.herdr(), ["worktree remove --workspace w1", "pane close p1"]);
+
+  const alone = setup();
+  assert.match(alone.run("clean", { cwd: moveOut(alone) }).json.problems.join(), /carpeta de esta sesión/);
+});
+
+test("closes its own Herdr pane, and nothing outside Herdr", async () => {
+  const { run, herdr } = setup();
+  assert.match(run("session").stdout, /Not inside Herdr/);
+  assert.match(run("session", { env: PANE }).stdout, /Closing the Herdr pane/);
+  assert.deepEqual(await herdr(), ["pane close p1"]);
+});

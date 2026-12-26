@@ -40,4 +40,4 @@ Se sabe qué parte mejorar, pero no cómo. Se acepta cuando el usuario dice que 
 3. Cambia, enseña y repite. Checks en cada vuelta. La revisión, una vez al final.
 4. Apunta qué ha descartado y por qué, para no volver a proponerlo.
 
-En persistente no hay nadie que reaccione: haz la mejor propuesta que puedas, una sola, y abre la PR en borrador con capturas. Nunca se da por aceptada sola.
+En persistente no hay nadie que reaccione: haz la mejor propuesta que puedas, una sola, y abre la PR. La revisión pondrá las capturas y se la dejará al usuario: una Iterativa nunca se fusiona sola.

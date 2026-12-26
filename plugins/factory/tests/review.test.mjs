@@ -22,10 +22,12 @@ const review = (changes = {}) => ({
   hasCi: true,
   stuck: false,
   reversible: true,
+  mergePolicy: "auto",
   localChecks: { lint: "pass", test: "pass" },
   ui: { changed: true, viewports: ["mobile", "tablet", "desktop"] },
   criteria: [{ text: "El cupón se aplica", evidence: "test", proof: "cart.test.ts" }],
   findings: [],
+  probes: [{ name: "check", result: "ran", findings: 0 }],
   points: [],
   ...changes,
 });
@@ -46,6 +48,7 @@ const point = (changes = {}) => ({
   needs: "look",
   reason: "taste",
   where: "/carrito en móvil",
+  why: "Es cuestión de gusto",
   question: "¿Te vale que tape el último producto?",
   recommendation: "Dejar margen abajo",
   ...changes,
@@ -56,6 +59,8 @@ const finding = (changes = {}) => ({
   severity: "critical",
   category: "bug",
   status: "open",
+  foundBy: "edge-test",
+  proven: true,
   ...changes,
 });
 const outcome = (r, p) => decide(review(r), pull(p)).outcome;
@@ -93,6 +98,24 @@ test("asks for a decision when everything works but the call is the user's", () 
   assert.equal(outcome({ findings: [finding()], stuck: true }), "confirm");
   assert.equal(outcome({ stuck: true }, { checks: [{ name: "test", bucket: "fail" }] }), "confirm");
   assert.equal(outcome({}, { isExternal: true }), "confirm");
+  assert.equal(outcome({ mergePolicy: "ask" }), "confirm");
+  assert.equal(outcome({ findings: [finding({ status: "disputed" })] }), "confirm");
+});
+
+test("nobody fixes the PR of someone else, and it never merges alone", () => {
+  assert.equal(outcome({ findings: [finding()] }, { isExternal: true }), "confirm");
+  assert.equal(outcome({}, { isExternal: true, behindBy: 2 }), "confirm");
+});
+
+test("the documented example is valid", () => {
+  const doc = readFileSync(new URL("../skills/review/review-format.md", import.meta.url), "utf8");
+  const example = JSON.parse(doc.match(/```json\n([\s\S]*?)```/)[1]);
+  validateReview(example);
+  const text = renderComment(example, decide(example, pull({ headSha: example.headSha })));
+  assert.match(text, /\*\*Pasos:\*\*\n  1\. Añade tres productos/);
+  assert.match(text, /\*\*Para probarlo:\*\* https:\/\/app-git-cupon\.vercel\.app · en local, `pnpm dev`/);
+  assert.match(text, /Bugs anteriores, en su propia tarea\n\n- #57/);
+  assert.match(text, /a los 10 minutos/);
 });
 
 test("without CI, local checks have to have passed", () => {
@@ -134,7 +157,8 @@ const state = JSON.parse(process.env.GH_STATE);
 const command = args.slice(0, 2).join(" ");
 const input = args.includes("--body-file") ? fs.readFileSync(0, "utf8") : "";
 fs.appendFileSync(process.env.GH_LOG, JSON.stringify({ command, args, input }) + "\\n");
-if (command === "pr view") {
+if (command === "pr view" && state.watch) console.log(JSON.stringify(state.watch));
+else if (command === "pr view") {
   const merged = fs.readFileSync(process.env.GH_LOG, "utf8").includes('"pr merge"');
   console.log(JSON.stringify({ state: merged ? "MERGED" : "OPEN", isDraft: false, mergeable: "MERGEABLE",
     mergeStateStatus: "CLEAN", reviewDecision: "", headRefOid: "abc", baseRefName: "main",
@@ -187,9 +211,9 @@ test("merge pins the reviewed commit, posts the summary and records it", async (
   assert.deepEqual(calls("pr merge")[0].args.slice(-3), ["--squash", "--match-head-commit", "abc"]);
   assert.match(calls("pr comment")[0].input, /Revisada y fusionada/);
   const recorded = await events();
-  assert.deepEqual(recorded.map((event) => event.type), ["review.finding", "review.decided", "review.merged"]);
-  assert.equal(recorded[1].task, 3);
-  assert.equal(recorded[2].data.confirmed, false);
+  assert.deepEqual(recorded.map((event) => event.type), ["review.finding", "review.probe", "review.decided", "review.merged"]);
+  assert.equal(recorded[2].task, 3);
+  assert.equal(recorded[3].data.confirmed, false);
 });
 
 test("refuses to merge what needs the user, unless confirmed", () => {
@@ -198,6 +222,22 @@ test("refuses to merge what needs the user, unless confirmed", () => {
   assert.equal(calls("pr merge").length, 0);
   assert.equal(run("merge", "--confirmed").status, 0);
   assert.equal(calls("pr merge").length, 1);
+});
+
+test("watch wakes up with the user's answer, and ignores everyone else", () => {
+  const from = (login, minute, body) => ({ author: { login }, createdAt: `2026-01-01T10:0${minute}:00Z`, body });
+  const comments = [
+    from("me", 1, "antes de preguntar"),
+    from("me", 2, "<!-- factory-review -->\n¿Te vale?"),
+    from("someone", 3, "fusiona"),
+  ];
+  const watch = (extra, state = "OPEN") => {
+    const env = setup(review(), { watch: { state, comments: [...comments, ...extra], reviews: [] } });
+    return JSON.parse(env.run("watch", "--minutes", "0").stdout);
+  };
+  assert.deepEqual(watch([]), { event: "timeout" });
+  assert.deepEqual(watch([from("me", 4, "1: deja margen")]), { event: "answered", answers: ["1: deja margen"] });
+  assert.deepEqual(watch([], "MERGED"), { event: "merged" });
 });
 
 test("a red CI is never merged, not even confirmed", () => {

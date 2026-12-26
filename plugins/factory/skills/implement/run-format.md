@@ -21,7 +21,7 @@ Cuenta cómo ha ido la implementación. De aquí salen el texto de la PR y los e
   "decisions": [{ "topic": "rounding", "question": "¿Redondeo por línea o por total?", "choice": "Por línea", "alternative": "Por total", "why": "Es lo que hacen las ofertas", "confidence": "low", "reversible": true, "asked": false }],
   "dependencies": [{ "name": "big.js", "why": "Evita errores de redondeo" }],
   "outsidePlan": ["src/lib/money.ts — hacía falta para compartir el redondeo"],
-  "unchecked": ["Tableta: no se ha podido abrir la app"],
+  "unchecked": ["El envío del correo: no hay servidor de pruebas"],
   "criteriaChanged": 0
 }
 ```
@@ -30,7 +30,7 @@ Obligatorios: `repo`, `title`, `route`, `mode`, `stop`, `summary` y `criteria`.
 
 - `route`: `quick`, `normal` o `deep`. `mode`: `interactive` o `persistent`.
 - `stop`: `clean`, `stuck`, `max-rounds` o `blocked`. Con los tres últimos, `reason` explica por qué en una frase.
-- `evidence`: `test`, `measure`, `command`, `screenshot`, `video` o `none`.
+- `evidence`: `test`, `measure`, `command`, `visual` o `none`. `visual` es lo que solo se ve en pantalla: lo mira la revisión de la PR.
 - `findings`: `severity` y `category` como las da el revisor. `status`: `fixed`, `open` o `discarded`.
 - `checks`: `result` es `pass`, `fail` o `none`. `attempts` y `cause`, solo si falló alguna vez. `cause`: `code`, `test`, `types`, `flaky`, `environment` o `already-broken`.
 - `decisions`: `asked` es si se lo preguntaste al usuario. Entonces `followedRecommendation` dice si eligió lo que recomendabas.
