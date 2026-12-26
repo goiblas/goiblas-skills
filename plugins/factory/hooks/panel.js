@@ -10,6 +10,7 @@ let session = ''
 let version // of the file last read
 let state = null
 let opened = '' // session whose panel already opened by itself
+let isWaiting = false // Claude Code only lets a panel open by itself in a wide terminal
 let tab = 'summary'
 
 async function panelFile($) {
@@ -25,6 +26,7 @@ async function refresh($) {
     session = id
     version = undefined
     state = null
+    isWaiting = false
     tab = 'summary'
     $.ui.invalidate('ui.render')
   }
@@ -40,17 +42,31 @@ async function refresh($) {
 
   if (opened !== session && !state.done) {
     opened = session
-    await $.ui.open({ id: PANE, title: 'Factory', columns: 46 })
+    const { isPlaced } = await $.ui.open({ id: PANE, title: 'Factory', columns: 46 })
+    isWaiting = !isPlaced
+    $.ui.invalidate('ui.render')
   }
   // With the panel closed or the terminal narrow, this is how the user finds out.
   const asks = (state.needs ?? [])[0]
   if (asks && !isFirst && asks !== (before?.needs ?? [])[0]) $.ui.toast('Te necesita: ' + asks)
 }
 
+/** At the user's request it opens at any width. */
+async function openPanel($) {
+  opened = session
+  isWaiting = false
+  $.ui.invalidate('ui.render')
+  await $.ui.open({ id: PANE, title: 'Factory', columns: 46, focus: true })
+}
+
 const planOf = ({ plan = [], at = 1 }) => {
   const current = Math.min(at, plan.length + 1)
   return { plan, current, done: current - 1 }
 }
+
+const nameOf = (s) => [s.task ? '#' + s.task : '', s.title ?? ''].filter(Boolean).join(' ')
+const stepOf = (s) =>
+  [s.phase, s.step].filter(Boolean).join(': ') + (s.round > 0 ? ' · ronda ' + s.round + (s.maxRounds ? ' de ' + s.maxRounds : '') : '')
 
 /** The lines of each tab, as data: [style, text] or [style, text, url]. */
 function summary(s) {
@@ -62,9 +78,7 @@ function summary(s) {
   if (needs.length > 0) lines.push(['alert', 'Te necesita'], ...needs.map((text) => ['item', '• ' + text]))
   else lines.push(['dim', s.done ? 'Terminado: nada pendiente de ti' : 'No necesita nada de ti'])
 
-  const name = [s.task ? '#' + s.task : '', s.title ?? ''].filter(Boolean).join(' ')
-  const round = s.round > 0 ? ' · ronda ' + s.round + (s.maxRounds ? ' de ' + s.maxRounds : '') : ''
-  section(name || 'Sin título', [['text', [s.phase, s.step].filter(Boolean).join(': ') + round]])
+  section(nameOf(s) || 'Sin título', [['text', stepOf(s)]])
   const { plan, current, done } = planOf(s)
   if (plan.length > 0) {
     lines.push(['text', 'Plan: ' + done + ' de ' + plan.length + (done < plan.length ? ' · ' + plan[current - 1] : ' hechos')])
@@ -122,13 +136,30 @@ export function register(on) {
   on('command.run', { command: COMMAND }, async ($) => {
     await refresh($)
     if (!state) return { text: 'Esta sesión no tiene ninguna tarea de factory.' }
-    opened = session
-    await $.ui.open({ id: PANE, title: 'Factory', columns: 46, focus: true })
+    await openPanel($)
     return {}
+  })
+
+  // One line above the prompt while the panel has no room to open by itself.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (!isWaiting || !state || state.done || e.props.hasSurvey) return next(e)
+    const { Box, Text, Button } = $.ui.resolve(e)
+    const asks = (state.needs ?? [])[0]
+    return Box({
+      flexDirection: 'row',
+      columnGap: 1,
+      children: [
+        Button({ key: 'open-panel', label: '/' + COMMAND, plain: true, onPress: () => openPanel($) }),
+        asks
+          ? Text({ ...STYLES.alert, wrap: 'truncate', children: ['Te necesita: ' + asks] })
+          : Text({ ...STYLES.dim, wrap: 'truncate', children: [(state.task ? '#' + state.task + ' ' : '') + stepOf(state)] }),
+      ],
+    })
   })
 
   on('ui.render', { component: 'Pane' }, async ($, e, next) => {
     if (e.requestId !== PANE) return next(e)
+    isWaiting = false // the terminal was widened
     const { Box, Text, Button, Link } = $.ui.resolve(e)
     if (!state) return Text({ dimColor: true, children: ['Esta sesión no tiene ninguna tarea de factory.'] })
 

@@ -551,7 +551,8 @@ Se abre solo al empezar una implementación o una revisión, y también al volve
 
 Si lo cierras no vuelve a abrirse solo: `/factory-panel` lo abre. Con el panel cerrado, un aviso te dice cuándo te necesita.
 
-- Hace falta Claude Code 2.1.287 o posterior. En un terminal de menos de 144 columnas no se abre solo la primera vez: usa `/factory-panel`.
+- Hace falta Claude Code 2.1.287 o posterior.
+- Claude Code no deja que se abra solo en un terminal de menos de 144 columnas. Entonces sale una línea encima del cuadro de texto con la fase y lo que te pide. Pulsa en ella o escribe `/factory-panel`: así se abre con cualquier ancho.
 - Lo que enseña está en `~/.goiblas-factory/panels/`, un archivo por sesión. No sale de tu máquina y se borra a los 30 días.
 - Durante un workflow el plan no avanza paso a paso. El detalle está en `/workflows`.
 
