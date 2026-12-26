@@ -4,7 +4,7 @@
 // Usage:
 //   retro.mjs collect
 //   retro.mjs report   [--weeks 1] [--before 4]
-//   retro.mjs prices   --data '{"claude-opus-5":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0}}'
+//   retro.mjs prices   --data '{"claude-opus-5":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"cacheWrite1h":0}}'
 //   retro.mjs schedule --cwd <folder> [--day sunday] [--time 09:30] | unschedule
 //
 // collect asks GitHub what became of the PRs already reviewed: merged, closed, reverted.
@@ -19,7 +19,7 @@ import { parseArgs } from "node:util";
 
 import { CLOSING } from "./lib/catalog.mjs";
 import { gh } from "./lib/gh.mjs";
-import { buildRuns, costOf, measure, split } from "./lib/metrics.mjs";
+import { buildRuns, costOf, measure, split, TOKEN_KINDS } from "./lib/metrics.mjs";
 import { dataDir } from "./lib/paths.mjs";
 import { removeSchedule, saveSchedule } from "./lib/schedule.mjs";
 import { openStore, replacePrEvent } from "./lib/store.mjs";
@@ -73,7 +73,9 @@ function collect(db) {
             pr,
             state: state.toLowerCase(),
             hoursOpen: Math.round((Date.parse(closedAt ?? new Date().toISOString()) - Date.parse(createdAt)) / 3_600_000),
+            ...(closedAt && { closedAt }),
             reverted: Boolean(revertedAt),
+            ...(revertedAt && { revertedAt }),
             ...(revertedAt && mergedAt && { revertDays: Math.floor((Date.parse(revertedAt) - Date.parse(mergedAt)) / DAY) }),
           },
         });
@@ -104,8 +106,6 @@ function report(db, weeks, before) {
     pricesFrom: prices?.savedAt ?? null,
     current: measure(runs, rows, { from: start, to: now }),
     before: { weeks: before, ...measure(runs, rows, { from: ago((weeks + before) * 7), to: start }) },
-    byTaskType: split(runs, "taskType"),
-    byRoute: split(runs, "route"),
     byFlowVersion: split(runs, "flow"),
     flowVersions: flows.slice(-10),
     claudeVersions: [...new Set(rows.slice(-500).map((row) => row.claude_version).filter(Boolean))],
@@ -139,7 +139,7 @@ try {
     const models = JSON.parse(values.data ?? "null");
     if (!models || Object.keys(models).length === 0) throw new Error("--data is required");
     for (const [model, price] of Object.entries(models)) {
-      for (const kind of ["input", "output", "cacheRead", "cacheWrite"]) {
+      for (const kind of TOKEN_KINDS) {
         if (!(price[kind] >= 0)) throw new Error(`${model} needs ${kind}, in dollars per million tokens`);
       }
     }

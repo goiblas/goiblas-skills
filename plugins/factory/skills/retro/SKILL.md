@@ -9,6 +9,8 @@ allowed-tools:
   - Bash(git log *)
   - Bash(gh pr list *)
   - Bash(gh pr view *)
+  - Bash(gh issue view *)
+  - WebFetch(domain:platform.claude.com)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record retro.*)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" dir retros *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" list *)
@@ -27,6 +29,8 @@ El objetivo es **mejorar el flujo**, no hacer un informe. Un retro que dice "tod
 
 ## 1. Datos
 
+Lanza los comandos tal cual están escritos, con su ruta entera: con otra forma piden permiso.
+
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record retro.started --session "${CLAUDE_SESSION_ID}" --data '{"weeks":1}'
 node "${CLAUDE_PLUGIN_ROOT}/scripts/retro.mjs" collect
@@ -35,7 +39,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/retro.mjs" report --weeks 1 --before 4
 
 `collect` pregunta a GitHub qué ha sido de las PR: fusionadas, cerradas o revertidas. `report` da los números de este periodo (`current`) y de las semanas anteriores (`before`).
 
-**Dinero.** Si `pricesFrom` es `null` o tiene más de un mes, busca los precios oficiales de los modelos que salen en los datos en la página de precios de Anthropic y guárdalos con `retro.mjs prices`, en dólares por millón de tokens. Repite el `report`. Si no los encuentras, usa tokens. Con una suscripción es un equivalente, no una factura: dilo una vez.
+**Dinero.** Si `pricesFrom` es `null` o tiene más de un mes, busca los precios oficiales de los modelos que salen en los datos en la página de precios de Anthropic y guárdalos con `retro.mjs prices`, en dólares por millón de tokens: `input`, `output`, `cacheRead`, `cacheWrite` (5 minutos) y `cacheWrite1h` (una hora). Si un modelo tiene varios tramos, el más bajo. Repite el `report`. Si no los encuentras, usa tokens. Con una suscripción es un equivalente, no una factura: dilo una vez. Sirve para comparar semanas, no como importe exacto: no incluye lo que Claude escribe después del último registro de cada fase.
 
 ## 2. Leer los números
 
@@ -52,9 +56,10 @@ Se miran los cuatro **juntos**, porque mejorar uno puede empeorar otro. Menos ro
 
 - **Menos de 5 casos en cualquiera de los dos periodos no es una tendencia.** Di el número y "aún no se sabe". Para ver más, amplía con `--weeks 4 --before 8`.
 - **Un caso grave sí basta para mirar.** Un bug escapado o una PR revertida se investigan uno a uno: no son estadística.
-- **Compara lo comparable:** el mismo tipo de tarea y el mismo camino. Una semana de tareas grandes siempre sale más cara.
+- **Compara lo comparable:** el mismo tipo de tarea y el mismo camino. Están en `byTaskType` y `byRoute`, dentro de cada periodo. Una semana de tareas grandes siempre sale más cara.
 - **Descarta lo de fuera.** Un cambio de versión de Claude Code, de modelo o de esfuerzo mueve los números sin que el flujo tenga culpa.
-- **`null` es que no se sabe**, no cero.
+- **`null` es que no se sabe**, no cero. Las paradas por permisos en sesiones `claude -p` no se apuntan: cero interrupciones no las incluye.
+- **Para comparar periodos de distinta duración, tasas y no recuentos:** `escapedBugsPerMergedTask`, no `escapedBugs`. Vale también para el `baseline` de una propuesta.
 
 ## 3. ¿Funcionó lo anterior?
 
@@ -72,7 +77,7 @@ Elige como mucho tres problemas, por lo que cuestan y no por lo fáciles que son
 
 | Señal | Suele ser |
 |-------|-----------|
-| Bugs escapados con el mismo `probe` | El revisor no elige esa prueba cuando toca: `agents/pr-reviewer.md` |
+| Bugs escapados con el mismo `probe` (`escapedByProbe`) | El revisor no elige esa prueba cuando toca: `agents/pr-reviewer.md` |
 | `findingsMissedBy` con mucho `implement` | Falta una comprobación antes de la PR: `agents/reviewer.md` o `builder.md` |
 | `findingsMissedBy` con mucho `task`, o criterios cambiados a mitad | La tarea no pregunta algo: `skills/create-task/types.md` |
 | Fallos falsos | Un revisor sin pruebas suficientes |
@@ -126,10 +131,10 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record retro.proposed --session "
 
 **Las aceptadas**, y solo esas:
 
-- **Del flujo** → en el repo `goiblas-skills`: una rama desde la principal al día, un commit por propuesta, los checks que diga su `CLAUDE.md` y una PR con el dato de cada una. No la fusiones: cambia cómo trabajas en todos los proyectos. Si la sesión no está en ese repo, pregunta dónde está.
+- **Del flujo** → en el repo `goiblas-skills`: una rama desde la principal al día, un commit por propuesta, los checks que diga su `CLAUDE.md` y una PR con la causa de cada una y la métrica que debería moverse. No la fusiones: cambia cómo trabajas en todos los proyectos. Si la sesión no está en ese repo, pregunta dónde está.
 - **De un proyecto** → enseña el texto exacto para su `CLAUDE.md`, o su `AGENTS.md` si es ahí donde tiene las reglas, y espera otro sí antes de escribirlo.
 
-El repo es público. En la PR no van nombres de otros proyectos, tareas, rutas ni datos del negocio: solo números y la causa.
+El repo es público. En la PR no van nombres de otros proyectos, tareas, rutas ni cifras de los eventos: esas se quedan en `report.md`.
 
 ## 7. Terminar
 

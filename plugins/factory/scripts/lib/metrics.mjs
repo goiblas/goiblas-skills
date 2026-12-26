@@ -3,6 +3,8 @@
 // Tokens and duration are running totals inside a run, so they are read from its last event,
 // never added up. The exception is `agent.finished`, with the totals of one subagent.
 
+export const TOKEN_KINDS = ["input", "output", "cacheRead", "cacheWrite", "cacheWrite1h"];
+
 const DAY = 86_400_000;
 const STALE = DAY; // a run without an end after this long was abandoned
 
@@ -34,7 +36,7 @@ export function costOf(usage, prices) {
   for (const [model, spent] of Object.entries(usage)) {
     const name = Object.keys(prices).filter((item) => model.startsWith(item)).sort((a, b) => b.length - a.length)[0];
     if (!name) return null;
-    for (const kind of ["input", "output", "cacheRead", "cacheWrite"]) total += (spent[kind] / 1e6) * prices[name][kind];
+    for (const kind of TOKEN_KINDS) total += ((spent[kind] ?? 0) / 1e6) * (prices[name][kind] ?? 0);
   }
   return total;
 }
@@ -78,6 +80,9 @@ export function measure(runs, rows, { from, to }) {
   const of = (type) => events.filter((row) => row.type === type);
   const started = runs.filter((run) => inside(run.ts));
 
+  // Rewritten on every retro: what counts is when it happened, not when it was written down.
+  const outcomes = (field) => rows.filter((row) => row.type === "pr.outcome" && inside(row.data[field] ?? ""));
+
   const merges = of("review.merged");
   const merged = merges.map((merge) => {
     const key = (run) => run.project === merge.project && (merge.task !== null ? run.task === merge.task : run.pr === merge.data.pr);
@@ -99,9 +104,11 @@ export function measure(runs, rows, { from, to }) {
     merged: merged.length,
     quality: {
       escapedBugs: of("bug.escaped").length,
+      escapedBugsPerMergedTask: merged.length > 0 ? round(of("bug.escaped").length / merged.length) : null,
+      escapedByProbe: countBy(of("bug.escaped"), (row) => row.data.probe),
       escapedBy: countBy(of("bug.escaped"), (row) => row.data.missedBy),
-      revertedPrs: of("pr.outcome").filter((row) => row.data.reverted).length,
-      closedWithoutMerging: of("pr.outcome").filter((row) => row.data.state === "closed").length,
+      revertedPrs: outcomes("revertedAt").length,
+      closedWithoutMerging: outcomes("closedAt").filter((row) => row.data.state === "closed").length,
       problemsAfterDeploy: of("followup.finished").filter((row) => row.data.outcome === "problem").length,
       correctionsByUser: countBy(corrections, (row) => row.data.correction),
       reviewAnswers: countBy(of("review.corrected"), (row) => row.data.correction),
@@ -133,6 +140,8 @@ export function measure(runs, rows, { from, to }) {
       workMinutesPerMergedTask: minutes(median(merged.map((item) => item.workMs))),
       waitingMinutesPerMergedTask: minutes(median(merged.map((item) => item.waitingMs))),
     },
+    byTaskType: split(started, "taskType"),
+    byRoute: split(started, "route"),
     detail: {
       findingsMissedBy: countBy(of("review.finding"), (row) => row.data.missedBy),
       findingsByCategory: countBy(findings.filter((row) => row.data.status !== "discarded"), (row) => row.data.category),

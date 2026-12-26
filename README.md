@@ -752,7 +752,7 @@ Mira cuatro cosas juntas, porque mejorar una puede empeorar otra:
 - **Autonomía:** tareas fusionadas sin ti, preguntas de más, interrupciones y ejecuciones abandonadas.
 - **Velocidad:** tiempo de trabajo y tiempo esperándote, por separado.
 
-Con menos de 5 casos dice "aún no se sabe". No cambia nada sin tu sí. Entonces abre una PR en este repo, sin fusionarla.
+Con menos de 5 casos dice "aún no se sabe". No cambia nada sin tu sí. Entonces abre una PR en este repo, sin fusionarla y sin tus cifras, porque el repo es público.
 
 `schedule` lo programa los domingos a las 09:30, u otro día y hora. Necesita el temporizador de `/factory:followup install`. Si el Mac está dormido, se abre al despertar.
 
@@ -799,7 +799,7 @@ Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQ
 
 - Un `task.drafted` sin nada después es una tarea abandonada.
 - Todos llevan proyecto, sesión, esfuerzo, versión de Claude Code y versión del flujo: una huella del contenido de las skills, los agentes y los workflows, para comparar antes y después de un cambio.
-- Duración y tokens se cuentan desde el `started` de cada fase y son acumulados: no los sumes entre eventos de la misma ejecución. La excepción es `agent.finished`, que lleva solo lo de ese agente.
+- Duración y tokens se cuentan desde el mensaje con el que lanzas cada fase y son acumulados: no los sumes entre eventos de la misma ejecución. La excepción es `agent.finished`, que lleva solo lo de ese agente.
 - Las rondas de la implementación se guardan juntas al terminar, así que no se sabe cuánto gastó cada una.
 - La duración incluye el tiempo que tardas en contestar, que también va aparte en `waiting_ms`. Lo que tardas en aceptar un permiso no se puede separar.
 - `run.interrupted` sale de los hooks del plugin. Se ejecutan en todas las sesiones, pero no apuntan nada si no hay una ejecución de `factory` abierta.

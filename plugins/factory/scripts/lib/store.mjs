@@ -94,7 +94,12 @@ export function recordEvent(db, { type, session, project = null, task = null, ro
     db
       .prepare(`SELECT ${column} AS value FROM events WHERE run_id = ? AND ${column} IS NOT NULL ORDER BY id DESC LIMIT 1`)
       .get(run.run_id)?.value;
-  const spent = readSession(session, run?.ts ?? now.toISOString());
+  const previous =
+    run &&
+    db
+      .prepare("SELECT ts FROM events WHERE session_id = ? AND run_id != ? AND ts <= ? ORDER BY id DESC LIMIT 1")
+      .get(session, run.run_id, run.ts)?.ts;
+  const spent = readSession(session, run?.ts ?? now.toISOString(), previous);
 
   const row = {
     ts: now.toISOString(),
@@ -107,7 +112,7 @@ export function recordEvent(db, { type, session, project = null, task = null, ro
     route: route ?? latest("route") ?? null,
     mode: mode ?? latest("mode") ?? null,
     flow_version: flowVersion(),
-    duration_ms: run ? now.getTime() - Date.parse(run.ts) : null,
+    duration_ms: run ? now.getTime() - (spent?.startedAt ?? Date.parse(run.ts)) : null,
     usage: run && spent?.usage ? JSON.stringify(spent.usage) : null,
     data: JSON.stringify(data),
     waiting_ms: run ? (spent?.waitingMs ?? null) : null,

@@ -136,14 +136,17 @@ test("collect finds reverted PRs, and keeps only their latest state", async () =
   const outcomes = (await events()).filter((row) => row.type === "pr.outcome");
   assert.deepEqual(outcomes.map((row) => [row.data.pr, row.data.reverted]), [[9, false], [10, true]]);
   assert.equal(outcomes[1].data.revertDays, 1);
+  const { quality } = JSON.parse(run("retro.mjs", ["report"]).stdout).current;
+  assert.equal(quality.revertedPrs, 1);
   gh({});
   assert.match(run("retro.mjs", ["collect"]).stderr, /not read/, "GitHub down is a warning");
 });
 
 test("prices need every kind of token, and an unknown model gives no cost", () => {
   const usage = { "claude-opus-5-6": { input: 1e6, output: 1e6, cacheRead: 0, cacheWrite: 0 } };
-  const price = { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6 };
+  const price = { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6, cacheWrite1h: 10 };
   assert.equal(costOf(usage, { "claude-opus": price }), 30);
+  assert.equal(costOf({ "claude-opus-5-6": { ...usage["claude-opus-5-6"], cacheWrite1h: 1e6 } }, { "claude-opus": price }), 40);
   assert.equal(costOf(usage, { "claude-haiku": price }), null);
   const { run, home } = setup();
   mkdirSync(join(home, "data"));
@@ -196,6 +199,38 @@ test("running totals are never added up inside a run", () => {
   assert.equal(result.cost.byAgent["factory:builder"].outputTokens, 80);
   assert.equal(result.autonomy.mergedAlone, 1);
   assert.deepEqual(result.quality.correctionsByUser, { bug: 1 });
+});
+
+test("a PR counts in the week it was reverted or closed, not in the one it was looked at", () => {
+  const list = rows([
+    ["pr.outcome", "x", "collect", { data: { pr: 1, state: "merged", closedAt: "2025-11-01", reverted: true, revertedAt: "2025-11-19" } }],
+    ["pr.outcome", "x", "collect", { data: { pr: 2, state: "closed", closedAt: "2025-11-20" } }],
+  ]);
+  const count = (from, to) => {
+    const { quality } = measure([], list, { from, to });
+    return [quality.revertedPrs, quality.closedWithoutMerging];
+  };
+  assert.deepEqual(count("2026-01-01", "2026-01-02"), [0, 0]);
+  assert.deepEqual(count("2025-11-15", "2025-12-01"), [1, 1]);
+});
+
+test("counts from the message that launches the skill, without taking from the run before", async () => {
+  const { transcripts, record, events } = setup();
+  const write = (entries) => writeFileSync(join(transcripts, "s1.jsonl"), lines(entries));
+  const before = [typed(-900, "otra cosa"), said("old", -800, 1000), typed(-60, "/factory:implement 3"), said("load", -50, 40)];
+  write(before);
+  record("implement.started");
+  write([...before, said("work", 0.001, 5)]);
+  record("implement.finished");
+  await new Promise((done) => setTimeout(done, 20));
+  record("review.started", { pr: 1 });
+  write([...before, said("work", -0.5, 5), said("late", 1, 7)]);
+  record("review.decided", { pr: 1 });
+  const all = await events();
+  const finished = all.find((row) => row.type === "implement.finished");
+  assert.equal(finished.usage.opus.output, 45);
+  assert.equal(Math.round(finished.duration_ms / 1000), 60);
+  assert.equal(all.find((row) => row.type === "review.decided").usage.opus.output, 7);
 });
 
 test("an empty database gives a report, not an error", () => {

@@ -29,13 +29,13 @@ function transcriptFiles(session) {
   return files;
 }
 
-function readEntries(path, from) {
+function readEntries(path) {
   const entries = [];
   for (const line of readFileSync(path, "utf8").split("\n")) {
     if (!line) continue;
     try {
       const entry = JSON.parse(line);
-      if (Date.parse(entry.timestamp) >= from) entries.push(entry);
+      if (entry.timestamp) entries.push(entry);
     } catch {
       // the line being written right now
     }
@@ -51,12 +51,15 @@ function sumUsage(entries) {
   }
   const byModel = {};
   const add = (model, usage) => {
-    const total = (byModel[model] ??= { responses: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+    const total = (byModel[model] ??= { responses: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
     total.responses += 1;
     total.input += usage.input_tokens ?? 0;
     total.output += usage.output_tokens ?? 0;
     total.cacheRead += usage.cache_read_input_tokens ?? 0;
-    total.cacheWrite += usage.cache_creation_input_tokens ?? 0;
+    // Written for an hour instead of five minutes: it has another price.
+    const hour = usage.cache_creation?.ephemeral_1h_input_tokens ?? 0;
+    total.cacheWrite += (usage.cache_creation_input_tokens ?? 0) - hour;
+    total.cacheWrite1h += hour;
   };
   for (const { model, usage } of responses.values()) {
     if (model === "<synthetic>") continue; // an error message, not a response
@@ -70,6 +73,13 @@ function sumUsage(entries) {
 }
 
 const parts = (entry) => (Array.isArray(entry.message?.content) ? entry.message.content : []);
+
+/** Whether a person wrote it. Tool results and background tasks that end also come as user messages. */
+function isPerson(entry) {
+  if (entry.type !== "user" || entry.isMeta || parts(entry).some((part) => part.type === "tool_result")) return false;
+  const text = typeof entry.message?.content === "string" ? entry.message.content : (parts(entry)[0]?.text ?? "");
+  return !text.startsWith("<task-notification>");
+}
 
 /** From the end of a turn, or a question, until the user answers. */
 function sumWaiting(entries) {
@@ -89,10 +99,7 @@ function sumWaiting(entries) {
         if (questions.has(id)) waiting += at - questions.get(id);
         questions.delete(id);
       }
-      const text = typeof entry.message?.content === "string" ? entry.message.content : (parts(entry)[0]?.text ?? "");
-      // A background task that ends also comes as a user message.
-      const isPerson = results.length === 0 && !entry.isMeta && !text.startsWith("<task-notification>");
-      if (isPerson && turnEnd !== null) waiting += at - turnEnd;
+      if (isPerson(entry) && turnEnd !== null) waiting += at - turnEnd;
       turnEnd = null;
     }
   }
@@ -109,22 +116,34 @@ function agentKind(path) {
 
 const cache = new Map(); // several events are often recorded at once, and transcripts are big
 
-/** { usage, waitingMs, version, agents }, or null when there is nothing to read. */
-export function readSession(session, since) {
-  const key = `${session} ${since}`;
-  if (!cache.has(key)) cache.set(key, read(session, since));
+/**
+ * { usage, waitingMs, version, agents, startedAt }, or null when there is nothing to read.
+ * It counts from the message that led to `since`, because loading the skill also costs, but
+ * never from before `previous`: that belongs to the run the session had before.
+ */
+export function readSession(session, since, previous = null) {
+  const key = `${session} ${since} ${previous}`;
+  if (!cache.has(key)) cache.set(key, read(session, since, previous));
   return cache.get(key);
 }
 
-function read(session, since) {
+function read(session, since, previous) {
   if (!/^[\w-]+$/.test(session)) return null;
   try {
-    const from = Date.parse(since);
-    const files = transcriptFiles(session).map((file) => ({ ...file, entries: readEntries(file.path, from) }));
+    const transcripts = transcriptFiles(session).map((file) => ({ ...file, entries: readEntries(file.path) }));
+    const asked = transcripts
+      .filter((file) => file.agent === null)
+      .flatMap((file) => file.entries)
+      .filter((entry) => isPerson(entry) && Date.parse(entry.timestamp) <= Date.parse(since))
+      .map((entry) => Date.parse(entry.timestamp));
+    const starts = [...asked, ...(previous ? [Date.parse(previous)] : [])];
+    const from = starts.length > 0 ? Math.max(...starts) : Date.parse(since);
+    const files = transcripts.map((file) => ({ ...file, entries: file.entries.filter((entry) => Date.parse(entry.timestamp) >= from) }));
     const all = files.flatMap((file) => file.entries);
     const main = files.filter((file) => file.agent === null).flatMap((file) => file.entries);
     if (all.length === 0) return null;
     return {
+      startedAt: from,
       usage: sumUsage(all),
       waitingMs: main.length > 0 ? sumWaiting(main) : null,
       version: all.findLast((entry) => entry.version)?.version ?? null,

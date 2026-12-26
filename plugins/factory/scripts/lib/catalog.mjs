@@ -111,7 +111,7 @@ export const EVENTS = {
 
   "retro.started": { phase: "retro", keys: ["weeks"] },
   // What GitHub says about a PR some time later. Only its latest state is kept.
-  "pr.outcome": { phase: "retro", keys: ["pr", "state", "hoursOpen", "reverted", "revertDays"] },
+  "pr.outcome": { phase: "retro", keys: ["pr", "state", "hoursOpen", "closedAt", "reverted", "revertedAt", "revertDays"] },
   // One per proposed change. `change` is a short id: the text is in the report of that week.
   "retro.proposed": { phase: "retro", keys: ["change", "area", "metric", "direction", "baseline", "decision", "pr"] },
   // Later: did the metric move as expected? `result` is better, same, worse or unknown.

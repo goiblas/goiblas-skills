@@ -132,8 +132,8 @@ test("counts tokens since the run started, once per response, with subagents", a
 
   const drafted = (await events())[1];
   assert.deepEqual(drafted.usage, {
-    opus: { responses: 1, input: 1, output: 7, cacheRead: 10, cacheWrite: 0 },
-    haiku: { responses: 1, input: 1, output: 3, cacheRead: 10, cacheWrite: 0 },
+    opus: { responses: 1, input: 1, output: 7, cacheRead: 10, cacheWrite: 0, cacheWrite1h: 0 },
+    haiku: { responses: 1, input: 1, output: 3, cacheRead: 10, cacheWrite: 0, cacheWrite1h: 0 },
   });
 });
 
