@@ -120,7 +120,7 @@ function advance(followup) {
     openInHerdr({
       cwd: current.cwd,
       label: `PR #${current.pr} · ${current.title}`.slice(0, 60),
-      command: `claude '/factory:followup ${current.id}'`,
+      command: `claude --permission-mode auto '/factory:followup ${current.id}'`,
     });
   } catch (error) {
     if (now - due > OPEN_LIMIT) return expire(current, "No se ha podido abrir Herdr en 7 días");
@@ -143,7 +143,7 @@ function tick() {
   const schedule = readSchedule();
   if (schedule && isDue(schedule)) {
     try {
-      openInHerdr({ cwd: schedule.cwd, label: "Retro semanal", command: "claude '/factory:retro'" });
+      openInHerdr({ cwd: schedule.cwd, label: "Retro semanal", command: "claude --permission-mode auto '/factory:retro'" });
       saveSchedule({ ...schedule, lastRun: new Date().toISOString() });
     } catch (error) {
       console.error(`${new Date().toISOString()} retro: ${error.message}`);

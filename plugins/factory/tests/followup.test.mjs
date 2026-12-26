@@ -131,7 +131,7 @@ test("opens Claude in the main folder with only the id in the command", () => {
   const calls = log("herdr");
   assert.equal(calls.length, 2);
   assert.equal(calls[0][calls[0].indexOf("--cwd") + 1], home);
-  assert.deepEqual(calls[1], ["pane", "run", "p9", `claude '/factory:followup ${ID}'`]);
+  assert.deepEqual(calls[1], ["pane", "run", "p9", `claude --permission-mode auto '/factory:followup ${ID}'`]);
 });
 
 test("a later deployment that carries the commit counts, a preview or an older one does not", () => {

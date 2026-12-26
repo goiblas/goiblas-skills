@@ -725,7 +725,7 @@ Después, en la carpeta principal:
 
 Lanza las revisiones que tienen que esperar a producción: rendimiento, errores nuevos, un trabajo programado. El revisor decide qué mirar y cuántos minutos después. Lo normal es que una PR no deje ninguna.
 
-**El temporizador** es un LaunchAgent de macOS. Cada 5 minutos mira en GitHub si el commit ya está desplegado, sin gastar tokens. Cuando toca, abre Claude en un espacio nuevo de Herdr, en la carpeta principal del proyecto. Hay que instalarlo una vez con `install`. Sin él, el resto del flujo funciona igual y las revisiones quedan escritas en la PR.
+**El temporizador** es un LaunchAgent de macOS. Cada 5 minutos mira en GitHub si el commit ya está desplegado, sin gastar tokens. Cuando toca, abre Claude en un espacio nuevo de Herdr, en la carpeta principal del proyecto y en modo automático, porque lo normal es que no estés delante. Hay que instalarlo una vez con `install`. Sin él, el resto del flujo funciona igual y las revisiones quedan escritas en la PR.
 
 - **Va bien** → lo comenta en la PR y cierra el espacio.
 - **Va mal** → lo comenta, crea una tarea con lo medido y deja la sesión abierta. No arregla ni revierte nada.
@@ -758,7 +758,7 @@ Mira cuatro cosas juntas, porque mejorar una puede empeorar otra:
 
 Con menos de 5 casos dice "aún no se sabe". No cambia nada sin tu sí. Entonces abre una PR en este repo, sin fusionarla y sin tus cifras, porque el repo es público.
 
-`schedule` lo programa los domingos a las 09:30, u otro día y hora. Necesita el temporizador de `/factory:followup install`. Si el Mac está dormido, se abre al despertar.
+`schedule` lo programa los domingos a las 09:30, u otro día y hora. Necesita el temporizador de `/factory:followup install`. Se abre en modo automático. Si el Mac está dormido, se abre al despertar.
 
 El coste en dólares sale de los precios oficiales, que la skill busca y guarda. Con una suscripción es un equivalente, no lo que pagas.
 
