@@ -21,7 +21,7 @@ const fs = require("node:fs");
 const args = process.argv.slice(2);
 const body = args.includes("--body-file") ? fs.readFileSync(0, "utf8") : "";
 fs.appendFileSync(process.env.GH_LOG, JSON.stringify({ args, body }) + "\\n");
-if (process.env.GH_FAIL === args[0]) { console.error("boom"); process.exit(1); }
+if (process.env.GH_FAIL === args[0]) { console.error(process.env.GH_ERROR ?? "boom"); process.exit(1); }
 if (args[0] === "issue") console.log("https://github.com/acme/app/issues/42");
 `,
   );
@@ -78,6 +78,18 @@ test("creates the issue and records it in the run that started", async () => {
   assert.ok(created.duration_ms >= 0);
   assert.deepEqual(created.data.revisedParts, ["criteria"]);
   assert.equal(created.data.criteriaCount, 2);
+});
+
+test("marks a task as ready, also when the repo already has the label", async () => {
+  const exists = { GH_FAIL: "label", GH_ERROR: 'label with name "ready" already exists; use `--force` to update' };
+  const result = create(["--label", "type:bug", "--ready", "ready", "--data", '{"readySuggested":true}'], { env: exists });
+  assert.equal(result.status, 0, result.stderr);
+  const issue = ghCalls().find((call) => call.args[0] === "issue");
+  assert.deepEqual(issue.args.filter((_, i) => issue.args[i - 1] === "--label"), ["type:bug", "ready"]);
+  const [created] = await events();
+  assert.equal(created.data.ready, true);
+
+  assert.equal(create(["--ready", "ready"], { env: { GH_FAIL: "label" } }).status, 1, "any other failure stops it");
 });
 
 test("creates a missing label only when asked", () => {

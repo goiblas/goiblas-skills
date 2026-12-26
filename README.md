@@ -577,7 +577,8 @@ repo → tipo → aclarar lo justo → duplicadas → BORRADOR (lo confirmas) �
 | Investigación | `type:research` | Hay una pregunta que se responde sin ti | Hay una decisión escrita y las tareas que salen de ella, o el motivo para no hacer nada |
 | Iterativa | `type:iterative` | Se sabe qué parte mejorar, pero no cómo | Tú dices que está bien |
 
-- La tarea no lleva tamaño ni autonomía: se deciden al implementar.
+- La tarea no lleva tamaño ni modo de trabajo: se deciden al implementar.
+- Sugiere si está lista para que `/factory:next` la haga sin ti, y por qué. Con tu sí al borrador, le pone `ready`. Para no ponerla, "sí, sin ready".
 - Si la etiqueta no existe en el repo, la crea junto con la tarea. El borrador lo avisa.
 - Si una petición mezcla varios resultados independientes, propone dividirla.
 

@@ -25,7 +25,7 @@ const QUALITY = [
 export const EVENTS = {
   "task.started": { phase: "task", keys: ["source"] },
   "task.drafted": { phase: "task", keys: [...QUALITY, "criteriaCount"] },
-  "task.created": { phase: "task", keys: [...QUALITY, "criteriaCount", "bodyChars", "labelCreated", "source"] },
+  "task.created": { phase: "task", keys: [...QUALITY, "criteriaCount", "bodyChars", "labelCreated", "source", "readySuggested", "ready"] },
   "task.discarded": { phase: "task", keys: [...QUALITY, "reason"] },
   "task.failed": { phase: "task", keys: ["step", "taskType"] },
 

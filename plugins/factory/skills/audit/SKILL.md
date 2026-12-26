@@ -87,7 +87,7 @@ Escribe `informe.html` en la carpeta de hoy: los mismos puntos con sus capturas,
 
 **1. <Qué le pasa a la persona>** · impacto alto
 <a quién y cuándo, con el dato: "El símbolo se cambia desde 3 sitios y solo uno enseña cómo queda">
-→ <la propuesta, en una frase> · Mejora | Iterativa | Investigación
+→ <la propuesta, en una frase> · Mejora | Iterativa | Investigación <"· lista para la cola" si lo está>
 
 **Dudoso, depende de tu gusto o de tus usuarios:** <los de confianza baja, en una línea cada uno, o quita la línea>
 **Bugs que he visto:** <o quita la línea>
@@ -96,8 +96,10 @@ Escribe `informe.html` en la carpeta de hoy: los mismos puntos con sus capturas,
 
 **Capturas:** <ruta de informe.html>
 
-¿Cuáles paso a tareas? Dime los números, y qué descartas y por qué.
+¿Cuáles paso a tareas? Dime los números, y qué descartas y por qué. <si alguna está lista: Las listas para la cola llevarán `ready`: dime si alguna no.>
 ```
+
+Una está **lista para la cola** si `/factory:next` puede hacerla sin él: criterios que se comprueban sin su opinión, sin supuestos importantes y sin nada que no se deshaga. Una Iterativa o un problema dudoso, nunca.
 
 Si no hay nada que valga la pena, dilo así y no rellenes.
 
@@ -117,7 +119,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/create-task.mjs" --session "${CLAUDE_SESSION
 EOF
 ```
 
-`## Tareas` del proyecto manda en etiquetas e idioma. Añade `--create-label` si la etiqueta no existe. No les pongas `ready`: esa la pone él.
+`## Tareas` del proyecto manda en etiquetas e idioma. Añade `--create-label` si la etiqueta no existe. A las que enseñaste como listas y él no ha quitado, ponles `--ready 'ready'`, o la etiqueta que diga `## Cola`, y `"readySuggested":true` en `--data`.
 
 Registra cada problema que enseñaste, también los que descarta. Es lo que dirá qué clase de problemas ve bien esta revisión:
 

@@ -4,7 +4,9 @@
 //
 // Usage:
 //   create-task.mjs --session <id> --repo <owner/repo> --type <type> --title <title>
-//                   [--label <name>] [--create-label] [--data '<json>'] < body.md
+//                   [--label <name>] [--create-label] [--ready <name>] [--data '<json>'] < body.md
+//
+// --ready also adds the label of the tasks /factory:next may take, and creates it if the repo lacks it.
 //
 // Exit codes: 0 issue created (its URL goes to stdout), 1 nothing created.
 
@@ -12,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import { TASK_TYPES, validateEvent } from "./lib/catalog.mjs";
-import { gh } from "./lib/gh.mjs";
+import { gh, runGh } from "./lib/gh.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
 
 const LABELS = {
@@ -36,6 +38,7 @@ try {
       title: { type: "string" },
       label: { type: "string" },
       "create-label": { type: "boolean", default: false },
+      ready: { type: "string" },
       data: { type: "string", default: "{}" },
     },
   }));
@@ -51,6 +54,7 @@ try {
     criteriaCount: (body.match(/^\s*- \[ \]/gm) ?? []).length,
     bodyChars: body.length,
     labelCreated: values["create-label"],
+    ready: Boolean(values.ready),
   };
   // Before touching GitHub: a typo in the data must not cost the event of a created issue.
   validateEvent("task.created", data);
@@ -73,9 +77,16 @@ try {
     const [color, description] = LABELS[values.type];
     gh(["label", "create", values.label, "-R", values.repo, "--color", color, "--description", description]);
   }
+  if (values.ready) {
+    const { status, stderr } = runGh([
+      "label", "create", values.ready, "-R", values.repo, "--color", "5319e7", "--description", "Se puede hacer sin preguntar",
+    ]);
+    if (status !== 0 && !/already exists/i.test(stderr)) throw new Error(stderr || `gh exited with ${status}`);
+  }
   step = "issue";
   const args = ["issue", "create", "-R", values.repo, "--title", values.title, "--body-file", "-"];
   if (values.label) args.push("--label", values.label);
+  if (values.ready) args.push("--label", values.ready);
   const url = gh(args, body);
   console.log(url);
   await record({ type: "task.created", task: Number(url.match(/\/issues\/(\d+)\s*$/)?.[1]) || null, data });
