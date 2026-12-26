@@ -51,7 +51,8 @@ export function buildRuns(rows, prices, closing) {
     // After the next run of the session starts, the totals of this one also count that one.
     const next = starts.find((row) => row.session_id === start.session_id && row.id > start.id);
     const last = events.findLast((row) => row.duration_ms !== null && row.type !== "agent.finished" && (!next || row.id < next.id));
-    const value = (column) => events.findLast((row) => row[column] !== null)?.[column] ?? null;
+    const own = events.filter((row) => row.phase === start.phase); // without the tasks it created, which have their own number and type
+    const value = (column) => own.findLast((row) => row[column] !== null)?.[column] ?? null;
     return {
       id: start.run_id,
       phase: start.phase,
@@ -61,9 +62,9 @@ export function buildRuns(rows, prices, closing) {
       route: value("route"),
       mode: value("mode"),
       flow: start.flow_version,
-      taskType: events.findLast((row) => row.data.taskType)?.data.taskType ?? null,
+      taskType: own.findLast((row) => row.data.taskType)?.data.taskType ?? null,
       pr: events.find((row) => row.data.pr)?.data.pr ?? null,
-      ended: events.some((row) => row.phase === start.phase && closing[start.phase]?.includes(row.type)),
+      ended: own.some((row) => closing[start.phase]?.includes(row.type) || row.data.dryRun),
       output: outputOf(last?.usage),
       cost: costOf(last?.usage, prices),
       waitingMs: last?.waiting_ms ?? null,

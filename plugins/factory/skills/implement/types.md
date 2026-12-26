@@ -1,6 +1,6 @@
 # Qué cambia según el tipo
 
-Sin etiqueta `type:*`, dedúcelo de la tarea y dilo.
+Sin etiqueta de tipo, dedúcelo de la tarea y dilo.
 
 ## Bug (`type:bug`)
 
@@ -35,9 +35,24 @@ No hay rama, camino ni PR. El resultado es una respuesta y las tareas que salen 
 1. Contesta la pregunta con pruebas: código, documentación, medidas o un prototipo que no se commitea.
 2. Escribe la decisión, qué opciones había, por qué esta y qué queda sin saber.
 3. Propón las tareas que salen, cada una con tipo, título y criterios, o el motivo para no hacer nada.
-4. **Enseña la lista antes de crear nada.** Con su visto bueno, se crean con `/factory:create-task`.
+4. Guárdalo todo en `RUN_DIR/research.md` y registra que has terminado:
 
-En persistente, deja todo en `RUN_DIR/research.md` y enséñalo al terminar. No crees las tareas ni comentes en la issue.
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record implement.finished --session "${CLAUDE_SESSION_ID}" --data '{"taskType":"research","stop":"clean"}'
+```
+
+`stop` es `blocked` si no has podido contestar.
+
+5. **Enseña la respuesta y la lista antes de crear nada**, y termina el turno. Di que con su sí creas las tareas, dejas la decisión en un comentario de la issue y la cierras.
+6. Con su sí, haz esas tres cosas y ninguna más. Cada tarea, con la plantilla de su tipo (`cat "${CLAUDE_PLUGIN_ROOT}/skills/create-task/types.md"`) y la etiqueta que use el proyecto:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/create-task.mjs" --session "${CLAUDE_SESSION_ID}" --repo <REPO> --type feature --title '<título>' --label 'type:feature' <<'EOF'
+<cuerpo>
+EOF
+```
+
+En persistente es igual hasta el paso 5: la sesión se queda esperándole. No crees ni comentes nada sin su sí.
 
 ## Iterativa (`type:iterative`)
 

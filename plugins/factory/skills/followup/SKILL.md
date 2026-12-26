@@ -60,12 +60,12 @@ Haz lo que dice `check`, con las herramientas que ya haya: `curl`, Playwright, `
 **Con `problem`,** busca si ya hay tarea con `gh issue list -R <REPO> --state open --search "<1 o 2 palabras>"`. Si no, créala, con lo medido, cómo repetirlo y un criterio. `--type` es `performance` o `bug`:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/create-task.mjs" --session "${CLAUDE_SESSION_ID}" --repo <REPO> --type performance --title '<qué va mal>' --label 'type:performance' --data '{"source":"followup"}' <<'EOF'
+node "${CLAUDE_PLUGIN_ROOT}/scripts/create-task.mjs" --session "${CLAUDE_SESSION_ID}" --repo <REPO> --type performance --title '<qué va mal>' --label '<etiqueta del tipo>' --data '{"source":"followup"}' <<'EOF'
 <cuerpo>
 EOF
 ```
 
-Añade `--create-label` si la etiqueta no existe. No lo arregles ni reviertas nada. En un repo público, un fallo de seguridad no va a una tarea ni a la PR: déjalo solo en el chat y di en el resumen que hay algo que mirar aquí.
+La etiqueta es `type:performance` o `type:bug`, salvo que `## Tareas` del proyecto diga otra. Añade `--create-label` si no existe. No lo arregles ni reviertas nada. En un repo público, un fallo de seguridad no va a una tarea ni a la PR: déjalo solo en el chat y di en el resumen que hay algo que mirar aquí.
 
 **Siempre,** cierra con el resumen, en dos o tres frases y con números. Se publica en la PR, así que sin claves ni datos personales:
 

@@ -66,6 +66,11 @@ export function stateOf({ events, pr, pane, quietMinutes, launchedMinutes }) {
   if (pr === "MERGED" || is("review.merged")) return { state: "merged" };
   if (pr === "CLOSED" || is("review.closed")) return { state: "closed" };
 
+  // A research ends in an answer, not in a PR.
+  if (events.some(({ type, data }) => type === "implement.finished" && data.taskType === "research" && data.stop === "clean")) {
+    return pane === "gone" ? { state: "closed" } : { state: "waiting", reason: "La investigación ha terminado: lee la respuesta" };
+  }
+
   // With a PR there is something for the user to look at. Without it, the work is lost.
   const stopped = (reason) => ({ state: pr ? "waiting" : "failed", reason });
   if (pane === "gone") return stopped("La sesión se ha cerrado");

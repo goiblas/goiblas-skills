@@ -80,6 +80,13 @@ test("reads the state of a task from its session", () => {
   assert.equal(stateOf({ events: [{ type: "run.interrupted", data: { cause: "rate-limit" } }], pane: "open", quietMinutes: 6, launchedMinutes: 60 }).usageLimit, true);
 });
 
+test("a research ends without a PR, and it is not a failure", () => {
+  const events = [{ type: "implement.finished", data: { taskType: "research", stop: "clean" } }];
+  const look = (pane) => stateOf({ events, pane, quietMinutes: 90, launchedMinutes: 120 }).state;
+  assert.equal(look("open"), "waiting");
+  assert.equal(look("gone"), "closed", "it was read, and what waits for it can go on");
+});
+
 test("rejects what would be unsafe or never end", () => {
   for (const [changes, message] of [
     [{ tasks: [] }, /at least one/],

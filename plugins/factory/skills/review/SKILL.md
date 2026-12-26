@@ -36,6 +36,8 @@ allowed-tools:
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/followup.mjs" add *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" decide *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" watch *)
+  - Read(~/.goiblas-factory/**)
+  - Edit(~/.goiblas-factory/**)
 ---
 
 # Review
@@ -56,7 +58,7 @@ Tres ideas mandan:
 - **`factory:visual-checker`** usa la app en tres tamaños.
 - **Tú eres el autor.** Arreglas o discutes lo que encuentra, y eres el único que toca git y GitHub. No revisas ni cambias el veredicto.
 
-Los archivos de esta skill se leen con `cat "<ruta>"`, tal cual. La herramienta Read pediría permiso, porque están fuera del proyecto.
+Los archivos de esta skill se leen con `cat "<ruta>"`, tal cual. La herramienta Read pediría permiso, porque están fuera del proyecto. Donde pongan la variable de la carpeta del plugin, es `${CLAUDE_PLUGIN_ROOT}`.
 
 ## Fase 0 — Entrada
 
@@ -70,12 +72,13 @@ Los archivos de esta skill se leen con `cat "<ruta>"`, tal cual. La herramienta 
 ```bash
 gh repo view --json nameWithOwner,defaultBranchRef
 gh pr view <PR> --json number,title,url,state,isDraft,author,baseRefName,headRefName,headRefOid,isCrossRepository,files,additions,deletions,closingIssuesReferences,comments
+git fetch origin <BASE> pull/<PR>/head
 ```
 
 - **`gh` falla, la URL es de otro repo o la PR no está abierta** → para y dilo.
 - **La PR es de otra persona o viene de un fork** → revisar ejecuta su código en este ordenador: pregunta antes. Trabaja como con `--dry-run` y, al final, ofrece publicar los fallos como comentario para su autor.
 
-**Tarea.** Lee la issue que cierra la PR. Su etiqueta `type:*` es el tipo y sus criterios son la verdad. Sin issue, saca los criterios de la descripción de la PR y dilo en el resumen.
+**Tarea.** Lee la issue que cierra la PR. Su etiqueta `type:*`, o la que diga `## Tareas` del proyecto, es el tipo y sus criterios son la verdad. Sin issue, saca los criterios de la descripción de la PR y dilo en el resumen.
 
 **Dudas de quien implementó.** Aparta las secciones `## Dudas` y `## Decisiones` de la PR. El revisor las recibe al final, no antes.
 
@@ -85,7 +88,8 @@ gh pr view <PR> --json number,title,url,state,isDraft,author,baseRefName,headRef
 
 **Dos carpetas:**
 
-- `COPY`, para el revisor. Ahí puede romper cosas sin tocar tu trabajo: `git worktree add --detach .claude/worktrees/review-<PR> <headRefOid>`. Instala las dependencias con el lockfile y copia lo que liste `.worktreeinclude`, sin enseñar su contenido.
+- `COPY`, para el revisor. Ahí puede romper cosas sin tocar tu trabajo: `git worktree add --detach .claude/worktrees/review-<PR> <headRefOid>`. Si ya existe, de una revisión anterior, llévala a ese commit. Instala las dependencias con el lockfile y copia lo que liste `.worktreeinclude`, sin enseñar su contenido.
+  Si el proyecto da a cada worktree su base de datos o sus servicios, prepáraselos también a `COPY`, como digan sus reglas. Con el `.env` copiado tal cual, las pruebas escribirían en la base de datos del usuario.
   No hagas `cd` a `COPY`: trabaja con rutas absolutas o `git -C`, porque al cerrar se borra.
 - `WORKDIR`, donde se arregla: la carpeta que ya tenga abierta la rama, si está limpia y en `headRefOid`. Si nadie la tiene abierta, crea `.claude/worktrees/pr-<PR>` cuando haya algo que arreglar. Si está abierta con cambios o commits sin subir, para y dilo. Nunca `--force`.
 
@@ -119,7 +123,7 @@ Con `--rounds`, añade `"maxRounds": <n>`. Si `## Panel` del proyecto pide otros
 
 Lanza `factory:pr-reviewer` con `COPY`, `BASE_SHA`, la tarea, los checks y `PROJECT_RULES`. **Guarda su ID.** No le cuentes por qué está hecho así ni lo que tú crees que falla.
 
-Él elige las pruebas según el riesgo del cambio y lo dice en su informe. Si marca interfaz, lanza `factory:visual-checker` sobre `COPY` con las pantallas que da, y pásale lo que encuentre.
+Él elige las pruebas según el riesgo del cambio y lo dice en su informe. Si marca interfaz, lanza `factory:visual-checker` y pásale al revisor lo que encuentre. Sus entradas: `WORKDIR` es `COPY`; `MEDIA_DIR`, `REVIEW_DIR/media`; `SCREENS`, las pantallas que da el revisor con sus criterios; `UNREQUESTED`, y `PROJECT_RULES`.
 
 ## Fase 3 — Hablarlo y arreglar
 
@@ -129,6 +133,7 @@ Para cada fallo `critical` o `important`, cada cambio que nadie pidió y cada si
 
 - **De acuerdo** → arréglalo en `WORKDIR`. Hazlo tú si es corto o conoces el código. Si no, lanza `factory:fixer`. El test que demostraba el fallo entra en el arreglo.
 - **En desacuerdo** → no lo arregles. Contesta con un hecho: el requisito que lo pide, el código que lo evita, un test que pasa. "Era a propósito" no vale si la tarea no lo dice.
+- **La respuesta es del usuario:** funciona, pero hay que elegir, como dos formas de hacer lo mismo sin una claramente mejor → no lo arregles. Queda como `asked` y será un punto.
 
 Lo `minor` se anota y no se arregla, salvo que sea una línea al lado de otro arreglo.
 
@@ -176,12 +181,12 @@ Escribe con ello `REVIEW_DIR/review.json`, como dice `${CLAUDE_PLUGIN_ROOT}/skil
 **Bugs que ya estaban antes de la PR.** Los que el revisor ha demostrado se registran como tarea, 3 como mucho. Busca primero si ya existe con `gh issue list -R <REPO> --state open --search "<1 o 2 palabras>"`. El cuerpo lleva qué falla, los pasos y un criterio, y dice que salió al revisar esta PR:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/create-task.mjs" --session "${CLAUDE_SESSION_ID}" --repo <REPO> --type bug --title '<qué falla>' --label 'type:bug' --data '{"source":"review"}' <<'EOF'
+node "${CLAUDE_PLUGIN_ROOT}/scripts/create-task.mjs" --session "${CLAUDE_SESSION_ID}" --repo <REPO> --type bug --title '<qué falla>' --label '<etiqueta de bug>' --data '{"source":"review"}' <<'EOF'
 <cuerpo>
 EOF
 ```
 
-Añade `--create-label` si la etiqueta no existe. Un bug que causa esta PR no va a una tarea: se arregla aquí. Un fallo de seguridad en un repo público tampoco: va como punto, sin detalles, y se cuenta en el chat.
+La etiqueta es `type:bug`, salvo que `## Tareas` diga otra. Añade `--create-label` si no existe. Un bug que causa esta PR no va a una tarea: se arregla aquí. Un fallo de seguridad en un repo público tampoco: va como punto, sin detalles, y se cuenta en el chat.
 
 ## Fase 6 — Decidir
 

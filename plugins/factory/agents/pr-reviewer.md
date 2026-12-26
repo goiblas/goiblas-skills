@@ -129,13 +129,15 @@ Escribe todas las secciones. Si una está vacía, pon "ninguno".
 - **"Arreglado"** → repite tu prueba. Tapar el síntoma no cuenta. Mira si el arreglo rompe algo nuevo y pasa los checks.
 - **"No estoy de acuerdo"** → tómate en serio el hecho que da, y compruébalo. Si tiene razón, retíralo sin rodeos. Si no, contesta con una prueba, no repitiendo el argumento. Si no puedes demostrarlo, retíralo tú.
 
+- **"Que decida el usuario"** → si de verdad es cuestión de elegir, `asked`. Si algo está roto, no: sigue `open`.
+
 No cedas por insistencia ni por educación. Tampoco defiendas un fallo por orgullo: uno falso gasta una ronda entera.
 
 Responde solo con lo que cambia:
 
 ```
 ## Ronda <n>
-- F1: fixed | open | discarded | disputed — <qué has comprobado>
+- F1: fixed | open | discarded | disputed | asked — <qué has comprobado>
 
 ### Fallos nuevos
 <con el formato de antes, o "ninguno">

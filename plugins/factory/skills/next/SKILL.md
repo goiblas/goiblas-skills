@@ -7,6 +7,7 @@ disable-model-invocation: true
 allowed-tools:
   - Bash(git rev-parse *)
   - Bash(git worktree list *)
+  - Bash(find ~/.goiblas-factory/runs -name research.md)
   - Bash(git log *)
   - Bash(gh repo view *)
   - Bash(gh issue list *)
@@ -42,10 +43,13 @@ Tres ideas mandan:
 
 ```bash
 gh repo view --json nameWithOwner,visibility,defaultBranchRef
-gh issue list -R <REPO> --state open --label ready --limit 50 --json number,title,body,labels,createdAt,url
+gh issue list -R <REPO> --state open --label <etiqueta> --limit 50 --json number,title,body,labels,createdAt,url
 gh pr list -R <REPO> --state open --limit 100 --json number,title,headRefName,closingIssuesReferences,files
 git worktree list
+find ~/.goiblas-factory/runs -name research.md
 ```
+
+`<etiqueta>` es `ready`, salvo que `## Cola` diga otra. Con números o `--all`, sin `--label`.
 
 **Para aquí y dilo** si `gh` falla, si no es un repo de GitHub, o si `HERDR_ENV` no es `1` y `herdr workspace list` falla: cada tarea se abre en un espacio de Herdr.
 
@@ -76,6 +80,7 @@ Lee cada candidata entera y mira por encima el código que toca. No planifiques:
 **Fuera, con su motivo:**
 
 - Ya tiene una PR abierta, o una rama o un worktree en marcha.
+- Es una Investigación ya contestada: hay un `<owner>-<repo>-<N>/research.md`. Está pendiente de que él la lea: dilo, con su ruta.
 - La bloquea otra que no entra en la tanda: `gh api --method GET repos/<REPO>/issues/<N>/dependencies/blocked_by`, o lo que diga su texto. Si esa llamada falla, usa solo el texto.
 - No tiene criterios que se puedan comprobar, o faltan datos que solo sabe él.
 - Haría algo que no se deshace: borrar o reescribir datos, cobrar, enviar a personas.

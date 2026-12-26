@@ -60,8 +60,8 @@ export function openRun(db, session) {
     .prepare("SELECT run_id, phase FROM events WHERE session_id = ? AND type LIKE '%.started' ORDER BY id DESC LIMIT 1")
     .get(session);
   if (!run) return null;
-  const types = db.prepare("SELECT type FROM events WHERE run_id = ? AND phase = ?").all(run.run_id, run.phase);
-  return types.some(({ type }) => CLOSING[run.phase]?.includes(type)) ? null : run;
+  const events = db.prepare("SELECT type, data ->> 'dryRun' AS dryRun FROM events WHERE run_id = ? AND phase = ?").all(run.run_id, run.phase);
+  return events.some(({ type, dryRun }) => CLOSING[run.phase]?.includes(type) || dryRun) ? null : run;
 }
 
 /**
@@ -92,8 +92,9 @@ export function recordEvent(db, { type, session, project = null, task = null, ro
   const latest = (column) =>
     run &&
     db
-      .prepare(`SELECT ${column} AS value FROM events WHERE run_id = ? AND ${column} IS NOT NULL ORDER BY id DESC LIMIT 1`)
-      .get(run.run_id)?.value;
+      // Of its own phase: a bug found by a review has another number, and the review goes on with its own.
+      .prepare(`SELECT ${column} AS value FROM events WHERE run_id = ? AND phase = ? AND ${column} IS NOT NULL ORDER BY id DESC LIMIT 1`)
+      .get(run.run_id, owner)?.value;
   const previous =
     run &&
     db
@@ -140,6 +141,14 @@ function recordAgents(db, parent, agents) {
       data: JSON.stringify(data),
     });
   }
+}
+
+/** A PR can be decided several times in a review: each one tells again everything that was found. */
+export function forgetFindings(db, { session, project, pr }) {
+  db.prepare(`
+    DELETE FROM events WHERE type IN ('review.finding', 'review.probe', 'review.followup') AND project = ? AND data ->> 'pr' = ?
+    AND run_id = (SELECT run_id FROM events WHERE session_id = ? AND type = 'review.started' ORDER BY id DESC LIMIT 1)
+  `).run(project, pr, session);
 }
 
 /** Replaces the last event of this type about the same PR: only its latest state matters. */

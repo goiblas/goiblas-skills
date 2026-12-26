@@ -17,6 +17,8 @@ allowed-tools:
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/retro.mjs" collect)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/retro.mjs" report *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/retro.mjs" prices *)
+  - Read(~/.goiblas-factory/**)
+  - Edit(~/.goiblas-factory/**)
 ---
 
 # Retro

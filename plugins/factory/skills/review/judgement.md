@@ -21,6 +21,8 @@ En este orden, y para en el primero que valga:
 
 Las dudas que dejó quien implementó pasan por lo mismo. Muchas ya las resuelve la revisión. Las que no, son puntos.
 
+Si el punto sale de un fallo, ese fallo queda como `asked`. Abierto, la revisión volvería a intentar arreglarlo.
+
 ## Qué tipo de punto es
 
 - `look`: tiene que verlo. Aspecto, tacto, textos, o algo que no has podido probar.

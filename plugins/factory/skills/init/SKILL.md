@@ -18,6 +18,7 @@ allowed-tools:
   - Bash(gh pr view *)
   - Bash(gh run list *)
   - Bash(gh api --method GET repos/*)
+  - Bash(gh api --method GET "repos/*)
 ---
 
 # Init

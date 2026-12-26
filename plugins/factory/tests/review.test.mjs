@@ -80,6 +80,7 @@ test("waits, updates or reviews again according to the state of the PR", () => {
   assert.equal(outcome({}, { checks: [{ name: "test", bucket: "pending" }] }), "wait");
   assert.equal(outcome({}, { checks: [] }), "wait");
   assert.equal(outcome({}, { behindBy: 2 }), "update");
+  assert.equal(outcome({}, { behindBy: 2, mergeable: "CONFLICTING" }), "confirm", "an update would fail");
   assert.equal(outcome({}, { headSha: "new" }), "review-again");
   assert.equal(outcome({}, { state: "CLOSED" }), "stop");
 });
@@ -100,6 +101,10 @@ test("asks for a decision when everything works but the call is the user's", () 
   assert.equal(outcome({}, { isExternal: true }), "confirm");
   assert.equal(outcome({ mergePolicy: "ask" }), "confirm");
   assert.equal(outcome({ findings: [finding({ status: "disputed" })] }), "confirm");
+  const asked = { findings: [finding({ status: "asked" })], points: [point({ needs: "decision" })] };
+  assert.equal(outcome(asked), "confirm", "it does not go back to be fixed");
+  validateReview(review(asked));
+  assert.throws(() => validateReview(review({ ...asked, points: [] })), /needs its point/);
 });
 
 test("nobody fixes the PR of someone else, and it never merges alone", () => {
@@ -181,6 +186,10 @@ else if (command === "pr comment") {
   const log = join(home, "gh.log");
   return {
     home,
+    record: (type, data) =>
+      spawnSync(process.execPath, [join(script, "../event.mjs"), "record", type, "--session", "s1", "--project", "acme/app", "--data", JSON.stringify(data)], {
+        env: { ...process.env, FACTORY_HOME: join(home, "data"), CLAUDE_CONFIG_DIR: join(home, "claude") },
+      }),
     run: (...args) =>
       spawnSync(process.execPath, [script, ...args, "--file", file, "--session", "s1"], {
         encoding: "utf8",
@@ -214,6 +223,15 @@ test("merge pins the reviewed commit, posts the summary and records it", async (
   assert.deepEqual(recorded.map((event) => event.type), ["review.finding", "review.probe", "review.decided", "review.merged"]);
   assert.equal(recorded[2].task, 3);
   assert.equal(recorded[3].data.confirmed, false);
+});
+
+test("what was found counts once, however many times the PR is decided", async () => {
+  const { run, events, record } = setup(review({ findings: [finding({ status: "fixed" })], points: [point()] }));
+  record("review.started", { pr: 7 });
+  assert.equal(run("publish").status, 0);
+  assert.equal(run("publish").status, 0);
+  const types = (await events()).map((event) => event.type);
+  assert.deepEqual(types, ["review.started", "review.decided", "review.finding", "review.probe", "review.decided"]);
 });
 
 test("a dry run records its decision, marked as such, and writes nothing in GitHub", async () => {

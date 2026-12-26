@@ -184,6 +184,13 @@ test("a task created by a review belongs to that review", async () => {
   assert.notEqual(created.duration_ms, null);
 });
 
+test("a bug found by a review does not take the place of its task", async () => {
+  record("review.started", "--project", "acme/app", "--task", "12", "--data", '{"pr":9}');
+  create(["--data", '{"source":"review"}']);
+  record("review.round", "--data", '{"pr":9,"round":1}');
+  assert.deepEqual((await events()).map((row) => row.task), [12, 42, 12]);
+});
+
 test("unknown usage is stored as null, not as zero", async () => {
   record("task.started");
   record("task.drafted");

@@ -6,7 +6,7 @@
 import { CATCHERS } from "./catalog.mjs";
 
 const SEVERITIES = ["critical", "important", "minor"];
-const STATUSES = ["open", "fixed", "discarded", "disputed"];
+const STATUSES = ["open", "fixed", "discarded", "disputed", "asked"];
 const EVIDENCE = ["test", "measure", "screenshot", "video", "command", "none"];
 const NEEDS = ["decision", "look"];
 const REASONS = ["unrequested", "unverified", "impact", "taste", "doubt", "project-rule", "disputed"];
@@ -68,6 +68,8 @@ export function validateReview(review) {
       check(text(media.path) && text(media.label), `points[${i}].media needs path and label`);
     });
   });
+  // Not a way to hide a finding: the question has to be there.
+  if (review.findings?.some?.((item) => item.status === "asked") && !review.points?.length) problems.push('a finding with status "asked" needs its point');
   if (problems.length > 0) throw new Error(`Invalid review:\n- ${problems.join("\n- ")}`);
 }
 
@@ -89,7 +91,8 @@ export function decide(review, pr) {
   if (pr.isDraft) add("ask", "draft", "La PR está en borrador.", true);
   if (pr.mergeable === "CONFLICTING") add("ask", "conflict", "Hay conflictos con la rama base.", true);
   if (pr.mergeable === "UNKNOWN") add("wait", "mergeable-unknown", "GitHub aún calcula si se puede fusionar.", true);
-  if (pr.behindBy > 0) add("update", "behind", `La rama va ${pr.behindBy} commits por detrás de la base.`, true);
+  // With conflicts it cannot be updated either: that is for a person.
+  if (pr.behindBy > 0 && pr.mergeable !== "CONFLICTING") add("update", "behind", `La rama va ${pr.behindBy} commits por detrás de la base.`, true);
   if (pr.reviewDecision === "CHANGES_REQUESTED") add("ask", "changes-requested", "Alguien ha pedido cambios en la PR.", true);
   if (pr.isExternal) add("ask", "external", "La PR es de otra persona o de un fork.");
 

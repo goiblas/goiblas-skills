@@ -23,7 +23,7 @@ import { canMergeWithConfirmation, decide, validateReview } from "./lib/decision
 import { gh, runGh } from "./lib/gh.mjs";
 import { lock } from "./lib/lock.mjs";
 import { updatePanel } from "./lib/panel.mjs";
-import { openStore, recordEvent } from "./lib/store.mjs";
+import { forgetFindings, openStore, recordEvent } from "./lib/store.mjs";
 
 const PR_FIELDS =
   "state,isDraft,mergeable,mergeStateStatus,reviewDecision,headRefOid,baseRefName,isCrossRepository,author,url";
@@ -76,6 +76,7 @@ function mergeMethod(repo, wanted) {
 async function record(review, session, events) {
   try {
     const db = await openStore();
+    if (events.some(({ type }) => type === "review.decided")) forgetFindings(db, { session, project: review.repo, pr: review.pr });
     for (const { type, data } of events) {
       recordEvent(db, { type, session, project: review.repo, task: review.task ?? null, data: { pr: review.pr, ...data } });
     }

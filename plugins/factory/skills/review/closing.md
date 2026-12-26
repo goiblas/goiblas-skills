@@ -6,7 +6,7 @@ La PR está fusionada o cerrada. Queda dejar el ordenador como si no hubiera pas
 
 ## 1. Limpiar
 
-**Lo del proyecto, primero.** Si `## Al fusionar` tiene pasos para antes de limpiar, ejecútalos ahora: parar servicios, borrar la base de datos del worktree. Después ya no se puede, porque sus datos están en el `.env` que se borra. Si alguno falla, no limpies: dilo.
+**Lo del proyecto, primero.** Si `## Al fusionar` tiene pasos para antes de limpiar, ejecútalos ahora: parar servicios, borrar la base de datos del worktree. Después ya no se puede, porque sus datos están en el `.env` que se borra. Si alguno falla, no limpies: dilo. Hazlo también en la copia del revisor, `.claude/worktrees/review-<PR>`, si le preparaste su propia base de datos o servicios.
 
 Si no los tiene pero el worktree lleva cosas propias (su base de datos, sus contenedores, sus puertos), busca cómo se limpian en las reglas y los scripts del proyecto. Si no lo dice, déjalo en el resumen con el nombre de lo que queda huérfano.
 
@@ -18,7 +18,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/close.mjs" clean --repo <REPO> --pr <PR>
 
 Actualiza la rama base en local, borra la copia del revisor y las carpetas de la PR, y borra la rama local si está fusionada. Lo que tenga cambios sin commitear, commits sin subir o procesos en marcha no lo toca, y lo dice en `problems`. No lo arregles a la fuerza: cuéntalo.
 
-Devuelve `base`, la carpeta con la rama base; `baseUpdated`, si está al día; y `from` y `to`, los commits entre los que ha avanzado. Trabaja desde ahí el resto del cierre: la de antes puede haberse borrado.
+Devuelve `base`, la carpeta con la rama base; `baseUpdated`, si está al día; y `from` y `to`, los commits entre los que ha avanzado. Trabaja desde ahí el resto del cierre: la de antes puede haberse borrado. Si `base` es `null`, la carpeta principal está en otra rama: no la cambies, sáltate el paso 2, dilo y usa la carpeta principal como `<base>` en el 3.
 
 ## 2. Ponerse al día
 

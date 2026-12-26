@@ -13,11 +13,13 @@ allowed-tools:
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/create-task/types.md")
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record audit.*)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" dir audits *)
+  - Read(~/.goiblas-factory/**)
+  - Edit(~/.goiblas-factory/**)
 ---
 
 # Audit
 
-Entrada: `$ARGUMENTS`
+Entrada: `$ARGUMENTS`. `--model` y `--effort` se pasan a todos los agentes.
 
 La revisión de una PR mira si un cambio rompe algo. Esto mira si el producto, tal como está, se entiende y se usa bien.
 
