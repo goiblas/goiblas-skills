@@ -1,0 +1,132 @@
+// Decides how a batch of tasks moves on. Pure: no gh, no Herdr, no disk.
+//
+// The limit is on the tasks being worked on at once, never on the queue. A task that waits for
+// the user leaves its place to the next one.
+
+export const STATES = ["queued", "running", "waiting", "merged", "closed", "failed", "skipped"];
+const FINAL = ["merged", "closed", "skipped"];
+const MAX_FAILURES = 2; // in a row: the cause is probably the same
+const MAX_HOURS = 24;
+
+const isIn = (list, text) => typeof text === "string" && list.test(text);
+
+/** Checks what the skill proposes and returns the batch ready to be saved. */
+export function createBatch(input, { id, session, now }) {
+  const { repo, cwd, parallel, maxWaiting, budget, permissionMode, model, effort, tasks } = input ?? {};
+  const whole = (name, value, max) => {
+    if (!Number.isInteger(value) || value < 1 || value > max) throw new Error(`${name} must be a whole number from 1 to ${max}`);
+  };
+  if (!isIn(/^[\w.-]+\/[\w.-]+$/, repo)) throw new Error("repo must be owner/name");
+  if (typeof cwd !== "string" || !cwd.startsWith("/")) throw new Error("cwd must be an absolute path");
+  whole("parallel", parallel, 6);
+  whole("maxWaiting", maxWaiting, 20);
+  if (!(budget > 0)) throw new Error("budget is required, in dollars");
+  if (!["auto", "acceptEdits", "manual"].includes(permissionMode)) throw new Error("permissionMode must be auto, acceptEdits or manual");
+  // These end up in a command line.
+  if (model !== undefined && !isIn(/^[\w.-]+(\[1m\])?$/, model)) throw new Error("model is not valid");
+  if (effort !== undefined && !isIn(/^[a-z]+$/, effort)) throw new Error("effort is not valid");
+  if (!Array.isArray(tasks) || tasks.length === 0) throw new Error("tasks needs at least one task");
+
+  const issues = tasks.map((task) => task.issue);
+  if (new Set(issues).size !== issues.length) throw new Error("the same task is twice");
+  tasks.forEach(({ issue, title, after = [] }, index) => {
+    if (!Number.isInteger(issue) || issue < 1) throw new Error("every task needs its issue number");
+    if (typeof title !== "string" || !title) throw new Error(`#${issue} needs a title`);
+    // Only earlier ones, so two tasks can never wait for each other.
+    for (const other of after) {
+      if (!issues.slice(0, index).includes(other)) throw new Error(`#${issue} waits for #${other}, which is not before it in the list`);
+    }
+  });
+  return {
+    id,
+    session,
+    createdAt: now,
+    repo,
+    cwd,
+    parallel,
+    maxWaiting,
+    budget,
+    permissionMode,
+    ...(model && { model }),
+    ...(effort && { effort }),
+    stopped: null, // why no more tasks start: budget, failures, usage-limit, cost-unknown, time or user
+    finishedAt: null,
+    tasks: tasks.map(({ issue, title, after = [] }) => ({ issue, title, after, state: "queued" })),
+  };
+}
+
+/**
+ * The state of a launched task, from what is known of its session.
+ * `events` are its events in order, `pr` is the live state of its PR, `pane` is gone, blocked or
+ * open, and `quietMinutes` is how long nothing has been written in its transcripts, or null if
+ * there are none yet.
+ */
+export function stateOf({ events, pr, pane, quietMinutes, launchedMinutes }) {
+  const is = (type) => events.some((event) => event.type === type);
+  if (pr === "MERGED" || is("review.merged")) return { state: "merged" };
+  if (pr === "CLOSED" || is("review.closed")) return { state: "closed" };
+
+  // With a PR there is something for the user to look at. Without it, the work is lost.
+  const stopped = (reason) => ({ state: pr ? "waiting" : "failed", reason });
+  if (pane === "gone") return stopped("La sesión se ha cerrado");
+  if (pane === "blocked") return { state: "waiting", reason: "Espera un permiso o una respuesta" };
+  if (quietMinutes === null) return launchedMinutes > 10 ? stopped("No ha arrancado") : { state: "running" };
+
+  const last = events.findLast((event) => ["review.decided", "review.corrected", "review.round", "review.started"].includes(event.type));
+  if (last?.type === "review.decided" && last.data.outcome !== "merge") return { state: "waiting", reason: "La PR necesita tu respuesta" };
+  const interrupted = events.at(-1)?.type === "run.interrupted" ? events.at(-1).data.cause : null;
+  if (["rate-limit", "account"].includes(interrupted) && quietMinutes > 5) {
+    return { state: "waiting", reason: "Parada por el límite de uso o la cuenta", usageLimit: true };
+  }
+  const finished = events.at(-1)?.type === "implement.finished" ? events.at(-1).data.stop : null;
+  if (finished === "blocked" && !pr && quietMinutes > 5) return stopped("No se ha podido hacer: lee el motivo en su chat");
+  if (quietMinutes > 45) return stopped("Lleva más de 45 minutos sin avanzar");
+  return { state: "running" };
+}
+
+/** Why no more tasks can start, or null. */
+function reasonToStop(batch, now) {
+  if (batch.stopped === "user") return "user";
+  if (batch.tasks.some((task) => task.usageLimit)) return "usage-limit";
+  const spent = batch.tasks.map((task) => task.cost).filter((cost) => cost !== undefined);
+  if (spent.includes(null)) return "cost-unknown";
+  if (spent.reduce((sum, cost) => sum + cost, 0) >= batch.budget) return "budget";
+  const settled = batch.tasks.filter((task) => task.settledAt && task.state !== "skipped").sort((a, b) => b.settledAt.localeCompare(a.settledAt));
+  if (settled.length >= MAX_FAILURES && settled.slice(0, MAX_FAILURES).every((task) => task.state === "failed")) return "failures";
+  if (Date.parse(now) - Date.parse(batch.createdAt) > MAX_HOURS * 3_600_000) return "time";
+  return null;
+}
+
+/** Applies what has been seen of the launched tasks. `seen` goes from issue to the result of stateOf plus its cost and PR. */
+export function update(batch, seen, now) {
+  const tasks = batch.tasks.map((task) => {
+    if (!seen[task.issue] || FINAL.includes(task.state)) return task;
+    const { reason: _, usageLimit: __, ...rest } = task;
+    const next = { ...rest, ...seen[task.issue] };
+    if (next.state === "running") delete next.settledAt;
+    else if (next.state !== task.state) next.settledAt = now;
+    return next;
+  });
+  const moved = { ...batch, tasks };
+  return { ...moved, stopped: reasonToStop(moved, now) };
+}
+
+/** The tasks to launch now, best first. */
+export function toLaunch(batch) {
+  if (batch.stopped) return [];
+  const count = (state) => batch.tasks.filter((task) => task.state === state).length;
+  if (count("waiting") >= batch.maxWaiting) return [];
+  const done = (issue) => FINAL.includes(batch.tasks.find((task) => task.issue === issue).state);
+  return batch.tasks
+    .filter((task) => task.state === "queued" && task.after.every(done))
+    .slice(0, Math.max(0, batch.parallel - count("running")));
+}
+
+/** Nothing is running and nothing will start again without the user starting another batch. */
+export function isFinished(batch) {
+  const has = (state) => batch.tasks.some((task) => task.state === state);
+  if (has("running")) return false;
+  if (["user", "time", "budget", "cost-unknown", "failures"].includes(batch.stopped)) return true;
+  // What is queued behind something that waits for the user can still go on when they answer.
+  return !has("queued") || !(has("waiting") || toLaunch(batch).length > 0);
+}

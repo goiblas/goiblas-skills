@@ -537,6 +537,7 @@ Es opcional: sin configurar, el flujo usa valores por defecto. Se puede repetir 
 | `## Revisión` | Qué te importa y quién fusiona |
 | `## Al fusionar` | Qué ejecutar antes y después de limpiar |
 | `## Despliegue` | Cómo saber si algo está en producción y dónde mirar |
+| `## Cola` | Cuántas tareas a la vez y cuáles están listas |
 | `## Panel` | Qué enlaces quieres ver siempre en el panel lateral |
 
 Todas valen en cualquiera de los dos archivos.
@@ -758,6 +759,42 @@ Con menos de 5 casos dice "aún no se sabe". No cambia nada sin tu sí. Entonces
 
 El coste en dólares sale de los precios oficiales, que la skill busca y guarda. Con una suscripción es un equivalente, no lo que pagas.
 
+### `/factory:next`
+
+```text
+/factory:next
+/factory:next 42 51 47 --parallel 3
+/factory:next status
+/factory:next stop
+```
+
+Elige qué hacer ahora y lo trabaja solo. Mira las tareas abiertas con la etiqueta `ready`, descarta las que no se pueden hacer sin ti y te propone una lista ordenada. Con tu sí, abre cada una en su espacio de [Herdr](https://herdr.dev), con `/factory:implement --persistent`.
+
+**Tu sí es el permiso** para que cada tarea haga push, abra su PR y la fusione si la revisión no tiene dudas.
+
+- **Varias a la vez, sin límite de cola.** Cuando una se fusiona o se queda esperándote, entra la siguiente.
+- **Las que chocan esperan.** Si dos tocan los mismos archivos, la segunda empieza cuando la primera ha terminado.
+- **Se fusiona de una en una.** Si la rama principal ha cambiado, la PR se pone al día y se vuelve a comprobar.
+- **Las iterativas no entran.** Te las enseña aparte.
+
+**No empieza más tareas** si se llega al tope de gasto, si fallan dos seguidas, si te esperan cinco, si se acaba el límite de uso de Claude o tras 24 horas. Las que están en marcha siguen.
+
+Una notificación avisa cuando una te necesita y cuando acaba la cola. En el panel de la sesión que la lanzó salen todas las que te esperan.
+
+**Adaptarla a un proyecto:**
+
+```markdown
+## Cola
+
+- Tareas a la vez: 3
+- Lista para hacerse sola: etiqueta `lista`
+- Tope: 30 $ por tanda
+```
+
+- El gasto se calcula con los precios de la API. Con una suscripción es un equivalente. Se mira cada minuto y solo impide empezar otras: las que están en marcha pueden pasarse del tope.
+- El Mac no se duerme solo mientras hay tareas en marcha, pero con la tapa cerrada sí.
+- Si se cierra el espacio "Cola", no empieza ninguna más. El comando para seguir es `node ~/.goiblas-factory/batches/<id>/plugin/scripts/next.mjs run <id>`.
+
 ### Eventos
 
 Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQLite común a todos tus proyectos. Sirven para el retro semanal. No salen de tu máquina.
@@ -793,6 +830,9 @@ Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQ
 | `agent.finished` | Lo que ha gastado y tardado cada agente |
 | `run.interrupted` | La sesión se para por un límite de uso, un error, la cuenta o un permiso |
 | `pr.outcome` | Qué ha sido de una PR: fusionada, cerrada o revertida. Lo mira el retro |
+| `next.started`, `next.discarded` | Se miran las tareas listas, y si al final no se hace nada |
+| `next.queued` | La lista que apruebas: tamaño, límites y qué cambiaste de la propuesta |
+| `next.finished` | Cómo acaba la cola: fusionadas, esperándote, fallidas, gasto y por qué paró |
 | `retro.started`, `retro.finished` | Un retro, con cuántas tareas y propuestas |
 | `retro.proposed` | Un cambio propuesto y si lo aceptaste |
 | `retro.measured` | Si ese cambio funcionó |
@@ -880,6 +920,7 @@ plugins/factory/
   skills/review/closing.md          qué se hace cuando la PR está fusionada o cerrada
   skills/followup/SKILL.md          revisa algo cuando ya está en producción
   skills/retro/SKILL.md             revisa el flujo y propone cambios
+  skills/next/SKILL.md              elige qué hacer ahora y lanza la cola
   workflows/plan-options.js         tres planes en paralelo y se elige uno
   workflows/build.js                construir, comprobar y arreglar por rondas
   agents/planner.md                 agente que escribe o compara planes
@@ -898,9 +939,12 @@ plugins/factory/
   scripts/hook.mjs                  apunta las interrupciones
   hooks/hooks.json                  cuándo se llama a ese script
   scripts/followup.mjs              cola de revisiones tras el despliegue y su temporizador
+  scripts/next.mjs                  cola de tareas en varias sesiones
+  scripts/lock.mjs                  un comando cada vez en la carpeta principal
   scripts/event.mjs                 registra y lista eventos
   scripts/lib/panel.mjs             qué enseña el panel en cada momento
   scripts/lib/run.mjs               qué cuenta como duda
+  scripts/lib/queue.mjs             cuándo empieza, espera o se para cada tarea
   scripts/lib/decision.mjs          reglas para fusionar
   scripts/lib/comment.mjs           comentario de la PR
   scripts/lib/gh.mjs                llamadas a gh

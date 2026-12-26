@@ -136,6 +136,7 @@ export function measure(runs, rows, { from, to }) {
       abandoned: countBy(started.filter((run) => !run.ended && Date.parse(run.ts) < Date.now() - STALE), (run) => run.phase),
       stops: countBy(of("implement.finished"), (row) => row.data.stop),
     },
+    queues: of("next.finished").map((row) => row.data),
     speed: {
       workMinutesPerMergedTask: minutes(median(merged.map((item) => item.workMs))),
       waitingMinutesPerMergedTask: minutes(median(merged.map((item) => item.waitingMs))),

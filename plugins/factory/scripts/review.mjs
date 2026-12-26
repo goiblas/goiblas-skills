@@ -21,6 +21,7 @@ import { parseArgs } from "node:util";
 import { MARKER, mediaPaths, renderComment } from "./lib/comment.mjs";
 import { canMergeWithConfirmation, decide, validateReview } from "./lib/decision.mjs";
 import { gh, runGh } from "./lib/gh.mjs";
+import { lock } from "./lib/lock.mjs";
 import { updatePanel } from "./lib/panel.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
 
@@ -155,6 +156,7 @@ async function watch({ pr, repo }, minutes) {
 let step = "input";
 let review;
 let values;
+let release = () => {};
 try {
   const parsed = parseArgs({
     allowPositionals: true,
@@ -177,6 +179,10 @@ try {
   const content = JSON.parse(readFileSync(values.file, "utf8"));
   validateReview(content);
   review = content;
+
+  // From the last look at the PR until it is merged, no other session merges in this repo: if
+  // one did, this PR would go in without having been checked with those changes.
+  if (command === "merge") release = lock(`${review.repo}-merge`, 5 * 60_000);
 
   step = "read";
   const pr = command === "watch" ? null : readPullRequest(review);
@@ -206,6 +212,7 @@ try {
       const method = mergeMethod(review.repo, values.method);
       gh(["pr", "merge", String(review.pr), "-R", review.repo, `--${method}`, "--match-head-commit", review.headSha]);
       const { state, mergeCommit } = JSON.parse(gh(["pr", "view", String(review.pr), "-R", review.repo, "--json", "state,mergeCommit"]));
+      release();
       if (state !== "MERGED") throw new Error(`GitHub accepted the merge but the PR is still ${state}`);
       console.log(`Merged ${pr.url}`);
       const events = [{ type: "review.merged", data: { confirmed: decision.outcome !== "merge", ...(mergeCommit && { sha: mergeCommit.oid }) } }];
@@ -224,4 +231,6 @@ try {
   console.error(`Review error (${step} step): ${error.message}`);
   if (review && values?.session) await record(review, values.session, [{ type: "review.failed", data: { step } }]);
   process.exitCode = 1;
+} finally {
+  release();
 }

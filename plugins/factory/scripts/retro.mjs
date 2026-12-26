@@ -13,24 +13,21 @@
 //
 // Exit codes: 0 done, 1 error, 2 the timer is not installed, so nothing was scheduled.
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { CLOSING } from "./lib/catalog.mjs";
 import { gh } from "./lib/gh.mjs";
 import { buildRuns, costOf, measure, split, TOKEN_KINDS } from "./lib/metrics.mjs";
-import { dataDir } from "./lib/paths.mjs";
+import { pricesPath, readPrices } from "./lib/prices.mjs";
 import { removeSchedule, saveSchedule } from "./lib/schedule.mjs";
 import { openStore, replacePrEvent } from "./lib/store.mjs";
 import { isInstalled } from "./lib/timer.mjs";
 
 const DAY = 86_400_000;
 const WATCHED_DAYS = 60; // a PR older than this is no longer followed
-const pricesPath = () => join(dataDir(), "prices.json");
 const ago = (days) => new Date(Date.now() - days * DAY).toISOString();
-
-const readPrices = () => (existsSync(pricesPath()) ? JSON.parse(readFileSync(pricesPath(), "utf8")) : null);
 
 /** PRs that a later one undid, with the date: by GitHub's button or by `git revert`. */
 function findReverts(repo, bySha) {

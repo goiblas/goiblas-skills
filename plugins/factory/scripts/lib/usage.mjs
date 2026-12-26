@@ -4,7 +4,7 @@
 // Read from Claude Code's transcripts, whose format is internal and can change in any release.
 // What cannot be read is null, never zero: "unknown" must not look like "free".
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
@@ -27,6 +27,12 @@ function transcriptFiles(session) {
     }
   }
   return files;
+}
+
+/** When Claude last wrote anything in the session or its agents, in milliseconds, or null if it never has. */
+export function lastActivity(session) {
+  const times = transcriptFiles(session).map((file) => statSync(file.path).mtimeMs);
+  return times.length > 0 ? Math.max(...times) : null;
 }
 
 function readEntries(path) {

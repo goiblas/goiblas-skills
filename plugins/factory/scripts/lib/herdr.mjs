@@ -25,16 +25,34 @@ export function closeHerdr() {
   return linked && workspace ? "worktree" : "pane";
 }
 
-/** Opens a workspace in `cwd` and runs a command in it. Works from outside Herdr if it is open. */
-export function openInHerdr({ cwd, label, command }) {
-  const herdr = (...args) => {
-    const result = spawnSync("herdr", args, { encoding: "utf8", timeout: 60_000 });
-    if (result.error) throw result.error;
-    if (result.status !== 0) throw new Error(`herdr ${args[0]} ${args[1]}: ${(result.stderr || result.stdout).trim()}`);
-    return result.stdout;
+function herdr(...args) {
+  const result = spawnSync("herdr", args, { encoding: "utf8", timeout: 60_000 });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`herdr ${args[0]} ${args[1]}: ${(result.stderr || result.stdout).trim()}`);
+  return result.stdout;
+}
+
+/**
+ * `gone`, `blocked` if Claude waits for a permission or an answer, or `open`. It throws if Herdr
+ * itself does not answer. Idle is not told apart: a session waiting for its agents looks idle too.
+ */
+export function paneState(pane) {
+  herdr("workspace", "list");
+  const fails = (...args) => {
+    const { error, status } = spawnSync("herdr", args, { encoding: "utf8", timeout: 60_000 });
+    if (error) throw error;
+    return status !== 0;
   };
+  if (fails("pane", "get", pane)) return "gone";
+  // It answers at once if the state already is that one, and fails with the timeout if not.
+  return fails("agent", "wait", pane, "--until", "blocked", "--timeout", "500") ? "open" : "blocked";
+}
+
+/** Opens a workspace in `cwd`, runs a command in it and returns its pane. Works from outside Herdr if it is open. */
+export function openInHerdr({ cwd, label, command }) {
   const created = JSON.parse(herdr("workspace", "create", "--cwd", cwd, "--label", label, "--no-focus"));
   const pane = created.result?.root_pane?.pane_id;
   if (!pane) throw new Error("herdr did not say which pane it opened");
   herdr("pane", "run", pane, command);
+  return pane;
 }

@@ -24,6 +24,12 @@ Devuelve `base`, la carpeta con la rama base; `baseUpdated`, si está al día; y
 
 En `base`, los demás comandos de `## Al fusionar` del proyecto, en su orden. Sus reglas (`CLAUDE.md`, `AGENTS.md`) mandan sobre lo que sigue. Si `baseUpdated` es `false`, no hagas este paso y dilo.
 
+Puede haber otra sesión cerrando su PR en la misma carpeta. Lanza por aquí cada comando que cambie algo en `base`, para que esperen su turno:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/lock.mjs" <REPO> -- pnpm sync
+```
+
 Sin esa sección, solo lo que ha cambiado (`git diff --name-only <from> <to>`), con los scripts del propio proyecto:
 
 - **Ha cambiado el lockfile** → instala con él, sin modificarlo.

@@ -109,6 +109,16 @@ export const EVENTS = {
   // From the hooks: the session stopped without anyone asking it to.
   "run.interrupted": { phase: null, keys: ["cause", "tool"] },
 
+  "next.started": { phase: "next", keys: ["ready", "filter"] },
+  // `removed` and `added` are what the user changed in the proposal: it says if tasks are well chosen.
+  "next.queued": { phase: "next", keys: ["proposed", "tasks", "removed", "added", "withUser", "notReady", "parallel", "budget"] },
+  "next.discarded": { phase: "next", keys: ["reason", "ready"] },
+  // Written by the queue when it ends. Says if the limits are the right ones.
+  "next.finished": {
+    phase: "next",
+    keys: ["tasks", "parallel", "merged", "waiting", "failed", "queued", "stopped", "dollars", "budget", "hours"],
+  },
+
   "retro.started": { phase: "retro", keys: ["weeks"] },
   // What GitHub says about a PR some time later. Only its latest state is kept.
   "pr.outcome": { phase: "retro", keys: ["pr", "state", "hoursOpen", "closedAt", "reverted", "revertedAt", "revertDays"] },
@@ -125,6 +135,7 @@ export const CLOSING = {
   implement: ["implement.finished"],
   review: ["review.closed"],
   followup: ["followup.finished"],
+  next: ["next.discarded", "next.finished"],
   retro: ["retro.finished"],
 };
 

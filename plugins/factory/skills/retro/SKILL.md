@@ -86,6 +86,7 @@ Elige como mucho tres problemas, por lo que cuestan y no por lo fáciles que son
 | Una prueba que se lanza mucho y nunca encuentra nada | Se está usando donde no toca. Mira antes si lo que evita es grave |
 | Un agente que gasta mucho y aporta poco | Quitarlo, juntarlo o darle un modelo más barato |
 | Un camino con muchas correcciones | Se elige mal: la tabla de caminos de `skills/implement/SKILL.md` |
+| Colas que acaban por `failures` o `budget`, o con muchas esperándole (`queues`) | Se eligen tareas que no estaban listas, o los límites no son los buenos: `skills/next/SKILL.md` |
 | Interrupciones por permisos | Falta una regla en `allowed-tools` |
 
 **Quitar vale lo mismo que añadir.** Si propones una instrucción nueva, mira si sobra otra.

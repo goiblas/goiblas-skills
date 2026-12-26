@@ -19,6 +19,7 @@ import { join, sep } from "node:path";
 import { parseArgs } from "node:util";
 
 import { gh } from "./lib/gh.mjs";
+import { lock } from "./lib/lock.mjs";
 import { closeHerdr } from "./lib/herdr.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
 
@@ -163,7 +164,13 @@ try {
     console.error("Nothing closed: the PR is still open");
     process.exitCode = 2;
   } else if (command === "clean") {
-    console.log(JSON.stringify(clean(pr, values.pr, values.repo), null, 2));
+    // Sessions of the same repo share the main folder.
+    const release = lock(`${values.repo}-folder`, 15 * 60_000);
+    try {
+      console.log(JSON.stringify(clean(pr, values.pr, values.repo), null, 2));
+    } finally {
+      release();
+    }
   } else {
     const data = JSON.parse(values.data);
     const closing = values.keep ? null : closeHerdr();

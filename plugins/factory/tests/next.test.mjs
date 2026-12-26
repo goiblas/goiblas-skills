@@ -1,0 +1,214 @@
+// The queue of tasks: its rules, and a whole batch with fake gh, herdr and transcripts.
+
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { createBatch, isFinished, stateOf, toLaunch, update } from "../scripts/lib/queue.mjs";
+
+const scripts = fileURLToPath(new URL("../scripts", import.meta.url));
+const NOW = "2026-01-01T10:00:00.000Z";
+const later = (minutes) => new Date(Date.parse(NOW) + minutes * 60_000).toISOString();
+const input = (changes = {}) => ({
+  repo: "acme/app",
+  cwd: "/app",
+  parallel: 2,
+  maxWaiting: 5,
+  budget: 100,
+  permissionMode: "auto",
+  tasks: [1, 2, 3, 4].map((issue) => ({ issue, title: `Tarea ${issue}` })),
+  ...changes,
+});
+const create = (changes) => createBatch(input(changes), { id: "b", session: "s", now: NOW });
+const numbers = (tasks) => tasks.map((task) => task.issue);
+/** The batch after seeing these states, one minute apart. */
+const see = (batch, ...steps) => steps.reduce((current, seen, index) => update(current, seen, later(index + 1)), batch);
+
+test("the limit is on the tasks at once, not on the queue", () => {
+  const batch = create();
+  assert.deepEqual(numbers(toLaunch(batch)), [1, 2]);
+  const busy = see(batch, { 1: { state: "running" }, 2: { state: "running" } });
+  assert.deepEqual(toLaunch(busy), []);
+  assert.deepEqual(numbers(toLaunch(see(busy, { 1: { state: "merged" } }))), [3]);
+  assert.deepEqual(numbers(toLaunch(see(busy, { 1: { state: "waiting", reason: "x" } }))), [3], "one that waits for the user leaves its place");
+});
+
+test("a task waits for the ones it would clash with", () => {
+  const batch = create({ tasks: [{ issue: 1, title: "a" }, { issue: 2, title: "b", after: [1] }, { issue: 3, title: "c" }] });
+  assert.deepEqual(numbers(toLaunch(batch)), [1, 3]);
+  const waiting = see(batch, { 1: { state: "waiting" }, 3: { state: "merged" } });
+  assert.deepEqual(toLaunch(waiting), []);
+  assert.equal(isFinished(waiting), false, "it goes on when the user answers");
+  assert.deepEqual(numbers(toLaunch(see(waiting, { 1: { state: "merged" } }))), [2]);
+  assert.equal(isFinished(see(waiting, { 1: { state: "failed" } })), true);
+});
+
+test("it stops starting tasks when it should", () => {
+  const two = (state, extra = {}) => ({ 1: { state, ...extra }, 2: { state, ...extra } });
+  assert.equal(see(create(), two("failed")).stopped, "failures");
+  assert.equal(see(create(), { 1: { state: "failed" } }, { 2: { state: "merged" } }, { 3: { state: "failed" } }).stopped, null, "not in a row");
+  assert.equal(see(create({ budget: 5 }), two("running", { cost: 3 })).stopped, "budget");
+  assert.equal(see(create(), two("running", { cost: null })).stopped, "cost-unknown");
+  assert.equal(update(create(), {}, later(25 * 60)).stopped, "time");
+  assert.deepEqual(toLaunch(see(create({ maxWaiting: 2 }), two("waiting"))), []);
+
+  const limit = see(create(), { 1: { state: "waiting", usageLimit: true } });
+  assert.equal(limit.stopped, "usage-limit");
+  assert.equal(isFinished(limit), false);
+  assert.equal(see(limit, { 1: { state: "running" } }).stopped, null, "and goes on when the limit is over");
+});
+
+test("reads the state of a task from its session", () => {
+  const state = (changes) => stateOf({ events: [], pr: undefined, pane: "open", quietMinutes: 1, launchedMinutes: 60, ...changes }).state;
+  const asked = [{ type: "review.decided", data: { outcome: "confirm" } }];
+  assert.equal(state({}), "running");
+  assert.equal(state({ quietMinutes: 50 }), "failed");
+  assert.equal(state({ quietMinutes: 50, pr: "OPEN" }), "waiting");
+  assert.equal(state({ quietMinutes: null }), "failed");
+  assert.equal(state({ quietMinutes: null, launchedMinutes: 2 }), "running");
+  assert.equal(state({ pane: "blocked" }), "waiting");
+  assert.equal(state({ pane: "gone" }), "failed");
+  assert.equal(state({ pane: "gone", pr: "MERGED" }), "merged");
+  assert.equal(state({ events: asked, pr: "OPEN" }), "waiting");
+  assert.equal(state({ events: [...asked, { type: "review.corrected", data: {} }], pr: "OPEN" }), "running");
+  assert.equal(state({ events: [{ type: "review.decided", data: { outcome: "merge" } }], pr: "OPEN" }), "running");
+  assert.equal(state({ events: [{ type: "implement.finished", data: { stop: "blocked" } }], quietMinutes: 6 }), "failed");
+  assert.equal(stateOf({ events: [{ type: "run.interrupted", data: { cause: "rate-limit" } }], pane: "open", quietMinutes: 6, launchedMinutes: 60 }).usageLimit, true);
+});
+
+test("rejects what would be unsafe or never end", () => {
+  for (const [changes, message] of [
+    [{ tasks: [] }, /at least one/],
+    [{ tasks: [{ issue: "1; rm -rf /", title: "x" }] }, /issue number/],
+    [{ tasks: [{ issue: 1, title: "a", after: [2] }, { issue: 2, title: "b" }] }, /not before it/],
+    [{ tasks: [{ issue: 1, title: "a" }, { issue: 1, title: "a" }] }, /twice/],
+    [{ permissionMode: "bypassPermissions" }, /permissionMode/],
+    [{ model: "opus'; x" }, /model/],
+    [{ budget: undefined }, /budget/],
+    [{ parallel: 50 }, /parallel/],
+  ]) {
+    assert.throws(() => create(changes), message);
+  }
+});
+
+function setup() {
+  const home = mkdtempSync(join(tmpdir(), "factory-next-"));
+  const bin = join(home, "bin");
+  const projects = join(home, "claude", "projects", "-app");
+  mkdirSync(bin);
+  mkdirSync(projects, { recursive: true });
+  mkdirSync(join(home, "data"));
+  writeFileSync(join(home, "data", "prices.json"), JSON.stringify({ models: { opus: { input: 1, output: 1000, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 } } }));
+  const world = join(home, "world.json");
+  const set = (changes) => writeFileSync(world, JSON.stringify({ issues: {}, prs: {}, gone: [], ...changes }));
+  set({});
+  const fake = (name, body) => {
+    writeFileSync(join(bin, name), `#!${process.execPath}\nconst fs = require("node:fs"); const args = process.argv.slice(2); const home = ${JSON.stringify(home)};\nconst world = JSON.parse(fs.readFileSync(${JSON.stringify(world)}));\nfs.appendFileSync(home + "/${name}.log", JSON.stringify(args) + "\\n");\n${body}`);
+    chmodSync(join(bin, name), 0o755);
+  };
+  fake("gh", `console.log(JSON.stringify({ state: args[0] === "issue" ? (world.issues[args[2]] ?? "OPEN") : (world.prs[args[2]] ?? "OPEN") }));`);
+  fake(
+    "herdr",
+    `if (args[1] === "create") { const n = fs.readFileSync(home + "/herdr.log", "utf8").split("\\n").filter((line) => line.includes('"create"')).length; console.log(JSON.stringify({ result: { root_pane: { pane_id: "p" + n } } })); }
+     if (args[1] === "get" && world.gone.includes(args[2])) process.exit(1);
+     if (args[1] === "wait") process.exit(1);`,
+  );
+  fake("osascript", "");
+  const env = { ...process.env, HOME: home, PATH: bin + delimiter + process.env.PATH, FACTORY_HOME: join(home, "data"), CLAUDE_CONFIG_DIR: join(home, "claude"), NODE_NO_WARNINGS: "1", FACTORY_POLL_MS: "50" };
+  const run = (script, args, text = "") => spawnSync(process.execPath, [join(scripts, script), ...args], { encoding: "utf8", input: text, env });
+  const log = (name) => (existsSync(join(home, `${name}.log`)) ? readFileSync(join(home, `${name}.log`), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
+  const batch = (id) => JSON.parse(readFileSync(join(home, "data", "batches", id, "batch.json"), "utf8"));
+  const works = (session, output = 1000) =>
+    writeFileSync(join(projects, `${session}.jsonl`), JSON.stringify({ type: "assistant", timestamp: new Date().toISOString(), message: { id: "a", model: "opus", usage: { input_tokens: 0, output_tokens: output } } }));
+  const record = (session, type, data) => run("event.mjs", ["record", type, "--session", session, "--project", "acme/app", "--data", JSON.stringify(data)]);
+  return { home, env, set, run, log, batch, works, record };
+}
+
+test("a batch from the first task to the summary", () => {
+  const { home, set, run, log, batch, works, record } = setup();
+  const tasks = [1, 2, 3].map((issue) => ({ issue, title: `Tarea $(touch hacked) ${issue}` }));
+  const started = run("next.mjs", ["start", "--session", "main"], JSON.stringify(input({ tasks })));
+  assert.equal(started.status, 0, started.stderr);
+  const id = started.stdout.match(/Queue (\S+)/)[1];
+  assert.ok(existsSync(join(home, "data", "batches", id, "plugin", "skills")), "the copy keeps the version of the flow");
+  assert.match(run("next.mjs", ["start", "--session", "main"], JSON.stringify(input())).stderr, /already has a queue/);
+
+  const tick = () => {
+    const result = run("next.mjs", ["tick", id]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    return batch(id).tasks;
+  };
+  const [first, second, third] = tick();
+  assert.deepEqual([first.state, second.state, third.state], ["running", "running", "queued"]);
+  const commands = log("herdr").filter((args) => args[1] === "run").map((args) => args[3]);
+  assert.match(commands[1], /^claude --session-id [\w-]{36} --permission-mode auto '\/factory:implement 1 --persistent --worktree'$/);
+  assert.equal(commands.join().includes("hacked"), false);
+
+  works(first.session);
+  works(second.session);
+  record(first.session, "review.started", { pr: 11 });
+  record(first.session, "review.merged", { pr: 11 });
+  record(second.session, "review.started", { pr: 12 });
+  record(second.session, "review.decided", { pr: 12, outcome: "confirm" });
+  const now = tick();
+  assert.deepEqual(now.map((task) => task.state), ["merged", "waiting", "running"]);
+  assert.equal(now[0].cost, 1);
+  const panel = JSON.parse(readFileSync(join(home, "data", "panels", "main.json"), "utf8"));
+  assert.match(panel.needs[0], /^#2 .*necesita tu respuesta/);
+  assert.match(panel.links[0].url, /pull\/12$/);
+  assert.equal(log("osascript").length, 1);
+
+  set({ prs: { 12: "MERGED" }, gone: ["p4"] }); // the user merges one and the session of the other dies
+  assert.deepEqual(tick().map((task) => task.state), ["merged", "merged", "failed"]);
+  assert.match(run("next.mjs", ["status"]).stdout, /^Terminada · fusionada: 2 · fallida: 1 · 2\.00 \$/);
+  assert.match(run("event.mjs", ["list"]).stdout, /next\.finished.*"merged":2/);
+});
+
+test("a closed task is skipped, stop starts no more and GitHub down is not a failure", () => {
+  const { home, set, run, batch, works } = setup();
+  set({ issues: { 1: "CLOSED" } });
+  const id = run("next.mjs", ["start", "--session", "main"], JSON.stringify(input())).stdout.match(/Queue (\S+)/)[1];
+  run("next.mjs", ["tick", id]);
+  assert.deepEqual(batch(id).tasks.map((task) => task.state), ["skipped", "running", "queued", "queued"]);
+  works(batch(id).tasks[1].session);
+  assert.match(run("next.mjs", ["stop"]).stdout, /la has parado tú/);
+  run("next.mjs", ["tick", id]);
+  assert.deepEqual(batch(id).tasks.map((task) => task.state), ["skipped", "running", "queued", "queued"]);
+  assert.equal(batch(id).finishedAt, null);
+  writeFileSync(join(home, "bin", "herdr"), "#!/bin/sh\nexit 1\n");
+  assert.match(run("next.mjs", ["tick", id]).stderr, /not looked at/);
+  assert.equal(batch(id).tasks[1].state, "running");
+});
+
+test("the queue ends by itself, and there cannot be two of the same", () => {
+  const { set, run } = setup();
+  set({ issues: { 1: "CLOSED", 2: "CLOSED", 3: "CLOSED", 4: "CLOSED" } });
+  const id = run("next.mjs", ["start", "--session", "main"], JSON.stringify(input())).stdout.match(/Queue (\S+)/)[1];
+  const result = run("next.mjs", ["run", id]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Terminada · saltada: 4/);
+});
+
+test("letting go of a lock twice does not take it from the next session", () => {
+  const { env } = setup();
+  const code = `const { lock } = await import(${JSON.stringify(join(scripts, "lib", "lock.mjs"))}); const first = lock("x", 0); first(); lock("x", 0); first(); try { lock("x", 0); } catch { console.log("held"); }`;
+  assert.equal(spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", env }).stdout, "held\n");
+});
+
+test("two sessions never touch the main folder at the same time, and a dead one does not block it", async () => {
+  const { home, env, run } = setup();
+  const slow = spawn(process.execPath, [join(scripts, "lock.mjs"), "acme/app", "--", "sh", "-c", `sleep 1; echo first >> ${home}/order`], { env });
+  while (!existsSync(join(home, "data", "locks", "acme-app-folder", "pid"))) await new Promise((done) => setTimeout(done, 20));
+  assert.equal(run("lock.mjs", ["acme/app", "--", "sh", "-c", `echo second >> ${home}/order; exit 3`]).status, 3);
+  assert.equal(readFileSync(join(home, "order"), "utf8"), "first\nsecond\n");
+  slow.kill();
+  const abandoned = join(home, "data", "locks", "acme-app-folder");
+  mkdirSync(abandoned);
+  writeFileSync(join(abandoned, "pid"), "999999999");
+  assert.equal(run("lock.mjs", ["acme/app", "--", "true"]).status, 0);
+});

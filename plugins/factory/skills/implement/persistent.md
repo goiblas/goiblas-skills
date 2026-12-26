@@ -8,7 +8,7 @@ El usuario no está. No va a contestar nada hasta que termines, así que una pre
 
 | Fase | En persistente |
 |------|----------------|
-| 1. Preparar | Lo que impida empezar se dice ahora, mientras el usuario puede estar delante. Con cambios sin commitear, copia aparte sin preguntar |
+| 1. Preparar | Con `--worktree`, copia aparte siempre. Lo que impida empezar se dice ahora, mientras el usuario puede estar delante. Con cambios sin commitear, copia aparte sin preguntar |
 | 2. Camino | Igual. Persistente no significa profundo: un cambio pequeño sigue siendo pequeño |
 | 3. Planificar | Sin Plan Mode y sin aprobación. Escribe `PLAN` y sigue |
 | 4. Construir | Siempre con el workflow `factory:build` y `persistent: true`, sea cual sea el camino. En `quick` el plan tiene una sola fase |
