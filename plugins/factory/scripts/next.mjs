@@ -9,7 +9,7 @@
 //   next.mjs stop   [<batch>]                      starts no more. What is running goes on
 //
 // Keys of batch.json: repo, cwd (main folder), parallel, maxWaiting, permissionMode,
-// tasks [{issue, title, after: [issues]}] and, optional, budget (dollars), model and effort.
+// tasks [{issue, title, after: [issues]}] and, optional, model and effort.
 //
 // The queue is a script and costs no tokens. When to start, wait or give up is in lib/queue.mjs.
 //
@@ -26,23 +26,19 @@ import { fileURLToPath } from "node:url";
 import { gh } from "./lib/gh.mjs";
 import { openInHerdr, paneState } from "./lib/herdr.mjs";
 import { lock } from "./lib/lock.mjs";
-import { costOf } from "./lib/metrics.mjs";
 import { updatePanel } from "./lib/panel.mjs";
 import { dataDir } from "./lib/paths.mjs";
-import { readPrices } from "./lib/prices.mjs";
 import { createBatch, isFinished, stateOf, toLaunch, update } from "./lib/queue.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
 import { notify } from "./lib/timer.mjs";
-import { lastActivity, readSession } from "./lib/usage.mjs";
+import { lastActivity } from "./lib/usage.mjs";
 
 const MINUTE = 60_000;
 const NAMES = { queued: "en cola", running: "en marcha", waiting: "te espera", merged: "fusionada", closed: "cerrada", failed: "fallida", skipped: "saltada" };
 const STOPS = {
   user: "la has parado tú",
-  budget: "se ha llegado al tope de gasto",
   failures: "han fallado dos tareas seguidas",
   "usage-limit": "se ha llegado al límite de uso de Claude",
-  "cost-unknown": "no se puede saber cuánto se gasta",
   time: "lleva más de 24 horas",
 };
 
@@ -86,7 +82,6 @@ const latest = () => {
 
 function start(input, session) {
   if (!session) throw new Error("--session is required");
-  if (input.budget != null && !readPrices()) throw new Error("without prices there is no way to keep to a budget: save them with retro.mjs prices");
   const id = `${now().slice(0, 16).replace(/[-:]/g, "").replace("T", "-")}-${randomUUID().slice(0, 4)}`;
   const batch = createBatch(input, { id, session, now: now() });
   const busy = all().find((item) => item.repo === batch.repo && !item.finishedAt);
@@ -127,7 +122,7 @@ function launch(batch, task) {
 }
 
 /** What is known right now of a launched task. */
-function look(batch, task, db, prices) {
+function look(batch, task, db) {
   const events = db
     .prepare("SELECT type, data FROM events WHERE session_id = ? AND type != 'agent.finished' ORDER BY id")
     .all(task.session)
@@ -135,7 +130,6 @@ function look(batch, task, db, prices) {
   const pr = events.findLast((event) => event.data.pr && event.type.startsWith("review."))?.data.pr ?? task.pr;
   const live = pr ? JSON.parse(gh(["pr", "view", String(pr), "-R", batch.repo, "--json", "state"])).state : undefined;
   const quiet = lastActivity(task.session);
-  const usage = readSession(task.session, task.launchedAt)?.usage;
   return {
     ...stateOf({
       events,
@@ -145,17 +139,9 @@ function look(batch, task, db, prices) {
       launchedMinutes: (Date.now() - Date.parse(task.launchedAt)) / MINUTE,
     }),
     ...(pr && { pr }),
-    cost: usage ? costOf(usage, prices?.models) : 0,
   };
 }
 
-/** Null when the price of something it used is not known. */
-const spentOf = (batch) =>
-  batch.tasks.some((task) => task.cost === null) ? null : Number(batch.tasks.reduce((sum, task) => sum + (task.cost ?? 0), 0).toFixed(2));
-const moneyOf = (batch) => {
-  const spent = spentOf(batch);
-  return `${spent === null ? "gasto sin calcular" : `${spent.toFixed(2)} $`}${batch.budget === null ? "" : ` · tope ${batch.budget} $`}`;
-};
 const countOf = (batch, state) => batch.tasks.filter((task) => task.state === state).length;
 
 function summary(batch) {
@@ -163,7 +149,7 @@ function summary(batch) {
     .filter((state) => countOf(batch, state) > 0)
     .map((state) => `${NAMES[state]}: ${countOf(batch, state)}`);
   return [
-    `${batch.finishedAt ? "Terminada" : "En marcha"} · ${totals.join(" · ")} · ${moneyOf(batch)}`,
+    `${batch.finishedAt ? "Terminada" : "En marcha"} · ${totals.join(" · ")}`,
     ...(batch.stopped ? [`No empieza más: ${STOPS[batch.stopped]}`] : []),
     "",
     ...batch.tasks.map((task) => {
@@ -181,7 +167,7 @@ function showInPanel(batch) {
     step: `${countOf(batch, "running")} en marcha, ${countOf(batch, "queued")} en cola, ${countOf(batch, "merged")} fusionadas`,
     needs: waiting.map((task) => `#${task.issue} ${task.title}: ${task.reason}`),
     links: waiting.filter((task) => task.pr).map((task) => ({ label: `PR #${task.pr}`, url: `https://github.com/${batch.repo}/pull/${task.pr}` })),
-    last: batch.stopped ? `No empieza más: ${STOPS[batch.stopped]}` : moneyOf(batch),
+    ...(batch.stopped && { last: `No empieza más: ${STOPS[batch.stopped]}` }),
   });
 }
 
@@ -189,7 +175,6 @@ const warn = (what, error) => console.error(`Warning: ${what}: ${error.message}`
 
 async function tick(id) {
   const db = await openStore();
-  const prices = readPrices();
   let before;
   const batch = change(id, (current) => {
     before = current;
@@ -197,7 +182,7 @@ async function tick(id) {
     const seen = {};
     for (const task of current.tasks.filter((item) => ["running", "waiting", "failed"].includes(item.state))) {
       try {
-        seen[task.issue] = look(current, task, db, prices);
+        seen[task.issue] = look(current, task, db);
       } catch (error) {
         warn(`#${task.issue} not looked at`, error); // GitHub down is not a failed task
       }
@@ -236,8 +221,6 @@ async function tick(id) {
           parallel: batch.parallel,
           ...Object.fromEntries(["merged", "waiting", "failed", "queued"].map((state) => [state, countOf(batch, state)])),
           stopped: batch.stopped ?? "none",
-          dollars: spentOf(batch),
-          budget: batch.budget,
           hours: Number(((Date.now() - Date.parse(batch.createdAt)) / 3_600_000).toFixed(1)),
         },
       });

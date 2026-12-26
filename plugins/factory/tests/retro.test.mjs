@@ -201,6 +201,35 @@ test("running totals are never added up inside a run", () => {
   assert.deepEqual(result.quality.correctionsByUser, { bug: 1 });
 });
 
+test("says how long each task took and which models did it", () => {
+  const used = (models) => ({ usage: Object.fromEntries(Object.entries(models).map(([model, output]) => [model, { input: 0, output, cacheRead: 0, cacheWrite: 0 }])) });
+  const list = rows([
+    ["implement.started", "r1", "s1", { data: { taskType: "bug" } }],
+    ["implement.round", "r1", "s1"],
+    ["implement.finished", "r1", "s1", { ...used({ haiku: 20, opus: 100 }), route: "fast", effort: "high", waiting_ms: 15_000, data: { stop: "clean", additions: 8, deletions: 2 } }],
+    ["review.started", "r2", "s1", { data: { pr: 9 } }],
+    ["review.closed", "r2", "s1", { ...used({ opus: 50 }), data: { pr: 9 } }],
+    ["implement.started", "r3", "s2", { task: 4 }],
+  ]);
+  const { tasks, byModel } = measure(buildRuns(list, null, CLOSING), list, { from: "2026-01-01", to: "2026-01-02" });
+  assert.deepEqual(tasks[0], {
+    task: "acme/app#3",
+    taskType: "bug",
+    route: "fast",
+    effort: ["high"],
+    workMinutes: 1.8,
+    waitingMinutes: 0.3,
+    models: { opus: 150, haiku: 20 },
+    lines: 10,
+    rounds: 1,
+    corrected: false,
+    merged: false,
+  });
+  assert.equal(tasks[1].models, null, "unknown is not zero");
+  assert.equal(tasks[1].workMinutes, null);
+  assert.deepEqual(Object.keys(byModel), ["opus"]);
+});
+
 test("a PR counts in the week it was reverted or closed, not in the one it was looked at", () => {
   const list = rows([
     ["pr.outcome", "x", "collect", { data: { pr: 1, state: "merged", closedAt: "2025-11-01", reverted: true, revertedAt: "2025-11-19" } }],

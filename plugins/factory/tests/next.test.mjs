@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
@@ -18,7 +18,6 @@ const input = (changes = {}) => ({
   cwd: "/app",
   parallel: 2,
   maxWaiting: 5,
-  budget: 100,
   permissionMode: "auto",
   tasks: [1, 2, 3, 4].map((issue) => ({ issue, title: `Tarea ${issue}` })),
   ...changes,
@@ -51,10 +50,6 @@ test("it stops starting tasks when it should", () => {
   const two = (state, extra = {}) => ({ 1: { state, ...extra }, 2: { state, ...extra } });
   assert.equal(see(create(), two("failed")).stopped, "failures");
   assert.equal(see(create(), { 1: { state: "failed" } }, { 2: { state: "merged" } }, { 3: { state: "failed" } }).stopped, null, "not in a row");
-  assert.equal(see(create({ budget: 5 }), two("running", { cost: 3 })).stopped, "budget");
-  assert.equal(see(create(), two("running", { cost: null })).stopped, "cost-unknown");
-  assert.equal(see(create({ budget: undefined }), two("running", { cost: 1000 })).stopped, null, "no limit unless the user gives one");
-  assert.equal(see(create({ budget: undefined }), two("running", { cost: null })).stopped, null);
   assert.equal(update(create(), {}, later(25 * 60)).stopped, "time");
   assert.deepEqual(toLaunch(see(create({ maxWaiting: 2 }), two("waiting"))), []);
 
@@ -97,7 +92,6 @@ test("rejects what would be unsafe or never end", () => {
     [{ tasks: [{ issue: 1, title: "a" }, { issue: 1, title: "a" }] }, /twice/],
     [{ permissionMode: "bypassPermissions" }, /permissionMode/],
     [{ model: "opus'; x" }, /model/],
-    [{ budget: 0 }, /budget/],
     [{ parallel: 50 }, /parallel/],
   ]) {
     assert.throws(() => create(changes), message);
@@ -111,7 +105,6 @@ function setup() {
   mkdirSync(bin);
   mkdirSync(projects, { recursive: true });
   mkdirSync(join(home, "data"));
-  writeFileSync(join(home, "data", "prices.json"), JSON.stringify({ models: { opus: { input: 1, output: 1000, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 } } }));
   const world = join(home, "world.json");
   const set = (changes) => writeFileSync(world, JSON.stringify({ issues: {}, prs: {}, gone: [], ...changes }));
   set({});
@@ -166,7 +159,6 @@ test("a batch from the first task to the summary", () => {
   record(second.session, "review.decided", { pr: 12, outcome: "confirm" });
   const now = tick();
   assert.deepEqual(now.map((task) => task.state), ["merged", "waiting", "running"]);
-  assert.equal(now[0].cost, 1);
   const panel = JSON.parse(readFileSync(join(home, "data", "panels", "main.json"), "utf8"));
   assert.match(panel.needs[0], /^#2 .*necesita tu respuesta/);
   assert.match(panel.links[0].url, /pull\/12$/);
@@ -174,7 +166,7 @@ test("a batch from the first task to the summary", () => {
 
   set({ prs: { 12: "MERGED" }, gone: ["p4"] }); // the user merges one and the session of the other dies
   assert.deepEqual(tick().map((task) => task.state), ["merged", "merged", "failed"]);
-  assert.match(run("next.mjs", ["status"]).stdout, /^Terminada · fusionada: 2 · fallida: 1 · 2\.00 \$/);
+  assert.match(run("next.mjs", ["status"]).stdout, /^Terminada · fusionada: 2 · fallida: 1\n/);
   assert.match(run("event.mjs", ["list"]).stdout, /next\.finished.*"merged":2/);
 });
 
@@ -201,25 +193,6 @@ test("the queue ends by itself, and there cannot be two of the same", () => {
   const result = run("next.mjs", ["run", id]);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Terminada · saltada: 4/);
-});
-
-test("without a budget it needs no prices, and with one it does", () => {
-  const { home, run, batch, works } = setup();
-  const prices = join(home, "data", "prices.json");
-  renameSync(prices, `${prices}.away`);
-  assert.match(run("next.mjs", ["start", "--session", "main"], JSON.stringify(input())).stderr, /without prices/);
-  const started = run("next.mjs", ["start", "--session", "main"], JSON.stringify(input({ budget: undefined, tasks: [{ issue: 1, title: "a" }] })));
-  assert.equal(started.status, 0, started.stderr);
-  const id = started.stdout.match(/Queue (\S+)/)[1];
-  run("next.mjs", ["tick", id]);
-  works(batch(id).tasks[0].session);
-  const second = run("next.mjs", ["tick", id]);
-  assert.equal(second.stderr, "");
-  assert.equal(batch(id).stopped, null);
-  assert.match(run("next.mjs", ["status"]).stdout, /^En marcha · en marcha: 1 · gasto sin calcular\n/);
-  renameSync(`${prices}.away`, prices);
-  run("next.mjs", ["tick", id]);
-  assert.match(run("next.mjs", ["status"]).stdout, /^En marcha · en marcha: 1 · 1\.00 \$\n/);
 });
 
 test("letting go of a lock twice does not take it from the next session", () => {

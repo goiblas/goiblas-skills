@@ -756,6 +756,8 @@ Mira cuatro cosas juntas, porque mejorar una puede empeorar otra:
 - **Autonomía:** tareas fusionadas sin ti, preguntas de más, interrupciones y ejecuciones abandonadas.
 - **Velocidad:** tiempo de trabajo y tiempo esperándote, por separado.
 
+También mira, tarea a tarea, cuánto ha tardado y qué modelos la han hecho, para detectar los demasiado potentes.
+
 Con menos de 5 casos dice "aún no se sabe". No cambia nada sin tu sí. Entonces abre una PR en este repo, sin fusionarla y sin tus cifras, porque el repo es público.
 
 `schedule` lo programa los domingos a las 09:30, u otro día y hora. Necesita el temporizador de `/factory:followup install`. Se abre en modo automático. Si el Mac está dormido, se abre al despertar.
@@ -800,8 +802,6 @@ Elige qué hacer ahora y lo trabaja solo. Mira las tareas abiertas con la etique
 
 **No empieza más tareas** si fallan dos seguidas, si te esperan cinco, si se acaba el límite de uso de Claude o tras 24 horas. Las que están en marcha siguen.
 
-**No hay tope de gasto.** Si quieres uno, dilo con `--budget 30` o en `## Cola`.
-
 Una notificación avisa cuando una te necesita y cuando acaba la cola. En el panel de la sesión que la lanzó salen todas las que te esperan.
 
 **Adaptarla a un proyecto:**
@@ -811,10 +811,8 @@ Una notificación avisa cuando una te necesita y cuando acaba la cola. En el pan
 
 - Tareas a la vez: 3
 - Lista para hacerse sola: etiqueta `lista`
-- Tope: 30 $ por tanda
 ```
 
-- El gasto se calcula con los precios de la API. Con una suscripción es un equivalente. El tope se mira cada minuto y solo impide empezar otras: las que están en marcha pueden pasarse del tope.
 - El Mac no se duerme solo mientras hay tareas en marcha, pero con la tapa cerrada sí.
 - Si se cierra el espacio "Cola", no empieza ninguna más. El comando para seguir es `node ~/.goiblas-factory/batches/<id>/plugin/scripts/next.mjs run <id>`.
 
@@ -857,7 +855,7 @@ Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQ
 | `audit.finding` | Uno por problema enseñado: categoría, impacto y si lo aceptaste |
 | `next.started`, `next.discarded` | Se miran las tareas listas, y si al final no se hace nada |
 | `next.queued` | La lista que apruebas: tamaño, límites y qué cambiaste de la propuesta |
-| `next.finished` | Cómo acaba la cola: fusionadas, esperándote, fallidas, gasto y por qué paró |
+| `next.finished` | Cómo acaba la cola: fusionadas, esperándote, fallidas, horas y por qué paró |
 | `retro.started`, `retro.finished` | Un retro, con cuántas tareas y propuestas |
 | `retro.proposed` | Un cambio propuesto y si lo aceptaste |
 | `retro.measured` | Si ese cambio funcionó |

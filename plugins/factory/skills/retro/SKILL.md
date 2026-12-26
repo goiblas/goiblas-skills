@@ -60,6 +60,7 @@ Se miran los cuatro **juntos**, porque mejorar uno puede empeorar otro. Menos ro
 - **Un caso grave sí basta para mirar.** Un bug escapado o una PR revertida se investigan uno a uno: no son estadística.
 - **Compara lo comparable:** el mismo tipo de tarea y el mismo camino. Están en `byTaskType` y `byRoute`, dentro de cada periodo. Una semana de tareas grandes siempre sale más cara.
 - **Descarta lo de fuera.** Un cambio de versión de Claude Code, de modelo o de esfuerzo mueve los números sin que el flujo tenga culpa.
+- **¿Modelo demasiado potente?** Mira `tasks`: tiempo, líneas, rondas, esfuerzo y tokens de salida por modelo de cada tarea, y `byModel`. Es candidato el modelo más caro en tareas del mismo tipo y camino que salen pequeñas, con pocas rondas y sin correcciones. Que salgan bien no demuestra que sobre: propón probar uno más barato en ese tipo de tarea o en un agente, solo un cambio cada vez, y mide después las rondas, las correcciones y los bugs escapados. Con otro esfuerzo, no son comparables.
 - **`null` es que no se sabe**, no cero. Las paradas por permisos en sesiones `claude -p` no se apuntan: cero interrupciones no las incluye.
 - **Para comparar periodos de distinta duración, tasas y no recuentos:** `escapedBugsPerMergedTask`, no `escapedBugs`. Vale también para el `baseline` de una propuesta.
 
@@ -89,7 +90,7 @@ Elige como mucho tres problemas, por lo que cuestan y no por lo fáciles que son
 | Un agente que gasta mucho y aporta poco | Quitarlo, juntarlo o darle un modelo más barato |
 | Un camino con muchas correcciones | Se elige mal: la tabla de caminos de `skills/implement/SKILL.md` |
 | Una categoría de `audits` que el usuario casi siempre rechaza | Se busca algo que no le importa: `agents/product-auditor.md` |
-| Colas que acaban por `failures` o `budget`, o con muchas esperándole (`queues`) | Se eligen tareas que no estaban listas, o los límites no son los buenos: `skills/next/SKILL.md` |
+| Colas que acaban por `failures`, o con muchas esperándole (`queues`) | Se eligen tareas que no estaban listas, o los límites no son los buenos: `skills/next/SKILL.md` |
 | Interrupciones por permisos | Falta una regla en `allowed-tools` |
 
 **Quitar vale lo mismo que añadir.** Si propones una instrucción nueva, mira si sobra otra.
