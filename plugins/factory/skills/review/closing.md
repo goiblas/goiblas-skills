@@ -27,7 +27,7 @@ En `base`, los demás comandos de `## Al fusionar` del proyecto, en su orden. Su
 Puede haber otra sesión cerrando su PR en la misma carpeta. Lanza por aquí cada comando que cambie algo en `base`, para que esperen su turno:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/lock.mjs" <REPO> -- pnpm sync
+node "${CLAUDE_PLUGIN_ROOT}/scripts/lock.mjs" <REPO> -- pnpm run setup
 ```
 
 Sin esa sección, solo lo que ha cambiado (`git diff --name-only <from> <to>`), con los scripts del propio proyecto:

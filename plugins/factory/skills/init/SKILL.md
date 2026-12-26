@@ -69,7 +69,7 @@ Mira lo que exista, no una lista fija. Con un argumento, solo lo que toque a eso
 | `## Cola` | Cuántas tareas aguanta a la vez: si cada worktree levanta su base de datos o sus contenedores, pocas. La etiqueta con la que marca lo que está listo |
 | `## Panel` | Qué enlaces le sirven siempre: la versión de prueba de cada PR, el tablero, los logs, Figma |
 
-**Al leer scripts, sigue la cadena hasta el final.** `pnpm sync` puede esconder un comando que recrea la base de datos. Un comando que puede borrar datos no va en `## Al fusionar`: dilo aparte.
+**Al leer scripts, sigue la cadena hasta el final.** `pnpm run setup` puede esconder un comando que recrea la base de datos. Un comando que puede borrar datos no va en `## Al fusionar`: dilo aparte.
 
 No abras `.env` ni otros archivos con claves. Para saber qué variables hay, el `.env.example`.
 
@@ -108,10 +108,10 @@ Escribe solo las secciones que aporten algo, en este orden y con estos nombres e
 ## Al fusionar
 
 Antes de limpiar, en el worktree:
-- `pnpm stack:down`
+- `pnpm db:drop`
 
 Después, en la carpeta principal:
-- `pnpm sync`
+- `pnpm run setup`
 
 ## Despliegue
 

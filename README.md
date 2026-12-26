@@ -695,7 +695,7 @@ preparar → intentar romperla ⇄ arreglar (máx. 10 rondas) → CI → veredic
 ## Al fusionar
 
 Antes de limpiar, en el worktree:
-- `pnpm stack:down`
+- `pnpm db:drop`
 
 Después, en la carpeta principal:
 - `pnpm install`
