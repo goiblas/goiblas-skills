@@ -1,0 +1,7 @@
+{
+  "name": "factory",
+  "description": "Flujo de trabajo por tareas, común a todos los proyectos: crear, implementar y revisar, con eventos en una base de datos local para mejorarlo cada semana.",
+  "author": {
+    "name": "goiblas"
+  }
+}

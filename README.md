@@ -9,9 +9,10 @@ Desde GitHub, dentro de cualquier sesión de Claude Code:
 ```text
 /plugin marketplace add goiblas/goiblas-skills
 /plugin install goiblas@goiblas-skills
+/plugin install factory@goiblas-skills
 ```
 
-Después ejecuta `/reload-plugins` o abre una sesión nueva. Las skills aparecen como `/goiblas:<nombre>`.
+Después ejecuta `/reload-plugins` o abre una sesión nueva. Las skills aparecen como `/goiblas:<nombre>` y `/factory:<nombre>`. Los dos plugins son independientes.
 
 Desde una copia local:
 
@@ -53,7 +54,7 @@ Para actualizar a mano: `/plugin marketplace update goiblas-skills`.
 
 No pongas `version` en `plugin.json` ni en `marketplace.json`: si la pones, nadie recibe los commits nuevos hasta que la cambies.
 
-## Skills
+## Plugin `goiblas`
 
 | Skill | Qué hace |
 |-------|----------|
@@ -514,11 +515,83 @@ Uno: comentar el informe en la PR. Sin tu "sí" no escribe nada en GitHub.
 
 - `gh` con sesión iniciada. Para paquetes de npm, `npm` para encontrar el repo de origen.
 
+## Plugin `factory`
+
+Flujo de trabajo por tareas, común a todos los proyectos. De momento tiene la primera pieza: crear tareas.
+
+### `/factory:create-task`
+
+```text
+/factory:create-task el total del carrito no aplica el cupón con dos productos iguales
+/factory:create-task
+```
+
+Sin argumento usa lo que se esté hablando en la conversación. Solo se lanza a mano.
+
+```text
+repo → tipo → aclarar lo justo → duplicadas → BORRADOR (lo confirmas) → crear
+```
+
+| Tipo | Etiqueta | Cuándo | Se acepta si |
+|------|----------|--------|--------------|
+| Bug | `type:bug` | Algo falla | Los pasos que fallaban ya funcionan y hay un test |
+| Mejora | `type:feature` | Se sabe qué construir | Cada comportamiento se comprueba usando la app |
+| Técnica | `type:technical` | Refactor, dependencias, CI | Estado final comprobable, sin cambios para el usuario |
+| Rendimiento | `type:performance` | Carga, tamaño, velocidad | Una métrica pasa de X a Y |
+| Investigación | `type:research` | Hay una pregunta que se responde sin ti | Hay una decisión escrita y las tareas que salen de ella, o el motivo para no hacer nada |
+| Iterativa | `type:iterative` | Se sabe qué parte mejorar, pero no cómo | Tú dices que está bien |
+
+- La tarea no lleva tamaño ni autonomía: se deciden al implementar.
+- Si la etiqueta no existe en el repo, la crea junto con la tarea. El borrador lo avisa.
+- Si una petición mezcla varios resultados independientes, propone dividirla.
+
+**Adaptarla a un proyecto.** Una sección `## Tareas` en su `CLAUDE.md` cambia las etiquetas, el idioma o añade secciones:
+
+```markdown
+## Tareas
+
+- etiquetas: bug → `bug`, mejora → `enhancement`
+- idioma: inglés
+- en una Mejora, añadir la sección "Analítica" con los eventos que se miden
+```
+
+### Eventos
+
+Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQLite común a todos tus proyectos. Sirven para el retro semanal. No salen de tu máquina.
+
+| Evento | Cuándo |
+|--------|--------|
+| `task.started` | Se entiende la petición |
+| `task.drafted` | Se enseña el primer borrador |
+| `task.created` | Se crea la issue |
+| `task.discarded` | Se descarta por duplicada, por vaga o porque no la quieres |
+| `task.failed` | GitHub devuelve un error |
+
+- Un `task.drafted` sin nada después es una tarea abandonada.
+- Todos llevan proyecto, sesión y versión del flujo: una huella del contenido de las skills y los agentes, para comparar antes y después de un cambio.
+- Duración y tokens se cuentan desde `task.started`. Si creas varias tareas de una vez, son acumulados: no los sumes.
+- La duración incluye el tiempo que tardas en contestar.
+- Los tokens salen de las transcripciones de Claude Code, cuyo formato es interno y puede cambiar. Si no se pueden leer, quedan como desconocidos, no como cero.
+
+Para verlos, desde la carpeta de este repo:
+
+```bash
+node plugins/factory/scripts/event.mjs list
+```
+
+Para borrarlos, elimina `~/.goiblas-factory/`. `FACTORY_HOME` cambia la carpeta.
+
+### Requisitos
+
+- `gh` con sesión iniciada.
+- Node 22.13 o posterior, por el SQLite que trae incluido.
+
 ## Desarrollo
 
 ```bash
 bash scripts/ci-checks.sh               # lanza las mismas comprobaciones que el CI
 claude --plugin-dir ./plugins/goiblas   # carga el plugin sin instalarlo
+claude --plugin-dir ./plugins/factory
 ```
 
 Dentro de una sesión, `/reload-plugins` recarga los cambios.
@@ -527,8 +600,9 @@ Dentro de una sesión, `/reload-plugins` recarga los cambios.
 
 `.github/workflows/validate.yml` ejecuta `scripts/ci-checks.sh` en cada PR y en cada push a `main`:
 
-- `check-references.mjs`: falla si una mención `goiblas:<nombre>` apunta a una skill o un agente que no existe. Por ejemplo, al renombrar una skill sin actualizar las que la llaman.
-- `claude plugin validate` del plugin y del marketplace. Va sin `--strict` porque ese modo falla por no tener `version`, y no la ponemos a propósito.
+- `check-references.mjs`: falla si una mención `<plugin>:<nombre>` apunta a una skill o un agente que no existe. Por ejemplo, al renombrar una skill sin actualizar las que la llaman.
+- Los tests de los scripts de `factory`.
+- `claude plugin validate` de los plugins y del marketplace. Va sin `--strict` porque ese modo falla por no tener `version`, y no la ponemos a propósito.
 
 Para añadir una comprobación, añádela a `ci-checks.sh`. El workflow la recoge solo.
 
@@ -538,7 +612,7 @@ Para añadir una comprobación, añádela a `ci-checks.sh`. El workflow la recog
 .claude-plugin/marketplace.json     lista de plugins del marketplace
 .github/workflows/validate.yml      CI: lanza scripts/ci-checks.sh
 scripts/ci-checks.sh                todas las comprobaciones del repo
-scripts/check-references.mjs        comprueba las menciones goiblas:<nombre>
+scripts/check-references.mjs        comprueba las menciones <plugin>:<nombre>
 plugins/goiblas/
   .claude-plugin/plugin.json        manifiesto del plugin
   skills/create-issue/SKILL.md      registra una petición como issue de GitHub
@@ -551,4 +625,15 @@ plugins/goiblas/
   agents/task-executor.md           agente que implementa y arregla
   agents/task-reviewer.md           agente que revisa lo que hacen implement e implement-batch
   agents/pr-reviewer.md             agente que revisa una PR
+plugins/factory/
+  .claude-plugin/plugin.json        manifiesto del plugin
+  skills/create-task/SKILL.md       crea una tarea como issue de GitHub
+  skills/create-task/types.md       los seis tipos, con sus criterios y plantillas
+  scripts/create-task.mjs           crea la issue y registra el evento
+  scripts/event.mjs                 registra y lista eventos
+  scripts/lib/catalog.mjs           catálogo de eventos
+  scripts/lib/store.mjs             base de datos SQLite local
+  scripts/lib/usage.mjs             tokens de una sesión
+  scripts/lib/flow-version.mjs      huella de skills y agentes
+  tests/                            tests de los scripts
 ```

@@ -1,6 +1,11 @@
 # goiblas-skills
 
-Marketplace personal de Claude Code con un solo plugin, `goiblas`. Qué hace cada skill y cómo se instala está en `README.md`.
+Marketplace personal de Claude Code con dos plugins:
+
+- `goiblas`: skills sueltas para el día a día.
+- `factory`: flujo de trabajo por tareas, común a todos los proyectos, que registra eventos en local.
+
+Qué hace cada skill y cómo se instala está en `README.md`.
 
 ## Idioma
 
@@ -16,7 +21,7 @@ Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta 
 
 ## Skills
 
-- Cada skill vive en `plugins/goiblas/skills/<nombre>/SKILL.md`. El nombre de la carpeta es su nombre: `goiblas:<nombre>`.
+- Cada skill vive en `plugins/<plugin>/skills/<nombre>/SKILL.md`. El nombre de la carpeta es su nombre: `<plugin>:<nombre>`.
 - En el encabezado YAML:
   - `name` igual a la carpeta.
   - `description` en español: qué hace y qué no hace nunca sin confirmación.
@@ -27,13 +32,21 @@ Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta 
 
 ## Agentes
 
-- Cada agente vive en `plugins/goiblas/agents/<nombre>.md` y lo lanza una skill. Su `description` dice cuál.
+- Cada agente vive en `plugins/<plugin>/agents/<nombre>.md` y lo lanza una skill. Su `description` dice cuál.
 - `model: inherit`, porque el modelo lo decide la skill que lo lanza: el de `--model` si se pasa, o el de la sesión.
 - `tools` con lo mínimo. Los agentes no tocan git ni escriben en GitHub: eso lo hace la skill.
 
+## Eventos de `factory`
+
+- El catálogo está en `plugins/factory/scripts/lib/catalog.mjs`. Un evento o una clave que no esté ahí se rechaza.
+- Solo números, identificadores y palabras sueltas. Nunca código ni texto de la conversación o de la tarea.
+- Lo que se puede medir (hora, duración, tokens, versión del flujo) lo pone el script, no la skill.
+- Un fallo al registrar nunca para el trabajo.
+- Los datos viven en `~/.goiblas-factory/`, fuera del repo, que es público.
+
 ## Al cambiar algo
 
-- Si renombras una skill o un agente, actualiza todas sus menciones `goiblas:<nombre>`. `scripts/check-references.mjs` falla si queda alguna rota.
+- Si renombras una skill o un agente, actualiza todas sus menciones `<plugin>:<nombre>`. `scripts/check-references.mjs` falla si queda alguna rota.
 - Si añades una skill o cambias su comportamiento, actualiza `README.md`: la tabla de skills, la sección de la skill y «Estructura».
 - Antes de hacer commit, ejecuta `bash scripts/ci-checks.sh`. Es lo mismo que lanza el CI.
 - Una comprobación nueva va en `scripts/ci-checks.sh`. El workflow la recoge sola.
