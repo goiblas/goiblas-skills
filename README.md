@@ -643,6 +643,8 @@ Los bucles son dos workflows, `/factory:plan-options` y `/factory:build`. Los la
 - Los tests de navegador se lanzan con `pnpm e2e`.
 ```
 
+**Investigaciones.** No hay rama ni PR: el resultado es una respuesta con pruebas y las tareas que salen de ella. Si está en el código, lo lee, lo mide o hace un prototipo. Si hay que comparar fuentes de fuera, lanza el workflow `deep-research` de Claude Code, que gasta bastante más. Con tu sí crea las tareas, deja la decisión en la issue y la cierra.
+
 ### `/factory:review`
 
 ```text

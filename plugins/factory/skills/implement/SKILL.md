@@ -54,6 +54,8 @@ allowed-tools:
   - Edit(~/.goiblas-factory/**)
   - Workflow(factory:plan-options)
   - Workflow(factory:build)
+  - Workflow(deep-research)
+  - WebSearch
 ---
 
 # Implement

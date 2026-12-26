@@ -32,8 +32,17 @@ Mide antes, con el mismo comando que usarás después, y apunta el número. Haz 
 
 No hay rama, camino ni PR. El resultado es una respuesta y las tareas que salen de ella.
 
-1. Contesta la pregunta con pruebas: código, documentación, medidas o un prototipo que no se commitea.
-2. Escribe la decisión, qué opciones había, por qué esta y qué queda sin saber.
+1. Contesta la pregunta con pruebas. Di en una línea cómo la vas a buscar, según dónde esté la respuesta:
+
+   | La respuesta está | Cómo |
+   |-------------------|------|
+   | En el código o en los datos | Tú: léelo, mídelo o haz un prototipo que no se commitea |
+   | En una o dos páginas oficiales | Tú, con WebSearch y WebFetch |
+   | Fuera, y hay que comparar o contrastar fuentes: proveedores, librerías, precios, normativa | El workflow `deep-research` de Claude Code, una sola vez |
+   | En los dos sitios | Primero lo de fuera. Después, un prototipo o una medida con la opción que gane |
+
+   A `deep-research` pásale la pregunta con lo que ya está decidido y lo que descarta una opción: "para Next.js, con pagos en euros". Sin nombres de clientes, datos ni código privado: acaba en búsquedas web. Su informe no es la decisión: comprueba en su fuente los datos que la cambiarían, y que encajan con este proyecto. Si no se puede lanzar, busca tú en varias fuentes y dilo.
+2. Escribe la decisión, con enlaces a las fuentes, qué opciones había, por qué esta y qué queda sin saber.
 3. Propón las tareas que salen, cada una con tipo, título y criterios, o el motivo para no hacer nada.
 4. Guárdalo todo en `RUN_DIR/research.md` y registra que has terminado:
 
