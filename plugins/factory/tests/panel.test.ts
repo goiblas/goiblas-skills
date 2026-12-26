@@ -76,7 +76,7 @@ test('in a narrow terminal, one line above the prompt says how it goes and opens
   const files = { state: STATE as unknown, version: 1, isNarrow: true }
   const seen = stub(on, files)
   await start($)
-  const BAND = { plugin: 'factory', component: 'AbovePrompt', surface: 'terminal', viewport: { columns: 143, rows: 40 }, props: {} } as const
+  const BAND = { plugin: 'factory', component: 'AbovePrompt', surface: 'terminal', viewport: { columns: 143, rows: 40 }, props: { hasSurvey: false, isCollapsed: false, isWorking: true, bodyColumns: 141 } } as const
   const ui = await $.ui.mount(BAND)
   expect(await ui.find({ type: 'Text', text: '#42 Revisando la PR: arreglando · ronda 2 de 10' })).toBeDefined()
 

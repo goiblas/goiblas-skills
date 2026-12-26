@@ -142,7 +142,7 @@ export function register(on) {
 
   // One line above the prompt while the panel has no room to open by itself.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (!isWaiting || !state || state.done) return next(e)
+    if (!isWaiting || !state || state.done || e.props.hasSurvey) return next(e)
     const { Box, Text, Button } = $.ui.resolve(e)
     const asks = (state.needs ?? [])[0]
     return Box({
