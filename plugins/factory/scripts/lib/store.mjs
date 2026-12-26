@@ -1,18 +1,13 @@
 // Local event store, shared by every project on this machine.
-// It lives in the user's home and not in ${CLAUDE_PLUGIN_DATA}, which is deleted on uninstall.
 
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { MODES, ROUTES, validateEvent } from "./catalog.mjs";
 import { flowVersion } from "./flow-version.mjs";
+import { dataDir } from "./paths.mjs";
 import { readUsage } from "./usage.mjs";
-
-export function dataDir() {
-  return process.env.FACTORY_HOME || join(homedir(), ".goiblas-factory");
-}
 
 export async function openStore() {
   // Imported here so an old Node fails with a catchable error instead of at load time.

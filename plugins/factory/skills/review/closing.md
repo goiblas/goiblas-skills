@@ -24,7 +24,22 @@ Las migraciones, **solo contra la base de datos local**. Comprueba a dónde apun
 
 ## 3. Lo que queda para después
 
-Las revisiones futuras de `followups` van escritas en el resumen de la PR. Todavía no se lanzan solas: dilo.
+Solo si la PR se ha fusionado y `review.json` tiene `followups`:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/followup.mjs" add --file "<REVIEW_DIR>/review.json" --cwd "<base>" --deploy '{"kind":"github"}'
+```
+
+Las apunta en el temporizador del Mac, que abre una sesión nueva cuando toca. `--cwd` es una carpeta que siga existiendo después de limpiar, nunca la de la PR. `--deploy` sale de la sección `## Despliegue` del proyecto:
+
+| El proyecto dice | `--deploy` |
+|------------------|------------|
+| Nada, o Vercel, Railway o GitHub Actions con `environment` | `{"kind":"github"}` |
+| El nombre del entorno | `{"kind":"github","environment":"<nombre exacto>"}` |
+| Un comando que acaba bien cuando ya está desplegado | `{"kind":"command","command":"<comando>"}`. Recibe el commit en `FACTORY_SHA` |
+| Que no se despliega | `{"kind":"merge"}`: el tiempo cuenta desde que se fusiona |
+
+Si sale con código 2, el temporizador no está instalado. No lo instales: di que las revisiones quedan solo en la PR y que se activa con `/factory:followup install`.
 
 ## 4. Despedirse
 

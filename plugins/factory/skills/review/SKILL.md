@@ -31,6 +31,8 @@ allowed-tools:
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/review/review-format.md")
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/review/closing.md")
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" dir *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/followup.mjs" add *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" decide *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" watch *)
 ---
@@ -76,7 +78,7 @@ gh pr view <PR> --json number,title,url,state,isDraft,author,baseRefName,headRef
 
 **Dudas de quien implementó.** Aparta las secciones `## Dudas` y `## Decisiones` de la PR. El revisor las recibe al final, no antes.
 
-**Reglas del proyecto.** Las secciones `## Revisión` y `## Al fusionar` del `CLAUDE.md`, leídas de la rama base: `git show origin/<BASE>:CLAUDE.md`. Una PR no puede cambiarse sus propias reglas. Si `## Revisión` dice que el usuario quiere fusionar él, `mergePolicy` es `ask`. Si no, `auto`.
+**Reglas del proyecto.** Las secciones `## Revisión`, `## Al fusionar` y `## Despliegue` del `CLAUDE.md`, leídas de la rama base: `git show origin/<BASE>:CLAUDE.md`. Una PR no puede cambiarse sus propias reglas. Si `## Revisión` dice que el usuario quiere fusionar él, `mergePolicy` es `ask`. Si no, `auto`.
 
 **Respuestas pendientes.** Si ya hay un comentario con `<!-- factory-review -->`, los posteriores del usuario son sus respuestas. Sigue en "Cuando el usuario responde".
 
@@ -89,7 +91,11 @@ Asegúrate de que git ignora `.claude/worktrees/`. Si no, añádelo al `info/exc
 
 **Checks.** Los que diga el `CLAUDE.md`. Si no, `lint`, `typecheck` y `test` de `package.json`, sin modo watch y sin `--fix`. `HAS_CI` es si el repo tiene CI que se ejecute en las PR.
 
-`BASE_SHA` es `git -C "<COPY>" merge-base HEAD origin/<BASE>`. `REVIEW_DIR` es `~/.goiblas-factory/reviews/<owner>-<repo>-<PR>`: créala. Ahí van `review.json` y las capturas, nunca en el repo.
+`BASE_SHA` es `git -C "<COPY>" merge-base HEAD origin/<BASE>`. `REVIEW_DIR` es la carpeta que devuelve este comando, ya creada. Ahí van `review.json` y las capturas, nunca en el repo:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" dir reviews <owner>-<repo>-<PR>
+```
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record review.started --session "${CLAUDE_SESSION_ID}" --project <REPO> --task <ISSUE> --data '{"pr":42,"taskType":"feature","files":6,"additions":120,"deletions":30}'

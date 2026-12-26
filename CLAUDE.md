@@ -29,7 +29,7 @@ Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta 
   - `disable-model-invocation: true`: las skills solo se lanzan a mano.
   - `allowed-tools` con patrones concretos, como `Bash(gh pr view *)`. Nunca `Bash(*)` ni comodines amplios. Solo valen hasta el siguiente mensaje del usuario.
 - Un archivo de apoyo de la skill se lee con `cat "${CLAUDE_SKILL_DIR}/<archivo>"`, y ese comando exacto va en `allowed-tools`. Con Read pide permiso, porque está fuera del proyecto.
-- Lo que escribe fuera del repo (push, PR, issues, comentarios) solo pasa después de un punto de control explícito con el usuario. Hay dos excepciones, y su `description` lo dice: lanzar `factory:review`, o `factory:implement` con `--pr` o `--persistent`, ya es el permiso.
+- Lo que escribe fuera del repo (push, PR, issues, comentarios) solo pasa después de un punto de control explícito con el usuario. Hay dos excepciones, y su `description` lo dice: lanzar `factory:review`, o `factory:implement` con `--pr` o `--persistent`, ya es el permiso. Vale también para lo que `factory:followup` comenta y crea después.
 
 ## Agentes
 
@@ -38,6 +38,7 @@ Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta 
 - `tools` con lo mínimo. Los agentes no tocan git ni escriben en GitHub: eso lo hace la skill.
 - `factory:reviewer` contesta si se cumple la tarea, antes de la PR. `factory:pr-reviewer` intenta romperla, con la PR abierta. No mezcles sus trabajos: se pagaría dos veces lo mismo.
 - `scripts/close.mjs` borra carpetas y ramas. Nada con cambios sin commitear o commits sin subir, y con tests sobre repos de git de verdad.
+- `scripts/followup.mjs tick` lo ejecuta launchd desde una copia de `scripts/`, sin el resto del plugin: no puede depender de `skills/` ni de paquetes. En el comando que abre Claude va solo el id, nunca texto de la revisión.
 - En `factory`, solo se fusiona con `scripts/review.mjs`. El criterio está en la skill. Lo que nunca se puede saltar está en `scripts/lib/decision.mjs`, con tests.
 
 ## Workflows

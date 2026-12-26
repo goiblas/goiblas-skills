@@ -11,15 +11,14 @@
 //
 // Exit codes: 0 done (read `problems`), 1 error, 2 the PR is still open.
 
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
-import { basename, dirname, join, sep } from "node:path";
+import { join, sep } from "node:path";
 import { parseArgs } from "node:util";
 
 import { gh } from "./lib/gh.mjs";
+import { closeHerdr } from "./lib/herdr.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
-
-const CLOSE_DELAY_SECONDS = 10; // time for the last message to be shown and saved
 
 function git(cwd, ...args) {
   const result = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
@@ -107,23 +106,6 @@ function clean(pr, number) {
     });
   }
   return { state, base: baseTree?.path ?? null, done, problems, leftForHerdr };
-}
-
-/** Closes the pane from outside this process, which dies with it. */
-function closeHerdr() {
-  const { HERDR_ENV, HERDR_PANE_ID: pane, HERDR_WORKSPACE_ID: workspace } = process.env;
-  if (HERDR_ENV !== "1" || !pane) return null;
-  const gitDir = realpathSync(git(process.cwd(), "rev-parse", "--absolute-git-dir"));
-  // Only a linked worktree has its git dir in <repo>/.git/worktrees/<name>.
-  const linked = basename(dirname(gitDir)) === "worktrees";
-  const script = linked && workspace
-    ? 'sleep "$1"; herdr worktree remove --workspace "$3" || herdr pane close "$2"'
-    : 'sleep "$1"; herdr pane close "$2"';
-  spawn("sh", ["-c", script, "sh", process.env.FACTORY_CLOSE_DELAY ?? String(CLOSE_DELAY_SECONDS), pane, workspace ?? ""], {
-    detached: true,
-    stdio: "ignore",
-  }).unref();
-  return linked && workspace ? "worktree" : "pane";
 }
 
 try {

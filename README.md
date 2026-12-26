@@ -639,11 +639,11 @@ preparar → intentar romperla ⇄ arreglar (máx. 20 rondas) → CI → veredic
 
 **Bugs que ya estaban:** crea su tarea, 3 como mucho, y no los arregla en esta PR.
 
-**Revisiones futuras:** si hay algo que solo se sabe en producción, el revisor apunta qué mirar, cómo y cuánto después del despliegue. Hoy quedan escritas en la PR: todavía no se lanzan solas.
+**Revisiones futuras:** si hay algo que solo se sabe en producción, el revisor apunta qué mirar, cómo y cuánto después del despliegue. Quedan escritas en la PR y, con el [temporizador](#factoryfollowup) instalado, se lanzan solas.
 
 **Con qué criterio te avisa.** Se pregunta si la tarea lo pedía, si está comprobado y qué pasa si sale mal. Un cambio en un flujo que ya funcionaba, sin que nadie lo pidiera, se deshace. Si es necesario, te lo pregunta con el antes y el después. Los ejemplos están en `skills/review/judgement.md`.
 
-**Adaptarla a un proyecto.** Las secciones `## Revisión` y `## Al fusionar` de su `CLAUDE.md`, con tus palabras. Se leen de la rama base, así que una PR no puede cambiarla para sí misma:
+**Adaptarla a un proyecto.** Las secciones `## Revisión`, `## Al fusionar` y `## Despliegue` de su `CLAUDE.md`, con tus palabras. Se leen de la rama base, así que una PR no puede cambiarlas para sí misma:
 
 ```markdown
 ## Revisión
@@ -657,6 +657,11 @@ preparar → intentar romperla ⇄ arreglar (máx. 20 rondas) → CI → veredic
 
 - `pnpm install`
 - `pnpm db:migrate`, contra la base de datos local
+
+## Despliegue
+
+- Railway. El entorno en GitHub se llama `tienda / production`.
+- Los errores se ven con `railway logs`.
 ```
 
 **Lo que nunca se salta**, ni con tu confirmación: CI en rojo, conflictos, commits sin revisar y reglas de la rama. Además siempre pregunta si revertir la PR no arreglaría lo que hace, si la tarea es iterativa o si la PR es de otra persona.
@@ -665,6 +670,30 @@ preparar → intentar romperla ⇄ arreglar (máx. 20 rondas) → CI → veredic
 
 - `gh` con sesión iniciada. Para subir capturas y vídeos, `gh` 2.99 o posterior. Con una versión anterior el comentario se publica sin ellos.
 - Para mirar la interfaz, Playwright en el proyecto. Sin él, lo que se ve en pantalla queda como no comprobado y te lo pide a ti.
+
+### `/factory:followup`
+
+```text
+/factory:followup install
+/factory:followup
+/factory:followup cancel acme-tienda-42-1
+/factory:followup uninstall
+```
+
+Lanza las revisiones que tienen que esperar a producción: rendimiento, errores nuevos, un trabajo programado. El revisor decide qué mirar y cuántos minutos después. Lo normal es que una PR no deje ninguna.
+
+**El temporizador** es un LaunchAgent de macOS. Cada 5 minutos mira en GitHub si el commit ya está desplegado, sin gastar tokens. Cuando toca, abre Claude en un espacio nuevo de Herdr, en la carpeta principal del proyecto. Hay que instalarlo una vez con `install`. Sin él, el resto del flujo funciona igual y las revisiones quedan escritas en la PR.
+
+- **Va bien** → lo comenta en la PR y cierra el espacio.
+- **Va mal** → lo comenta, crea una tarea con lo medido y deja la sesión abierta. No arregla ni revierte nada.
+- **No se puede comprobar** → lo dice y deja la sesión abierta.
+
+**Cómo sabe si está desplegado.** Vercel, Railway y GitHub Actions, si el job usa `environment`, avisan a GitHub, y con eso basta: busca el entorno de producción. Si el tuyo no se llama así, o despliegas en otro sitio, escribe en `## Despliegue` el nombre del entorno o un comando que acabe bien cuando el commit `$FACTORY_SHA` esté en producción.
+
+- Con el Mac dormido o Herdr cerrado, espera y lo hace después.
+- Si en 24 horas no ve el despliegue, lo deja y te sale una notificación.
+- Solo mira producción: no escribe datos ni envía formularios.
+- Fuera del modo automático, la sesión puede pararse a pedirte un permiso.
 
 ### Eventos
 
@@ -695,6 +724,8 @@ Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQ
 | `review.merged` | Se fusiona, y si hizo falta tu confirmación |
 | `review.closed` | Se cierra la sesión, con o sin Herdr |
 | `review.failed` | Falla un paso con GitHub |
+| `followup.started` | Empieza una revisión tras el despliegue, y con cuánto retraso |
+| `followup.finished` | Cómo ha ido, y si ha creado una tarea |
 
 - Un `task.drafted` sin nada después es una tarea abandonada.
 - Todos llevan proyecto, sesión y versión del flujo: una huella del contenido de las skills, los agentes y los workflows, para comparar antes y después de un cambio.
@@ -717,7 +748,7 @@ Para verlos, desde la carpeta de este repo:
 node plugins/factory/scripts/event.mjs list
 ```
 
-Para borrarlos, elimina `~/.goiblas-factory/`. `FACTORY_HOME` cambia la carpeta.
+Para borrarlos, elimina `~/.goiblas-factory/events.db`. En esa carpeta también está el temporizador: quítalo antes con `/factory:followup uninstall`. `FACTORY_HOME` cambia la carpeta.
 
 ### Requisitos
 
@@ -776,6 +807,7 @@ plugins/factory/
   skills/review/judgement.md        con qué criterio te avisa
   skills/review/review-format.md    formato del resultado de una revisión
   skills/review/closing.md          qué se hace cuando la PR está fusionada o cerrada
+  skills/followup/SKILL.md          revisa algo cuando ya está en producción
   workflows/plan-options.js         tres planes en paralelo y se elige uno
   workflows/build.js                construir, comprobar y arreglar por rondas
   agents/planner.md                 agente que escribe o compara planes
@@ -788,6 +820,7 @@ plugins/factory/
   scripts/implement.mjs             escribe el texto de la PR y registra los eventos
   scripts/review.mjs                decide, comenta, espera tu respuesta y fusiona
   scripts/close.mjs                 limpia y cierra la sesión de Herdr
+  scripts/followup.mjs              cola de revisiones tras el despliegue y su temporizador
   scripts/event.mjs                 registra y lista eventos
   scripts/lib/run.mjs               qué cuenta como duda
   scripts/lib/decision.mjs          reglas para fusionar

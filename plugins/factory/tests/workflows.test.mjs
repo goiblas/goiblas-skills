@@ -158,3 +158,16 @@ test("plan-options chooses between the plans that arrive", async () => {
   assert.equal(one.calls.length, 3);
   assert.equal((await runWorkflow("plan-options", args, () => null)).result.plan, null);
 });
+
+test("a decision is listed once, and the reviewer only gets its label", async () => {
+  const decision = { topic: "rounding", question: "¿Cómo?", choice: "abajo", alternative: "arriba", why: "", confidence: "low", reversible: true };
+  const { result, calls } = await runWorkflow(
+    "build",
+    input({ plan: { ...plan, decisions: [decision] } }),
+    team({ builder: () => ({ ...built, decisions: [decision] }), review: () => ({ ...reviewed(), doubts: [decision] }) }),
+  );
+  assert.equal(result.decisions.length, 1);
+  const { prompt } = calls.find((call) => call.type === "reviewer");
+  assert.match(prompt, /rounding/);
+  assert.doesNotMatch(prompt, /abajo/);
+});

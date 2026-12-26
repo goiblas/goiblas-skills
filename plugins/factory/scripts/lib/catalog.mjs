@@ -89,6 +89,10 @@ export const EVENTS = {
   "review.corrected": { phase: "review", keys: ["pr", "correction", "reason"] },
   "review.closed": { phase: "review", keys: ["pr", "herdr"] },
   "review.failed": { phase: "review", keys: ["pr", "step"] },
+
+  "followup.started": { phase: "followup", keys: ["pr", "kind", "lateMinutes"] },
+  // outcome: ok, problem or inconclusive. Says if looking later is worth it.
+  "followup.finished": { phase: "followup", keys: ["pr", "kind", "outcome", "taskCreated"] },
 };
 
 const MAX_STRING = 60;

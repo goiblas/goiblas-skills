@@ -47,13 +47,20 @@ export function readUsage(session, since) {
     if (responses.size === 0) return null;
 
     const byModel = {};
-    for (const { model, usage } of responses.values()) {
+    const add = (model, usage) => {
       const total = (byModel[model] ??= { responses: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
       total.responses += 1;
       total.input += usage.input_tokens ?? 0;
       total.output += usage.output_tokens ?? 0;
       total.cacheRead += usage.cache_read_input_tokens ?? 0;
       total.cacheWrite += usage.cache_creation_input_tokens ?? 0;
+    };
+    for (const { model, usage } of responses.values()) {
+      add(model, usage);
+      // The advisor runs inside the response, with its own model. The totals above leave it out.
+      for (const step of usage.iterations ?? []) {
+        if (step.type === "advisor_message") add(step.model ?? "advisor", step);
+      }
     }
     return byModel;
   } catch {

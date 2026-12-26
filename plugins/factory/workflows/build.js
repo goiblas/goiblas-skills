@@ -109,6 +109,13 @@ function noteChecks(checks) {
   }
 }
 
+// The builder repeats the decisions of the plan, and the reviewers those of the builder.
+function addDecisions(decisions) {
+  for (const decision of decisions) {
+    if (!state.decisions.some((known) => known.topic === decision.topic)) state.decisions.push(decision);
+  }
+}
+
 function addFinding(finding) {
   const known = state.findings.find((item) => item.title === finding.title && item.where === finding.where);
   if (known) {
@@ -134,14 +141,14 @@ async function review(round) {
     `BASE_SHA: ${args.baseSha}`,
     "MODE: full",
     block("DISCARDED", discarded.map(({ title, where, note }) => ({ title, where, note }))),
-    "En `doubts` van solo las decisiones que un usuario querría tomar. En `topic`, una etiqueta corta en inglés.",
+    // Only the labels: what was decided would tell the reviewer what the change meant to do.
+    block("KNOWN_TOPICS", state.decisions.map(({ topic }) => topic)),
+    "En `doubts` van solo las decisiones que un usuario querría tomar. En `topic`, una etiqueta corta en inglés. Si la duda trata de lo mismo que una de KNOWN_TOPICS, usa esa etiqueta tal cual.",
   );
   if (!result) return false; // a missing review is not a clean one
 
   state.criteria = result.criteria;
-  for (const doubt of result.doubts) {
-    if (!state.decisions.some((decision) => decision.topic === doubt.topic)) state.decisions.push(doubt);
-  }
+  addDecisions(result.doubts);
   result.findings.forEach(addFinding);
   for (const item of state.criteria.filter((criterion) => criterion.evidence === "none")) {
     addFinding({
@@ -201,7 +208,7 @@ for (const [index, step] of plan.phases.entries()) {
   );
   if (!built) return finish("blocked", `El agente de la fase "${step.title}" no ha terminado`);
   noteChecks(built.checks);
-  state.decisions.push(...built.decisions);
+  addDecisions(built.decisions);
   state.dependencies.push(...built.dependencies);
   state.outsidePlan.push(...built.outsidePlan);
   if (built.status === "blocked") return finish("blocked", built.blocker);

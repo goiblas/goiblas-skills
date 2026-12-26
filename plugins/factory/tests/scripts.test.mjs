@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { beforeEach, test } from "node:test";
@@ -135,6 +135,33 @@ test("counts tokens since the run started, once per response, with subagents", a
     opus: { responses: 1, input: 1, output: 7, cacheRead: 10, cacheWrite: 0 },
     haiku: { responses: 1, input: 1, output: 3, cacheRead: 10, cacheWrite: 0 },
   });
+});
+
+test("counts the advisor under its own model", async () => {
+  record("task.started");
+  const dir = join(home, "claude", "projects", "-app");
+  mkdirSync(dir, { recursive: true });
+  const usage = {
+    input_tokens: 1,
+    output_tokens: 7,
+    iterations: [
+      { type: "message", input_tokens: 1, output_tokens: 7 },
+      { type: "advisor_message", model: "fable", input_tokens: 20, output_tokens: 30 },
+    ],
+  };
+  const timestamp = new Date(Date.now() + 1000).toISOString();
+  writeFileSync(join(dir, `${SESSION}.jsonl`), JSON.stringify({ type: "assistant", timestamp, message: { id: "a", model: "opus", usage } }));
+  record("task.drafted");
+  const spent = (await events())[1].usage;
+  assert.equal(spent.opus.output, 7);
+  assert.equal(spent.fable.output, 30);
+});
+
+test("gives the folder of a run, inside FACTORY_HOME", () => {
+  const { stdout } = run("event.mjs", ["dir", "runs", "acme-app-42"]);
+  assert.equal(stdout.trim(), join(home, "data", "runs", "acme-app-42"));
+  assert.ok(existsSync(stdout.trim()));
+  assert.equal(run("event.mjs", ["dir", "runs", "../x"]).status, 1);
 });
 
 test("unknown usage is stored as null, not as zero", async () => {
