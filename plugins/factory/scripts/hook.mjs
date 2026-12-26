@@ -15,8 +15,10 @@ try {
   const { session_id: session, tool_name: tool } = JSON.parse(readFileSync(0, "utf8"));
   if (session && existsSync(join(dataDir(), "events.db"))) {
     const { openRun, openStore, recordEvent } = await import("./lib/store.mjs");
+    const { isAsking } = await import("./lib/usage.mjs");
     const db = await openStore();
-    if (openRun(db, session)) {
+    // A question to the user also comes as a permission, and it is not an interruption.
+    if (openRun(db, session) && !(process.argv[2] === "permission" && isAsking(session))) {
       // Only the name of the tool. What it was going to do can hold private data.
       recordEvent(db, { type: "run.interrupted", session, data: { cause: process.argv[2], ...(tool && { tool: tool.slice(0, 60) }) } });
     }
