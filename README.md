@@ -635,7 +635,7 @@ preparar → intentar romperla ⇄ arreglar (máx. 20 rondas) → CI → veredic
 
 **Cuando te necesita,** deja en la PR una lista de puntos. Cada uno dice dónde mirar, por qué te lo pide, los pasos, una pregunta concreta, qué haría la revisión y, si se ve, una captura o un vídeo. Puedes contestar en el chat o en la PR, también desde el móvil: la sesión espera casi dos horas.
 
-**Cuando fusiona, cierra todo:** actualiza la rama base en local, borra la rama y las carpetas de la PR, instala dependencias y aplica las migraciones pendientes en tu base de datos local si hace falta, o lo que diga `## Al fusionar`, y, dentro de [Herdr](https://herdr.dev), cierra el panel y la sesión de Claude. Si hay cambios sin commitear o algo falla, no lo toca, no cierra y te lo dice.
+**Cuando fusiona, cierra todo:** actualiza la rama base en local, borra la rama y las carpetas de la PR, instala dependencias y aplica las migraciones pendientes en tu base de datos local si hace falta, o lo que diga `## Al fusionar`, y, dentro de [Herdr](https://herdr.dev), cierra el panel y la sesión de Claude. Si hay cambios sin commitear, procesos en marcha o algo falla, no lo toca, no cierra y te lo dice. Una migración que borra o reescribe datos te la pregunta antes.
 
 **Bugs que ya estaban:** crea su tarea, 3 como mucho, y no los arregla en esta PR.
 
@@ -655,6 +655,10 @@ preparar → intentar romperla ⇄ arreglar (máx. 20 rondas) → CI → veredic
 
 ## Al fusionar
 
+Antes de limpiar, en el worktree:
+- `pnpm stack:down`
+
+Después, en la carpeta principal:
 - `pnpm install`
 - `pnpm db:migrate`, contra la base de datos local
 
@@ -695,6 +699,30 @@ Lanza las revisiones que tienen que esperar a producción: rendimiento, errores 
 - Solo mira producción: no escribe datos ni envía formularios.
 - Fuera del modo automático, la sesión puede pararse a pedirte un permiso.
 
+### `/factory:retro`
+
+```text
+/factory:retro
+/factory:retro --weeks 4
+/factory:retro schedule
+/factory:retro unschedule
+```
+
+Mira cómo ha ido el flujo con los eventos guardados y propone **como mucho tres cambios**, cada uno con su dato, su causa y el número que debería moverse. Comprueba también si los cambios anteriores funcionaron y, si no, propone deshacerlos.
+
+Mira cuatro cosas juntas, porque mejorar una puede empeorar otra:
+
+- **Calidad:** bugs escapados, PR revertidas, problemas tras el despliegue y correcciones tuyas.
+- **Coste:** por tarea fusionada, por agente y en rondas sin avance.
+- **Autonomía:** tareas fusionadas sin ti, preguntas de más, interrupciones y ejecuciones abandonadas.
+- **Velocidad:** tiempo de trabajo y tiempo esperándote, por separado.
+
+Con menos de 5 casos dice "aún no se sabe". No cambia nada sin tu sí. Entonces abre una PR en este repo, sin fusionarla.
+
+`schedule` lo programa los domingos a las 09:30, u otro día y hora. Necesita el temporizador de `/factory:followup install`. Si el Mac está dormido, se abre al despertar.
+
+El coste en dólares sale de los precios oficiales, que la skill busca y guarda. Con una suscripción es un equivalente, no lo que pagas.
+
 ### Eventos
 
 Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQLite común a todos tus proyectos. Sirven para el retro semanal. No salen de tu máquina.
@@ -726,14 +754,21 @@ Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQ
 | `review.failed` | Falla un paso con GitHub |
 | `followup.started` | Empieza una revisión tras el despliegue, y con cuánto retraso |
 | `followup.finished` | Cómo ha ido, y si ha creado una tarea |
+| `bug.escaped` | Un bug que trajo una PR ya fusionada: cuál, a los cuántos días y quién debió verlo |
+| `agent.finished` | Lo que ha gastado y tardado cada agente |
+| `run.interrupted` | La sesión se para por un límite de uso, un error, la cuenta o un permiso |
+| `pr.outcome` | Qué ha sido de una PR: fusionada, cerrada o revertida. Lo mira el retro |
+| `retro.started`, `retro.finished` | Un retro, con cuántas tareas y propuestas |
+| `retro.proposed` | Un cambio propuesto y si lo aceptaste |
+| `retro.measured` | Si ese cambio funcionó |
 
 - Un `task.drafted` sin nada después es una tarea abandonada.
-- Todos llevan proyecto, sesión y versión del flujo: una huella del contenido de las skills, los agentes y los workflows, para comparar antes y después de un cambio.
-- Duración y tokens se cuentan desde el `started` de cada fase y son acumulados: no los sumes entre eventos de la misma ejecución.
+- Todos llevan proyecto, sesión, esfuerzo, versión de Claude Code y versión del flujo: una huella del contenido de las skills, los agentes y los workflows, para comparar antes y después de un cambio.
+- Duración y tokens se cuentan desde el `started` de cada fase y son acumulados: no los sumes entre eventos de la misma ejecución. La excepción es `agent.finished`, que lleva solo lo de ese agente.
 - Las rondas de la implementación se guardan juntas al terminar, así que no se sabe cuánto gastó cada una.
-- La duración incluye el tiempo que tardas en contestar.
+- La duración incluye el tiempo que tardas en contestar, que también va aparte en `waiting_ms`. Lo que tardas en aceptar un permiso no se puede separar.
+- `run.interrupted` sale de los hooks del plugin. Se ejecutan en todas las sesiones, pero no apuntan nada si no hay una ejecución de `factory` abierta.
 - Los tokens salen de las transcripciones de Claude Code, cuyo formato es interno y puede cambiar. Si no se pueden leer, quedan como desconocidos, no como cero.
-
 - El recuento se hace al guardar el evento, así que no incluye la respuesta que Claude escribe justo después.
 
 **Permisos.** Lo que una skill puede hacer sin preguntar dura hasta tu siguiente mensaje. Después, fuera del modo automático, Claude Code pide permiso para guardar cada evento. Si lo deniegas, falta ese evento. Para que no pregunte, añade esta regla a `permissions.allow` en `~/.claude/settings.json`, con la ruta que salga en la pregunta y un `*` en el lugar de la versión:
@@ -808,6 +843,7 @@ plugins/factory/
   skills/review/review-format.md    formato del resultado de una revisión
   skills/review/closing.md          qué se hace cuando la PR está fusionada o cerrada
   skills/followup/SKILL.md          revisa algo cuando ya está en producción
+  skills/retro/SKILL.md             revisa el flujo y propone cambios
   workflows/plan-options.js         tres planes en paralelo y se elige uno
   workflows/build.js                construir, comprobar y arreglar por rondas
   agents/planner.md                 agente que escribe o compara planes
@@ -820,6 +856,9 @@ plugins/factory/
   scripts/implement.mjs             escribe el texto de la PR y registra los eventos
   scripts/review.mjs                decide, comenta, espera tu respuesta y fusiona
   scripts/close.mjs                 limpia y cierra la sesión de Herdr
+  scripts/retro.mjs                 cuentas del retro y su programación
+  scripts/hook.mjs                  apunta las interrupciones
+  hooks/hooks.json                  cuándo se llama a ese script
   scripts/followup.mjs              cola de revisiones tras el despliegue y su temporizador
   scripts/event.mjs                 registra y lista eventos
   scripts/lib/run.mjs               qué cuenta como duda

@@ -181,7 +181,7 @@ Commits atómicos, en inglés y con Conventional Commits, salvo que el historial
 Escribe `RUN_DIR/run.json` como dice `${CLAUDE_SKILL_DIR}/run-format.md` y registra cómo ha ido:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/implement.mjs" finish --file "<RUN_DIR>/run.json" --session "${CLAUDE_SESSION_ID}"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/implement.mjs" finish --file "<RUN_DIR>/run.json" --session "${CLAUDE_SESSION_ID}" --workdir "<WORKDIR>" --base <BASE_SHA>
 ```
 
 **Con `--pr` o `--persistent`**, sigue con la fase 7.

@@ -96,6 +96,7 @@ Propón solo lo que quede claramente más simple, no cambie el comportamiento y 
 - Categoría: bug | edge-case | security | criteria | tests | accessibility | responsive | performance | project-rule | unrequested | simplify
 - Encontrado con: <la prueba>
 - Demostrado: sí | no
+- Debió evitarlo: task (la tarea no lo decía) | implement | checks (falta un test o una regla) | nobody
 - Dónde: ruta/al/archivo:42
 - Escenario: <entrada o estado, y qué pasa>
 - Prueba: <el test entero o el comando, y qué salió>

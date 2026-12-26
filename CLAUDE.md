@@ -54,6 +54,10 @@ Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta 
 - El catálogo está en `plugins/factory/scripts/lib/catalog.mjs`. Un evento o una clave que no esté ahí se rechaza.
 - Solo números, identificadores y palabras sueltas. Nunca código ni texto de la conversación o de la tarea.
 - Lo que se puede medir (hora, duración, tokens, versión del flujo) lo pone el script, no la skill.
+- Cada dato nuevo tiene que servir para decidir un cambio en el flujo. Si no sabes cuál, no lo añadas.
+- Los tokens y la duración son acumulados dentro de una ejecución: se leen del último evento, no se suman. Las cuentas están en `scripts/lib/metrics.mjs`.
+- Los hooks corren en todas las sesiones de todos los proyectos: en segundo plano, sin escribir nada en pantalla y sin fallar nunca.
+- Una columna nueva se añade en `openStore` con `ALTER TABLE`: la base de datos del usuario ya existe.
 - Un fallo al registrar nunca para el trabajo.
 - Los datos viven en `~/.goiblas-factory/`, fuera del repo, que es público.
 

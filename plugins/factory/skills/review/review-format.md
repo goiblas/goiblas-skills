@@ -21,7 +21,7 @@ Lo leen el script que decide y el que escribe el comentario. Si algo no cumple e
     { "text": "El cupón se aplica a cada producto", "evidence": "test", "proof": "cart.test.ts, caso de dos productos iguales" }
   ],
   "findings": [
-    { "id": "F1", "title": "El total sale en blanco sin dirección", "severity": "critical", "category": "bug", "status": "fixed", "rounds": 1, "foundBy": "edge-test", "proven": true }
+    { "id": "F1", "title": "El total sale en blanco sin dirección", "severity": "critical", "category": "bug", "status": "fixed", "rounds": 1, "foundBy": "edge-test", "proven": true, "missedBy": "implement" }
   ],
   "probes": [
     { "name": "edge-test", "result": "ran", "findings": 1 },
@@ -53,7 +53,7 @@ Lo leen el script que decide y el que escribe el comentario. Si algo no cumple e
 - `ui.viewports`: solo los tamaños que `visual-checker` dio por mirados.
 - `criteria`: todos. `evidence` es `test`, `measure`, `screenshot`, `video`, `command` o `none`. `none` si nadie lo ha comprobado, aunque el código parezca correcto.
 - `rounds`: rondas de arreglos. `0` si no hubo ninguna.
-- `findings`: todos los de la revisión, con su último estado: `open`, `fixed`, `discarded` o `disputed`, si no hubo acuerdo. `severity` es `critical`, `important` o `minor`. `rounds` es cuántas rondas costó. `foundBy` es cómo se encontró: el nombre de una prueba, `reading`, `ci` o `user`. `proven` es si se demostró.
+- `findings`: todos los de la revisión, con su último estado: `open`, `fixed`, `discarded` o `disputed`, si no hubo acuerdo. `severity` es `critical`, `important` o `minor`. `rounds` es cuántas rondas costó. `foundBy` es cómo se encontró: el nombre de una prueba, `reading`, `ci` o `user`. `proven` es si se demostró. `missedBy`, opcional, es quién debió evitarlo antes de llegar aquí: `task` (la tarea no lo decía), `implement`, `checks` (faltaba un test o una regla) o `nobody`.
 - `probes`: las pruebas del revisor, también las que descartó y las que no encontraron nada. `name` es `check`, `criteria`, `edge-test`, `regression`, `mutation`, `browser`, `measure` o `security`. `result` es `ran`, `skipped` o `failed`. Es lo que dirá en el retro qué prueba compensa.
 - `points`: los de `judgement.md`, del más al menos importante. `needs` es `look` o `decision`. `reason` es `unrequested`, `unverified`, `impact`, `taste`, `doubt` o `project-rule`.
 - `steps`: opcional, si con `where` basta. `why` es obligatorio.

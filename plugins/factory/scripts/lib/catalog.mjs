@@ -53,10 +53,18 @@ export const EVENTS = {
       "doubts",
       "dependencies",
       "outsidePlan",
+      "files",
+      "additions",
+      "deletions",
     ],
   },
   // What the user changed afterwards. `topic` matches the one of the decision, if there was one.
   "implement.corrected": { phase: "implement", keys: ["correction", "topic"] },
+  // A bug found while fixing it: which PR brought it in, and who should have caught it.
+  "bug.escaped": {
+    phase: "implement",
+    keys: ["causePr", "days", "severity", "category", "missedBy", "probe", "reviewed"],
+  },
 
   "review.started": { phase: "review", keys: ["pr", "taskType", "files", "additions", "deletions"] },
   // One per pass: what the reviewers found and whether the round improved anything.
@@ -64,7 +72,7 @@ export const EVENTS = {
   // One per finding, when the review ends.
   "review.finding": {
     phase: "review",
-    keys: ["pr", "severity", "category", "status", "rounds", "foundBy", "proven"],
+    keys: ["pr", "severity", "category", "status", "rounds", "foundBy", "proven", "missedBy"],
   },
   // One per kind of test, also when it was skipped or found nothing: it says which ones pay off.
   "review.probe": { phase: "review", keys: ["pr", "probe", "result", "findings"] },
@@ -85,16 +93,47 @@ export const EVENTS = {
       "dryRun", // it only said what it would do
     ],
   },
-  "review.merged": { phase: "review", keys: ["pr", "confirmed"] },
+  "review.merged": { phase: "review", keys: ["pr", "confirmed", "sha"] },
   // What the user's answer says about the decision. The most useful event for the retro.
   "review.corrected": { phase: "review", keys: ["pr", "correction", "reason"] },
-  "review.closed": { phase: "review", keys: ["pr", "herdr"] },
+  "review.closed": { phase: "review", keys: ["pr", "herdr", "install", "migrations", "problems"] },
   "review.failed": { phase: "review", keys: ["pr", "step"] },
 
   "followup.started": { phase: "followup", keys: ["pr", "kind", "lateMinutes"] },
   // outcome: ok, problem or inconclusive. Says if looking later is worth it.
   "followup.finished": { phase: "followup", keys: ["pr", "kind", "outcome", "taskCreated"] },
+
+  // Written by the scripts, not by the skills.
+  // One per subagent. Unlike the rest, its tokens and duration are its own and can be added up.
+  "agent.finished": { phase: null, keys: ["agent", "kind"] },
+  // From the hooks: the session stopped without anyone asking it to.
+  "run.interrupted": { phase: null, keys: ["cause", "tool"] },
+
+  "retro.started": { phase: "retro", keys: ["weeks"] },
+  // What GitHub says about a PR some time later. Only its latest state is kept.
+  "pr.outcome": { phase: "retro", keys: ["pr", "state", "hoursOpen", "reverted", "revertDays"] },
+  // One per proposed change. `change` is a short id: the text is in the report of that week.
+  "retro.proposed": { phase: "retro", keys: ["change", "area", "metric", "direction", "baseline", "decision", "pr"] },
+  // Later: did the metric move as expected? `result` is better, same, worse or unknown.
+  "retro.measured": { phase: "retro", keys: ["change", "metric", "baseline", "value", "result"] },
+  "retro.finished": { phase: "retro", keys: ["weeks", "merged", "proposed", "accepted"] },
 };
+
+// Events that end a run. After one of these the session may go on, but not with that run.
+export const CLOSING = {
+  task: ["task.created", "task.discarded", "task.failed"],
+  implement: ["implement.finished"],
+  review: ["review.closed"],
+  followup: ["followup.finished"],
+  retro: ["retro.finished"],
+};
+
+// When to write down what each subagent has spent.
+export const AGENTS_AFTER = ["implement.finished", "review.decided", "review.closed", "followup.finished", "retro.finished"];
+
+// Who should have caught a fault: a vague task, the implementation, the project's own checks or
+// the review. `nobody` when it could only be seen in production.
+export const CATCHERS = ["task", "implement", "checks", "review", "nobody"];
 
 const MAX_STRING = 60;
 

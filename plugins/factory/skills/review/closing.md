@@ -6,21 +6,25 @@ La PR está fusionada o cerrada. Queda dejar el ordenador como si no hubiera pas
 
 ## 1. Limpiar
 
-Desde la carpeta de la sesión:
+**Lo del proyecto, primero.** Si `## Al fusionar` tiene pasos para antes de limpiar, ejecútalos ahora: parar servicios, borrar la base de datos del worktree. Después ya no se puede, porque sus datos están en el `.env` que se borra. Si alguno falla, no limpies: dilo.
+
+Si no los tiene pero el worktree lleva cosas propias (su base de datos, sus contenedores, sus puertos), busca cómo se limpian en las reglas y los scripts del proyecto. Si no lo dice, déjalo en el resumen con el nombre de lo que queda huérfano.
+
+Después, desde la carpeta de la sesión:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/close.mjs" clean --repo <REPO> --pr <PR>
 ```
 
-Actualiza la rama base en local, borra la copia del revisor y las carpetas de la PR, y borra la rama local si está fusionada. Lo que tenga cambios sin commitear o commits sin subir no lo toca, y lo dice en `problems`. No lo arregles a la fuerza: cuéntalo.
+Actualiza la rama base en local, borra la copia del revisor y las carpetas de la PR, y borra la rama local si está fusionada. Lo que tenga cambios sin commitear, commits sin subir o procesos en marcha no lo toca, y lo dice en `problems`. No lo arregles a la fuerza: cuéntalo.
 
-Devuelve `base`, la carpeta con la rama base al día. Trabaja desde ahí el resto del cierre: la de antes puede haberse borrado.
+Devuelve `base`, la carpeta con la rama base; `baseUpdated`, si está al día; y `from` y `to`, los commits entre los que ha avanzado. Trabaja desde ahí el resto del cierre: la de antes puede haberse borrado.
 
 ## 2. Ponerse al día
 
-En `base`, los comandos de `## Al fusionar` del proyecto, en su orden. Sus reglas (`CLAUDE.md`, `AGENTS.md`) mandan sobre lo que sigue. Si `base` no ha quedado al día, no hagas este paso y dilo.
+En `base`, los demás comandos de `## Al fusionar` del proyecto, en su orden. Sus reglas (`CLAUDE.md`, `AGENTS.md`) mandan sobre lo que sigue. Si `baseUpdated` es `false`, no hagas este paso y dilo.
 
-Sin esa sección, solo lo que ha cambiado, con los scripts del propio proyecto:
+Sin esa sección, solo lo que ha cambiado (`git diff --name-only <from> <to>`), con los scripts del propio proyecto:
 
 - **Ha cambiado el lockfile** → instala con él, sin modificarlo.
 - **Hay migraciones nuevas** → aplica las pendientes.
@@ -32,7 +36,7 @@ Al final, propón en el resumen la sección `## Al fusionar` que habría evitado
 
 - **Solo contra la base de datos local.** Comprueba antes a qué servidor apunta la conexión, sin enseñar sus claves. Si no es este ordenador, o no lo sabes, no las lances y dilo.
 - **Solo comandos que apliquen lo pendiente**, como `prisma migrate deploy`. Nunca los que pueden recrear la base o proponerlo: `prisma migrate reset`, `prisma migrate dev`, `prisma db push`.
-- **Lee antes las pendientes.** Si alguna borra tablas, columnas o filas, o el estado no cuadra con el historial, para y dilo. No lo arregles tú.
+- **Lee antes las pendientes,** también si las lanza un comando del proyecto. Si alguna borra o reescribe datos (`DROP`, `DELETE`, `TRUNCATE`, `UPDATE`), o el estado no cuadra con el historial, no la apliques: di qué cambia y pide el sí. No lo arregles tú.
 
 Lo que falle aquí no se reintenta a la fuerza: va en "Local", con el comando para seguir a mano.
 
@@ -74,9 +78,13 @@ Si sale con código 2, el temporizador no está instalado. No lo instales: di qu
 La despedida tiene que estar ya escrita en el chat, entera. Solo si `problems` está vacío, el paso 2 ha ido bien y no hay nada que el usuario tenga que contestar. Es siempre lo último que haces:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/close.mjs" session --session "${CLAUDE_SESSION_ID}" --repo <REPO> --pr <PR>
+node "${CLAUDE_PLUGIN_ROOT}/scripts/close.mjs" session --session "${CLAUDE_SESSION_ID}" --repo <REPO> --pr <PR> --data '{"install":"done","migrations":"none","problems":0}'
 ```
 
-Dentro de Herdr, cierra el panel unos segundos después, y con él esta sesión de Claude. Fuera de Herdr no hace nada. Se puede volver a abrir con `claude --resume`.
+`install` y `migrations` son `done`, `none` (no hacía falta), `skipped` (no te has atrevido) o `failed`. `problems` es cuántas cosas han quedado sin limpiar.
+
+**Si no se puede cerrar,** lánzalo igual con `--keep`: apunta cómo ha ido y deja la sesión abierta.
+
+Dentro de Herdr, cierra el panel unos segundos después, y con él esta sesión de Claude. Fuera de Herdr solo lo apunta. Se puede volver a abrir con `claude --resume`.
 
 No escribas nada más después.

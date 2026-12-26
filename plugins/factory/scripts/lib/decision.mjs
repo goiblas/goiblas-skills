@@ -3,6 +3,8 @@
 // Judgement lives in the review (what is worth a person's time). This file only guarantees
 // that nothing merges while something is broken, unproven or waiting for an answer.
 
+import { CATCHERS } from "./catalog.mjs";
+
 const SEVERITIES = ["critical", "important", "minor"];
 const STATUSES = ["open", "fixed", "discarded", "disputed"];
 const EVIDENCE = ["test", "measure", "screenshot", "video", "command", "none"];
@@ -41,6 +43,7 @@ export function validateReview(review) {
     oneOf(STATUSES, item.status, `findings[${i}].status`);
     oneOf(FOUND_BY, item.foundBy, `findings[${i}].foundBy`);
     check(typeof item.proven === "boolean", `findings[${i}].proven must be true or false`);
+    if (item.missedBy !== undefined) oneOf(CATCHERS, item.missedBy, `findings[${i}].missedBy`);
   });
   list(review.probes, "probes").forEach((item, i) => {
     oneOf(PROBES, item.name, `probes[${i}].name`);

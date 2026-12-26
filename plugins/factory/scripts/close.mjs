@@ -3,11 +3,13 @@
 //
 // Usage, from the folder of the session:
 //   close.mjs clean   --repo <owner/repo> --pr <n>
-//   close.mjs session --repo <owner/repo> --pr <n> --session <id>
+//   close.mjs session --repo <owner/repo> --pr <n> --session <id> [--data '<json>'] [--keep]
 //
 // clean updates the local base branch and removes the worktrees and the branch of the PR. It never
-// discards work: anything with changes stays, and is listed in `problems`.
-// session closes the Herdr pane it runs in, and with it Claude. Outside Herdr it does nothing.
+// discards work: anything with changes, or with processes running in it, stays and is listed in
+// `problems`. `from` and `to` are the commits the base branch moved between.
+// session records how the closing went and closes the Herdr pane it runs in, and with it Claude.
+// With --keep, or outside Herdr, it only records it.
 //
 // Exit codes: 0 done (read `problems`), 1 error, 2 the PR is still open.
 
@@ -38,10 +40,37 @@ function worktrees(cwd) {
 }
 
 const isInside = (child, parent) => child === parent || child.startsWith(parent + sep);
-const isClean = (path) => git(path, "status", "--porcelain") === "";
+const isClean = (path, ...options) => git(path, "status", "--porcelain", ...options) === "";
 
-function clean(pr, number) {
+/** Commands of the processes working in a folder, such as a dev server. Empty if lsof is missing. */
+function processesIn(path) {
+  const { stdout } = spawnSync("lsof", ["-a", "-d", "cwd", "-F", "pcn"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const found = [];
+  let command = "";
+  for (const line of (stdout ?? "").split("\n")) {
+    if (line.startsWith("c")) command = line.slice(1);
+    if (line.startsWith("n") && isInside(line.slice(1), path)) found.push(command);
+  }
+  return [...new Set(found)];
+}
+
+function removeWorktree(main, path, ...options) {
+  const running = processesIn(path);
+  if (running.length > 0) throw new Error(`${path} no se borra: hay procesos dentro (${running.join(", ")})`);
+  git(main, "worktree", "remove", ...options, path);
+}
+
+/** The folder has to be the repo of the PR: everything below deletes things. */
+function assertRepo(cwd, repo) {
+  const origin = git(cwd, "remote", "get-url", "origin").replace(/\.git$/, "").toLowerCase();
+  if (!origin.endsWith(`/${repo.toLowerCase()}`) && !origin.endsWith(`:${repo.toLowerCase()}`)) {
+    throw new Error(`this folder is not a copy of ${repo}`);
+  }
+}
+
+function clean(pr, number, repo) {
   const cwd = realpathSync(process.cwd());
+  assertRepo(cwd, repo);
   const [main] = worktrees(cwd);
   const { headRefName: branch, baseRefName: base, headRefOid: head, state, isCrossRepository } = pr;
   const done = [];
@@ -60,7 +89,8 @@ function clean(pr, number) {
   const copy = join(own, `review-${number}`);
   if (existsSync(copy)) {
     attempt(() => {
-      git(main.path, "worktree", "remove", "--force", copy);
+      if (isInside(cwd, copy)) process.chdir(main.path); // or this very process would count as running in it
+      removeWorktree(main.path, copy, "--force");
       done.push(`borrada ${copy}`);
     });
   }
@@ -81,19 +111,27 @@ function clean(pr, number) {
         leftForHerdr = Boolean(process.env.HERDR_WORKSPACE_ID);
         if (!leftForHerdr) problems.push(`${holder.path} sigue ahí: es la carpeta de esta sesión`);
       } else {
-        git(main.path, "worktree", "remove", holder.path);
+        removeWorktree(main.path, holder.path);
         done.push(`borrada ${holder.path}`);
       }
     });
   }
 
   const baseTree = worktrees(main.path).find((tree) => tree.branch === base);
+  const at = (ref) => git(main.path, "rev-parse", ref);
+  const from = at(`refs/heads/${base}`);
+  const to = at(`refs/remotes/origin/${base}`);
   attempt(() => {
-    if (!baseTree) git(main.path, "fetch", "origin", `${base}:${base}`);
-    else if (!isClean(baseTree.path)) throw new Error(`${baseTree.path} tiene cambios sin commitear: ${base} no se ha actualizado`);
-    else git(baseTree.path, "merge", "--ff-only", `origin/${base}`);
+    if (from !== to) {
+      if (!baseTree) git(main.path, "fetch", "origin", `${base}:${base}`);
+      // Untracked files do not matter: git refuses the merge if it would overwrite one.
+      else if (!isClean(baseTree.path, "--untracked-files=no")) {
+        throw new Error(`${baseTree.path} tiene cambios sin commitear: ${base} no se ha actualizado`);
+      } else git(baseTree.path, "merge", "--ff-only", `origin/${base}`);
+    }
     done.push(`${base} al día`);
   });
+  const baseUpdated = at(`refs/heads/${base}`) === to;
 
   if (state === "MERGED" && !isCrossRepository && branch !== base && git(main.path, "branch", "--list", branch)) {
     attempt(() => {
@@ -106,13 +144,13 @@ function clean(pr, number) {
       done.push(`borrada la rama ${branch}`);
     });
   }
-  return { state, base: baseTree?.path ?? null, done, problems, leftForHerdr };
+  return { state, base: baseTree?.path ?? null, baseUpdated, from, to, done, problems, leftForHerdr };
 }
 
 try {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { repo: { type: "string" }, pr: { type: "string" }, session: { type: "string" } },
+    options: { repo: { type: "string" }, pr: { type: "string" }, session: { type: "string" }, data: { type: "string", default: "{}" }, keep: { type: "boolean", default: false } },
   });
   const [command] = positionals;
   if (!["clean", "session"].includes(command)) throw new Error("Usage: close.mjs <clean|session>");
@@ -125,20 +163,21 @@ try {
     console.error("Nothing closed: the PR is still open");
     process.exitCode = 2;
   } else if (command === "clean") {
-    console.log(JSON.stringify(clean(pr, values.pr), null, 2));
+    console.log(JSON.stringify(clean(pr, values.pr, values.repo), null, 2));
   } else {
-    const closing = closeHerdr();
+    const data = JSON.parse(values.data);
+    const closing = values.keep ? null : closeHerdr();
     try {
       recordEvent(await openStore(), {
         type: "review.closed",
         session: values.session,
         project: values.repo,
-        data: { pr: Number(values.pr), herdr: closing ?? "none" },
+        data: { ...data, pr: Number(values.pr), herdr: closing ?? "none" },
       });
     } catch (error) {
       console.error(`Warning: event not recorded: ${error.message}`);
     }
-    console.log(closing ? `Closing the Herdr ${closing} in a few seconds` : "Not inside Herdr: nothing to close");
+    console.log(closing ? `Closing the Herdr ${closing} in a few seconds` : "Recorded. No Herdr pane closed");
   }
 } catch (error) {
   console.error(`Close error: ${error.message}`);

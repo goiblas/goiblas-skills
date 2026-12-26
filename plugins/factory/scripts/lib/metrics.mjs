@@ -1,0 +1,170 @@
+// Turns the events into the few numbers the retro looks at. Pure: rows in, numbers out.
+//
+// Tokens and duration are running totals inside a run, so they are read from its last event,
+// never added up. The exception is `agent.finished`, with the totals of one subagent.
+
+const DAY = 86_400_000;
+const STALE = DAY; // a run without an end after this long was abandoned
+
+const median = (values) => {
+  const sorted = values.filter((value) => value !== null && value !== undefined).sort((a, b) => a - b);
+  if (sorted.length === 0) return null;
+  const half = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
+};
+const round = (value, digits = 2) => (value === null ? null : Number(value.toFixed(digits)));
+const countBy = (items, key) => {
+  const counts = {};
+  for (const item of items) {
+    const name = key(item);
+    if (name !== undefined && name !== null) counts[name] = (counts[name] ?? 0) + 1;
+  }
+  return counts;
+};
+const groupBy = (items, key) => {
+  const groups = new Map();
+  for (const item of items) groups.set(key(item), [...(groups.get(key(item)) ?? []), item]);
+  return groups;
+};
+
+/** Dollars, with the longest matching name of `prices`. Null if any model has no price. */
+export function costOf(usage, prices) {
+  if (!usage || !prices) return null;
+  let total = 0;
+  for (const [model, spent] of Object.entries(usage)) {
+    const name = Object.keys(prices).filter((item) => model.startsWith(item)).sort((a, b) => b.length - a.length)[0];
+    if (!name) return null;
+    for (const kind of ["input", "output", "cacheRead", "cacheWrite"]) total += (spent[kind] / 1e6) * prices[name][kind];
+  }
+  return total;
+}
+
+const outputOf = (usage) => (usage ? Object.values(usage).reduce((sum, model) => sum + model.output, 0) : null);
+
+/** One object per run, with what it spent. */
+export function buildRuns(rows, prices, closing) {
+  const starts = rows.filter((row) => row.type.endsWith(".started"));
+  return starts.map((start) => {
+    const events = rows.filter((row) => row.run_id === start.run_id);
+    // After the next run of the session starts, the totals of this one also count that one.
+    const next = starts.find((row) => row.session_id === start.session_id && row.id > start.id);
+    const last = events.findLast((row) => row.duration_ms !== null && row.type !== "agent.finished" && (!next || row.id < next.id));
+    const value = (column) => events.findLast((row) => row[column] !== null)?.[column] ?? null;
+    return {
+      id: start.run_id,
+      phase: start.phase,
+      ts: start.ts,
+      project: value("project"),
+      task: value("task"),
+      route: value("route"),
+      mode: value("mode"),
+      flow: start.flow_version,
+      taskType: events.findLast((row) => row.data.taskType)?.data.taskType ?? null,
+      pr: events.find((row) => row.data.pr)?.data.pr ?? null,
+      ended: events.some((row) => row.phase === start.phase && closing[start.phase]?.includes(row.type)),
+      output: outputOf(last?.usage),
+      cost: costOf(last?.usage, prices),
+      waitingMs: last?.waiting_ms ?? null,
+      workMs: last && last.waiting_ms !== null ? last.duration_ms - last.waiting_ms : null,
+      events,
+    };
+  });
+}
+
+/** The numbers of a period. Every rate goes with the count behind it. */
+export function measure(runs, rows, { from, to }) {
+  const inside = (ts) => ts >= from && ts < to;
+  const events = rows.filter((row) => inside(row.ts));
+  const of = (type) => events.filter((row) => row.type === type);
+  const started = runs.filter((run) => inside(run.ts));
+
+  const merges = of("review.merged");
+  const merged = merges.map((merge) => {
+    const key = (run) => run.project === merge.project && (merge.task !== null ? run.task === merge.task : run.pr === merge.data.pr);
+    const mine = runs.filter((run) => key(run) && run.phase !== "followup" && run.phase !== "retro");
+    const sum = (field) => (mine.length > 0 && mine.every((run) => run[field] !== null) ? mine.reduce((all, run) => all + run[field], 0) : null);
+    return { output: sum("output"), cost: sum("cost"), workMs: sum("workMs"), waitingMs: sum("waitingMs"), alone: !merge.data.confirmed };
+  });
+
+  const rounds = [...of("implement.round"), ...of("review.round")];
+  const findings = [...of("implement.finding"), ...of("review.finding")];
+  const agents = of("agent.finished");
+  const corrections = of("implement.corrected");
+  const dollars = (list) => list.map((item) => item.cost);
+  const minutes = (value) => (value === null ? null : round(value / 60_000, 1));
+
+  return {
+    from,
+    to,
+    merged: merged.length,
+    quality: {
+      escapedBugs: of("bug.escaped").length,
+      escapedBy: countBy(of("bug.escaped"), (row) => row.data.missedBy),
+      revertedPrs: of("pr.outcome").filter((row) => row.data.reverted).length,
+      closedWithoutMerging: of("pr.outcome").filter((row) => row.data.state === "closed").length,
+      problemsAfterDeploy: of("followup.finished").filter((row) => row.data.outcome === "problem").length,
+      correctionsByUser: countBy(corrections, (row) => row.data.correction),
+      reviewAnswers: countBy(of("review.corrected"), (row) => row.data.correction),
+    },
+    cost: {
+      dollarsPerMergedTask: round(median(dollars(merged))),
+      outputTokensPerMergedTask: median(merged.map((item) => item.output)),
+      byAgent: Object.fromEntries(
+        [...groupBy(agents, (row) => row.data.kind)].map(([kind, list]) => [
+          kind,
+          { times: list.length, outputTokens: list.reduce((sum, row) => sum + (outputOf(row.usage) ?? 0), 0), dollars: round(list.every((row) => row.cost !== null) ? list.reduce((sum, row) => sum + row.cost, 0) : null) },
+        ]),
+      ),
+      rounds: rounds.length,
+      // The last one of a run finds nothing by design. These are the ones with work and no progress.
+      roundsWithoutProgress: rounds.filter(({ data }) => data.stillOpen > 0 && data.fixed + data.discarded === 0).length,
+      falseFindings: findings.filter((row) => row.data.status === "discarded").length,
+      findings: findings.length,
+    },
+    autonomy: {
+      mergedAlone: merged.filter((item) => item.alone).length,
+      askedBeforeMerging: countBy(of("review.decided").flatMap((row) => (row.data.dryRun ? [] : (row.data.reasons ?? []))), (reason) => reason),
+      interruptions: countBy(of("run.interrupted"), (row) => row.data.cause),
+      deniedTools: countBy(of("run.interrupted"), (row) => row.data.tool),
+      abandoned: countBy(started.filter((run) => !run.ended && Date.parse(run.ts) < Date.now() - STALE), (run) => run.phase),
+      stops: countBy(of("implement.finished"), (row) => row.data.stop),
+    },
+    speed: {
+      workMinutesPerMergedTask: minutes(median(merged.map((item) => item.workMs))),
+      waitingMinutesPerMergedTask: minutes(median(merged.map((item) => item.waitingMs))),
+    },
+    detail: {
+      findingsMissedBy: countBy(of("review.finding"), (row) => row.data.missedBy),
+      findingsByCategory: countBy(findings.filter((row) => row.data.status !== "discarded"), (row) => row.data.category),
+      probes: Object.fromEntries(
+        [...groupBy(of("review.probe"), (row) => row.data.probe)].map(([name, list]) => [
+          name,
+          { ran: list.filter((row) => row.data.result === "ran").length, findings: list.reduce((sum, row) => sum + (row.data.findings ?? 0), 0) },
+        ]),
+      ),
+      failingChecks: countBy(of("implement.check"), (row) => `${row.data.check}: ${row.data.cause}`),
+      // The same decision again and again is a rule the project has not written down.
+      repeatedDecisions: Object.fromEntries(Object.entries(countBy(of("implement.decision"), (row) => row.data.topic)).filter(([, count]) => count > 1)),
+      correctedDecisions: countBy(corrections, (row) => row.data.topic),
+      tasksWithCriteriaChanged: of("implement.finished").filter((row) => row.data.criteriaChanged > 0).length,
+      closing: countBy(of("review.closed"), (row) => `migrations ${row.data.migrations ?? "unknown"}`),
+    },
+  };
+}
+
+/** The same numbers for each value of a field of the runs, such as the route. */
+export function split(runs, field) {
+  return Object.fromEntries(
+    [...groupBy(runs.filter((run) => run.phase === "implement" && run[field] !== null), (run) => run[field])].map(([name, list]) => [
+      name,
+      {
+        runs: list.length,
+        dollars: round(median(list.map((run) => run.cost))),
+        outputTokens: median(list.map((run) => run.output)),
+        workMinutes: round(median(list.map((run) => (run.workMs === null ? null : run.workMs / 60_000))), 1),
+        corrected: list.filter((run) => run.events.some((row) => row.type === "implement.corrected" && row.data.correction !== "new-request")).length,
+        notClean: list.filter((run) => run.events.some((row) => row.type === "implement.finished" && row.data.stop !== "clean")).length,
+      },
+    ]),
+  );
+}

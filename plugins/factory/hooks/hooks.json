@@ -1,0 +1,17 @@
+{
+  "description": "Apunta cuándo se para una ejecución de factory sin que nadie lo pida. Solo escribe en la base de datos local.",
+  "hooks": {
+    "StopFailure": [
+      { "matcher": "rate_limit", "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs", "rate-limit"], "async": true, "timeout": 20 }] },
+      { "matcher": "server_error", "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs", "server-error"], "async": true, "timeout": 20 }] },
+      { "matcher": "max_output_tokens", "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs", "max-output"], "async": true, "timeout": 20 }] },
+      { "matcher": "authentication_failed|oauth_org_not_allowed|account_on_hold|billing_error", "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs", "account"], "async": true, "timeout": 20 }] }
+    ],
+    "PermissionDenied": [
+      { "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs", "denied"], "async": true, "timeout": 20 }] }
+    ],
+    "Notification": [
+      { "matcher": "permission_prompt", "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs", "permission"], "async": true, "timeout": 20 }] }
+    ]
+  }
+}

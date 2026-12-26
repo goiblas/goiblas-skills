@@ -84,9 +84,9 @@ async function record(review, session, events) {
 
 function decisionEvents(review, decision, extra = {}) {
   return [
-    ...review.findings.map(({ severity, category, status, rounds, foundBy, proven }) => ({
+    ...review.findings.map(({ severity, category, status, rounds, foundBy, proven, missedBy }) => ({
       type: "review.finding",
-      data: { severity, category, status, foundBy, proven, ...(rounds && { rounds }) },
+      data: { severity, category, status, foundBy, proven, ...(rounds && { rounds }), ...(missedBy && { missedBy }) },
     })),
     ...review.probes.map(({ name, result, findings = 0 }) => ({
       type: "review.probe",
@@ -191,10 +191,10 @@ try {
       step = "merge";
       const method = mergeMethod(review.repo, values.method);
       gh(["pr", "merge", String(review.pr), "-R", review.repo, `--${method}`, "--match-head-commit", review.headSha]);
-      const { state } = JSON.parse(gh(["pr", "view", String(review.pr), "-R", review.repo, "--json", "state"]));
+      const { state, mergeCommit } = JSON.parse(gh(["pr", "view", String(review.pr), "-R", review.repo, "--json", "state,mergeCommit"]));
       if (state !== "MERGED") throw new Error(`GitHub accepted the merge but the PR is still ${state}`);
       console.log(`Merged ${pr.url}`);
-      const events = [{ type: "review.merged", data: { confirmed: decision.outcome !== "merge" } }];
+      const events = [{ type: "review.merged", data: { confirmed: decision.outcome !== "merge", ...(mergeCommit && { sha: mergeCommit.oid }) } }];
       if (decision.outcome === "merge") {
         events.unshift(...decisionEvents(review, decision));
         try {

@@ -9,7 +9,8 @@
 //   followup.mjs list | cancel <id> | install | uninstall
 //
 // add queues the `followups` of a review. tick, run by the timer, looks if they are deployed and
-// opens Claude in Herdr when it is their time: it costs no tokens until then.
+// opens Claude in Herdr when it is their time: it costs no tokens until then. It also opens the
+// weekly retro, if retro.mjs has scheduled it.
 // start prints what to check. finish comments the result in the PR and, with --close and nothing
 // wrong, closes the Herdr pane.
 //
@@ -27,6 +28,7 @@ import { deployedAt, validateDeploy } from "./lib/deployment.mjs";
 import { gh } from "./lib/gh.mjs";
 import { closeHerdr, openInHerdr } from "./lib/herdr.mjs";
 import { dataDir } from "./lib/paths.mjs";
+import { isDue, readSchedule, saveSchedule } from "./lib/schedule.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
 import { install, isInstalled, minutesSinceTick, noteTick, notify, refresh, uninstall } from "./lib/timer.mjs";
 
@@ -135,6 +137,15 @@ function tick() {
       advance(followup);
     } catch (error) {
       console.error(`${new Date().toISOString()} ${followup.id}: ${error.message}`); // the others still go on
+    }
+  }
+  const schedule = readSchedule();
+  if (schedule && isDue(schedule)) {
+    try {
+      openInHerdr({ cwd: schedule.cwd, label: "Retro semanal", command: "claude '/factory:retro'" });
+      saveSchedule({ ...schedule, lastRun: new Date().toISOString() });
+    } catch (error) {
+      console.error(`${new Date().toISOString()} retro: ${error.message}`);
     }
   }
 }

@@ -23,9 +23,9 @@ function setup({ state = "MERGED" } = {}) {
     git(cwd, "commit", "-qm", file);
   };
   mkdirSync(repo);
-  git(home, "init", "-q", "--bare", "-b", "main", "origin.git");
+  git(home, "init", "-q", "--bare", "-b", "main", "acme/app.git");
   git(repo, "init", "-q", "-b", "main");
-  git(repo, "remote", "add", "origin", join(home, "origin.git"));
+  git(repo, "remote", "add", "origin", join(home, "acme/app.git"));
   writeFileSync(join(repo, ".gitignore"), ".claude/\n");
   git(repo, "add", ".gitignore");
   git(repo, "commit", "-qm", "init");
@@ -34,7 +34,7 @@ function setup({ state = "MERGED" } = {}) {
   commit(repo, "x.txt");
   const head = git(repo, "rev-parse", "HEAD");
   // The squash, made by "GitHub".
-  git(home, "clone", "-q", join(home, "origin.git"), "other");
+  git(home, "clone", "-q", join(home, "acme/app.git"), "other");
   commit(join(home, "other"), "squashed.txt");
   git(join(home, "other"), "push", "-q", "origin", "main");
 
@@ -43,7 +43,8 @@ function setup({ state = "MERGED" } = {}) {
   const pr = { state, headRefName: "feat/x", headRefOid: head, baseRefName: "main", isCrossRepository: false };
   writeFileSync(join(bin, "gh"), `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(pr)}\nEOF\n`);
   writeFileSync(join(bin, "herdr"), `#!/bin/sh\necho "$@" >> "${home}/herdr.log"\n[ "$1" != "$HERDR_FAILS" ]\n`);
-  for (const name of ["gh", "herdr"]) chmodSync(join(bin, name), 0o755);
+  writeFileSync(join(bin, "lsof"), `#!/bin/sh\ncat "${home}/lsof.txt" 2>/dev/null\n`);
+  for (const name of ["gh", "herdr", "lsof"]) chmodSync(join(bin, name), 0o755);
 
   const run = (command, { cwd = repo, env = {} } = {}) => {
     const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("HERDR_")));
@@ -85,6 +86,47 @@ test("works from inside the reviewer's copy, which it deletes", () => {
   assert.deepEqual(result.json.problems, []);
   assert.equal(git(repo, "branch", "--list", "feat/x"), "");
   assert.ok(existsSync(join(repo, "squashed.txt")));
+});
+
+test("untracked files do not stop the update, and it says what moved", () => {
+  const { repo, git, run } = setup();
+  const before = git(repo, "rev-parse", "main");
+  git(repo, "switch", "-q", "main");
+  writeFileSync(join(repo, "loose.txt"), "suelto");
+  const { json } = run("clean");
+  assert.deepEqual(json.problems, []);
+  assert.equal(json.baseUpdated, true);
+  assert.equal(json.from, before);
+  assert.equal(json.to, git(repo, "rev-parse", "origin/main"));
+  assert.ok(existsSync(join(repo, "loose.txt")));
+});
+
+test("an updated base is not a problem even with changes in it", () => {
+  const { repo, git, run } = setup();
+  git(repo, "switch", "-q", "main");
+  git(repo, "pull", "-q", "origin", "main");
+  writeFileSync(join(repo, ".gitignore"), "changed");
+  const { json } = run("clean");
+  assert.deepEqual(json.problems, []);
+  assert.equal(json.baseUpdated, true);
+});
+
+test("a worktree with something running in it stays", () => {
+  const { home, repo, git, run } = setup();
+  git(repo, "switch", "-q", "main");
+  const tree = join(repo, ".claude/worktrees/x");
+  git(repo, "worktree", "add", "-q", tree, "feat/x");
+  writeFileSync(join(home, "lsof.txt"), `p1\ncnode\nfcwd\nn${tree}/apps/api\np2\nczsh\nfcwd\nn/tmp\n`);
+  const { json } = run("clean");
+  assert.match(json.problems.join(), /procesos dentro \(node\)/);
+  assert.ok(existsSync(tree));
+});
+
+test("does nothing in a folder of another repo", () => {
+  const { repo, git, run } = setup();
+  git(repo, "remote", "set-url", "origin", "git@github.com:acme/other.git");
+  assert.equal(run("clean").status, 1);
+  assert.equal(git(repo, "branch", "--show-current"), "feat/x");
 });
 
 test("never throws away uncommitted or unpushed work", () => {
@@ -137,7 +179,7 @@ test("removes the worktree of the PR, unless the session lives in it", async () 
 
 test("closes its own Herdr pane, and nothing outside Herdr", async () => {
   const { run, herdr } = setup();
-  assert.match(run("session").stdout, /Not inside Herdr/);
+  assert.match(run("session").stdout, /No Herdr pane closed/);
   assert.match(run("session", { env: PANE }).stdout, /Closing the Herdr pane/);
   assert.deepEqual(await herdr(), ["pane close p1"]);
 });

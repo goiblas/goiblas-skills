@@ -6,6 +6,14 @@ Sin etiqueta `type:*`, dedúcelo de la tarea y dilo.
 
 Reproduce el fallo **antes** de tocar nada, con un test que falle por el motivo correcto. Si no consigues reproducirlo, no arregles a ciegas: di qué has probado y qué dato falta. En persistente, esa es la duda que va arriba.
 
+**Busca qué PR lo trajo**, con `git log -S` o `git blame` sobre la línea culpable y `gh pr list --state merged --search "<sha>"`. Si la encuentras, regístralo al terminar:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/implement.mjs" escaped --session "${CLAUDE_SESSION_ID}" --repo <REPO> --task <ISSUE> --pr <PR culpable> --data '{"severity":"important","category":"edge-case","missedBy":"review","probe":"edge-test"}'
+```
+
+`missedBy` es quién debió verlo: `task` (no estaba en la tarea), `implement`, `checks` (faltaba un test o una regla), `review` o `nobody` (solo se podía ver en producción). `probe` es la prueba que lo habría encontrado, con los nombres de la revisión: `edge-test`, `regression`, `mutation`, `browser`, `measure`, `security`. Sin una PR clara, no registres nada: un dato inventado estropea el retro.
+
 Arregla la causa. Busca si el mismo error está en otros sitios: arréglalo si es la misma causa y dilo si no.
 
 ## Mejora (`type:feature`)
