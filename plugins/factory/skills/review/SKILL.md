@@ -61,7 +61,7 @@ Los archivos de esta skill se leen con `cat "<ruta>"`, tal cual. La herramienta 
 
 - La PR: un número, una URL o nada, que es la de la rama actual.
 - `--dry-run`: revisa y cuenta la decisión. No arregla, no hace push, no comenta, no crea tareas, no fusiona y no cierra nada.
-- `--rounds <n>`: máximo de rondas. Por defecto, 20.
+- `--rounds <n>`: máximo de rondas. Por defecto, 10.
 - `--model` y `--effort`: se pasan a todos los agentes.
 
 ## Fase 1 — Preparar

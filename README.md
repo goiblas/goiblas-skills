@@ -618,7 +618,7 @@ Revisa a fondo una PR y decide qué pasa con ella. La lanza `/factory:implement`
 **Lanzarla es el permiso** para arreglar fallos, hacer push a la rama de la PR, comentar, crear tareas de bugs que ya estaban y fusionar. Con `--dry-run` no sale nada de tu máquina: revisa y te cuenta qué haría.
 
 ```text
-preparar → intentar romperla ⇄ arreglar (máx. 20 rondas) → CI → veredicto → fusionar y cerrar | pedirte algo concreto
+preparar → intentar romperla ⇄ arreglar (máx. 10 rondas) → CI → veredicto → fusionar y cerrar | pedirte algo concreto
 ```
 
 **Revisor y autor hablan.** El revisor es un agente que no ha visto cómo se hizo, y es el mismo de principio a fin. Demuestra cada fallo. La sesión que implementó lo arregla, o explica con un hecho por qué no está de acuerdo. Si no se ponen de acuerdo en dos intentos, decides tú.
