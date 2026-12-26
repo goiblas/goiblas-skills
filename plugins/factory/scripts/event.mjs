@@ -42,8 +42,8 @@ try {
   } else if (command === "list") {
     const db = await openStore();
     const rows = db
-      .prepare("SELECT * FROM events WHERE ?1 IS NULL OR project = ?1 ORDER BY id DESC LIMIT ?2")
-      .all(values.project ?? null, Number(values.limit));
+      .prepare("SELECT * FROM events WHERE $project IS NULL OR project = $project ORDER BY id DESC LIMIT $limit")
+      .all({ $project: values.project ?? null, $limit: Number(values.limit) });
     for (const row of rows.reverse()) {
       const seconds = row.duration_ms === null ? "-" : `${Math.round(row.duration_ms / 1000)}s`;
       const output = row.usage

@@ -29,6 +29,10 @@ allowed-tools:
   - Bash(gh issue view *)
   - Bash(gh pr view *)
   - Bash(gh pr list *)
+  - Bash(cat "${CLAUDE_SKILL_DIR}/persistent.md")
+  - Bash(cat "${CLAUDE_SKILL_DIR}/types.md")
+  - Bash(cat "${CLAUDE_SKILL_DIR}/plan-format.md")
+  - Bash(cat "${CLAUDE_SKILL_DIR}/run-format.md")
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/implement.mjs" *)
   - Workflow(factory:plan-options)
@@ -48,6 +52,8 @@ Tres ideas mandan:
 - **Quien escribe no aprueba.** Aquí no se fusiona nada. Eso lo decide `factory:review`.
 
 Eres el único que toca git y GitHub.
+
+Los archivos de esta skill se leen con `cat "<ruta>"`, tal cual. La herramienta Read pediría permiso, porque están fuera del proyecto.
 
 ## Fase 0 — Entrada
 

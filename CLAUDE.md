@@ -27,7 +27,8 @@ Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta 
   - `description` en español: qué hace y qué no hace nunca sin confirmación.
   - `argument-hint` con los argumentos que acepta.
   - `disable-model-invocation: true`: las skills solo se lanzan a mano.
-  - `allowed-tools` con patrones concretos, como `Bash(gh pr view *)`. Nunca `Bash(*)` ni comodines amplios.
+  - `allowed-tools` con patrones concretos, como `Bash(gh pr view *)`. Nunca `Bash(*)` ni comodines amplios. Solo valen hasta el siguiente mensaje del usuario.
+- Un archivo de apoyo de la skill se lee con `cat "${CLAUDE_SKILL_DIR}/<archivo>"`, y ese comando exacto va en `allowed-tools`. Con Read pide permiso, porque está fuera del proyecto.
 - Lo que escribe fuera del repo (push, PR, issues, comentarios) solo pasa después de un punto de control explícito con el usuario. Hay dos excepciones, y su `description` lo dice: lanzar `factory:review`, o `factory:implement` con `--persistent`, ya es el permiso.
 
 ## Agentes

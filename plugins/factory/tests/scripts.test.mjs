@@ -142,3 +142,15 @@ test("unknown usage is stored as null, not as zero", async () => {
   record("task.drafted");
   assert.equal((await events())[1].usage, null);
 });
+
+test("lists the latest events, oldest first, and filters by project", () => {
+  record("task.started", "--project", "acme/app");
+  record("task.discarded", "--data", '{"reason":"vague"}');
+  record("task.started", "--project", "acme/web");
+  const lines = (...args) => run("event.mjs", ["list", ...args]).stdout.trim().split("\n");
+  assert.equal(lines().length, 3);
+  assert.match(lines("--limit", "1")[0], /acme\/web/);
+  const filtered = lines("--project", "acme/app");
+  assert.equal(filtered.length, 2);
+  assert.match(filtered[1], /task\.discarded/);
+});

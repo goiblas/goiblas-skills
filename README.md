@@ -674,6 +674,14 @@ Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQ
 - La duración incluye el tiempo que tardas en contestar.
 - Los tokens salen de las transcripciones de Claude Code, cuyo formato es interno y puede cambiar. Si no se pueden leer, quedan como desconocidos, no como cero.
 
+- El recuento se hace al guardar el evento, así que no incluye la respuesta que Claude escribe justo después.
+
+**Permisos.** Lo que una skill puede hacer sin preguntar dura hasta tu siguiente mensaje. Después, fuera del modo automático, Claude Code pide permiso para guardar cada evento. Si lo deniegas, falta ese evento. Para que no pregunte, añade esta regla a `permissions.allow` en `~/.claude/settings.json`, con la ruta que salga en la pregunta y un `*` en el lugar de la versión:
+
+```json
+"Bash(node \"<ruta>/factory/*/scripts/event.mjs\" record *)"
+```
+
 Para verlos, desde la carpeta de este repo:
 
 ```bash

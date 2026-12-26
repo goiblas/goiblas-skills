@@ -27,6 +27,8 @@ allowed-tools:
   - Bash(gh issue view *)
   - Bash(gh run view *)
   - Bash(gh run list *)
+  - Bash(cat "${CLAUDE_SKILL_DIR}/judgement.md")
+  - Bash(cat "${CLAUDE_SKILL_DIR}/review-format.md")
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" decide *)
 ---
@@ -44,6 +46,8 @@ Tres ideas mandan:
 - **No probado no es lo mismo que correcto.** Si no has podido comprobar algo, lo dices.
 
 Reparto: `factory:reviewer` y `factory:visual-checker` miran, `factory:fixer` arregla. Tú decides y eres el único que toca git y GitHub. No revises ni arregles tú.
+
+Los archivos de esta skill se leen con `cat "<ruta>"`, tal cual. La herramienta Read pediría permiso, porque están fuera del proyecto.
 
 ## Fase 0 — Entrada
 
