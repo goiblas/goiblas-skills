@@ -34,7 +34,7 @@ Lo normal es que nadie esté delante. No preguntes: comprueba, deja el resultado
 node "${CLAUDE_PLUGIN_ROOT}/scripts/followup.mjs" start <id> --session "${CLAUDE_SESSION_ID}"
 ```
 
-Devuelve qué mirar (`title` y `check`), la PR, el commit, cuándo se desplegó y qué hora es. Lee la PR y la sección `## Despliegue` del `CLAUDE.md`, que puede decir dónde están los logs o las métricas.
+Devuelve qué mirar (`title` y `check`), la PR, el commit, cuándo se desplegó y qué hora es. Lee la PR y la sección `## Despliegue` del `CLAUDE.md` o del `AGENTS.md`, que puede decir dónde están los logs o las métricas.
 
 Si han pasado horas de más porque el Mac estaba dormido, piensa si la comprobación aún dice algo. Si no, es `inconclusive`.
 

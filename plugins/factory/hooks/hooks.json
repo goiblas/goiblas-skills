@@ -1,5 +1,6 @@
 {
-  "description": "Apunta cuándo se para una ejecución de factory sin que nadie lo pida. Solo escribe en la base de datos local.",
+  "description": "Apunta en la base de datos local cuándo se para una ejecución de factory sin que nadie lo pida, y dibuja el panel lateral.",
+  "modules": ["./panel.js"],
   "hooks": {
     "StopFailure": [
       { "matcher": "rate_limit", "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs", "rate-limit"], "async": true, "timeout": 20 }] },

@@ -78,7 +78,7 @@ cat "${CLAUDE_SKILL_DIR}/types.md"
 
 La sección del tipo elegido dice qué no puede faltar, cómo son sus criterios y la plantilla del cuerpo.
 
-**Ajustes del proyecto.** Si el `CLAUDE.md` del proyecto tiene una sección `## Tareas`, manda sobre esta skill en nombres de etiquetas, idioma y secciones extra. No puede quitar la confirmación del borrador.
+**Ajustes del proyecto.** Si el `CLAUDE.md` o el `AGENTS.md` del proyecto tiene una sección `## Tareas`, manda sobre esta skill en nombres de etiquetas, idioma y secciones extra. No puede quitar la confirmación del borrador.
 
 ## Fase 2 — Aclarar lo justo
 

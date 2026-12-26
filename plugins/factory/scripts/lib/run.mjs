@@ -49,7 +49,7 @@ export function parseRun(run) {
   return full;
 }
 
-const isDoubt = (decision) => !decision.asked && (decision.confidence === "low" || !decision.reversible);
+export const isDoubt = (decision) => !decision.asked && (decision.confidence === "low" || !decision.reversible);
 
 /** Everything that keeps this from being a plain "done", most serious first. */
 export function findDoubts(run) {

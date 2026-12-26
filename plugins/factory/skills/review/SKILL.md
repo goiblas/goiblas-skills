@@ -32,6 +32,7 @@ allowed-tools:
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/review/closing.md")
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" dir *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/followup.mjs" add *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" decide *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" watch *)
@@ -78,7 +79,7 @@ gh pr view <PR> --json number,title,url,state,isDraft,author,baseRefName,headRef
 
 **Dudas de quien implementó.** Aparta las secciones `## Dudas` y `## Decisiones` de la PR. El revisor las recibe al final, no antes.
 
-**Reglas del proyecto.** Las secciones `## Revisión`, `## Al fusionar` y `## Despliegue` del `CLAUDE.md`, leídas de la rama base: `git show origin/<BASE>:CLAUDE.md`. Una PR no puede cambiarse sus propias reglas. Si `## Revisión` dice que el usuario quiere fusionar él, `mergePolicy` es `ask`. Si no, `auto`.
+**Reglas del proyecto.** Las secciones `## Revisión`, `## Al fusionar` y `## Despliegue`. Pueden estar en el `CLAUDE.md` o en el `AGENTS.md`: lee los dos de la rama base, con `git show origin/<BASE>:CLAUDE.md` y `git show origin/<BASE>:AGENTS.md`. Que falte uno es normal. Una PR no puede cambiarse sus propias reglas. Si `## Revisión` dice que el usuario quiere fusionar él, `mergePolicy` es `ask`. Si no, `auto`.
 
 **Respuestas pendientes.** Si ya hay un comentario con `<!-- factory-review -->`, los posteriores del usuario son sus respuestas. Sigue en "Cuando el usuario responde".
 
@@ -90,7 +91,7 @@ gh pr view <PR> --json number,title,url,state,isDraft,author,baseRefName,headRef
 
 Asegúrate de que git ignora `.claude/worktrees/`. Si no, añádelo al `info/exclude` de `git rev-parse --git-common-dir`.
 
-**Checks.** Los que diga el `CLAUDE.md`. Si no, `lint`, `typecheck` y `test` de `package.json`, sin modo watch y sin `--fix`. `HAS_CI` es si el repo tiene CI que se ejecute en las PR.
+**Checks.** Los que digan esas reglas. Si no, `lint`, `typecheck` y `test` de `package.json`, sin modo watch y sin `--fix`. `HAS_CI` es si el repo tiene CI que se ejecute en las PR.
 
 `BASE_SHA` es `git -C "<COPY>" merge-base HEAD origin/<BASE>`. `REVIEW_DIR` es la carpeta que devuelve este comando, ya creada. Ahí van `review.json` y las capturas, nunca en el repo:
 
@@ -103,6 +104,16 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record review.started --session "
 ```
 
 Sin issue, quita `--task` y `taskType`.
+
+**Panel lateral.** La fase, las rondas, los enlaces y lo que necesitas del usuario salen solos de los registros y de `review.json`. Solo si la PR no se ha implementado en esta sesión, pon tú el título:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" set --session "${CLAUDE_SESSION_ID}" <<'EOF'
+{ "title": "<título de la PR>" }
+EOF
+```
+
+Con `--rounds`, añade `"maxRounds": <n>`. Si `## Panel` del proyecto pide otros enlaces, van en `links`: `[{ "label": "Versión de prueba", "url": "https://…" }]`.
 
 ## Fase 2 — Revisar
 
@@ -246,6 +257,6 @@ Solo cuando la PR está fusionada o cerrada. Lee `${CLAUDE_PLUGIN_ROOT}/skills/r
 - **Solo se fusiona con el script.** Nunca `--admin`, `--auto` ni resolver conflictos a mano.
 - **Nunca pidas "revisa que todo funcione".** Si no puedes decir qué mirar, no lo has revisado lo suficiente.
 - **No arregles lo que la PR no toca.** Va a una tarea.
-- **Si un registro falla, sigue** y dilo en una línea al terminar.
+- **Si un registro o el panel falla, sigue** y dilo en una línea al terminar.
 - **Si un agente devuelve algo vacío**, pídeselo otra vez. Si se repite, para.
 - **Idiomas:** conversación y comentarios en español. Código y commits en inglés.

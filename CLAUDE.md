@@ -61,6 +61,14 @@ Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta 
 - Un fallo al registrar nunca para el trabajo.
 - Los datos viven en `~/.goiblas-factory/`, fuera del repo, que es público.
 
+## Panel lateral de `factory`
+
+- `hooks/panel.js` solo dibuja. Lo que enseña lo escribe `scripts/lib/panel.mjs` en `~/.goiblas-factory/panels/`.
+- Lo que se pueda saber por un evento lo pone `panelFromEvent`, no la skill. La skill manda solo el título, el plan, las decisiones y lo que necesita del usuario.
+- Orden fijo y pocas líneas: primero qué necesita del usuario. Si algo no le ayuda a decidir o a situarse, no va.
+- Un fallo del panel nunca para el trabajo ni pierde un evento.
+- En `hooks/panel.js`, escribe `$.espacio.metodo` entero y no uses APIs de Node: `claude plugin validate` lo comprueba.
+
 ## Al cambiar algo
 
 - Si renombras una skill, un agente o un workflow, actualiza todas sus menciones `<plugin>:<nombre>`. `scripts/check-references.mjs` falla si queda alguna rota.

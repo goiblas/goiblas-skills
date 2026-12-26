@@ -77,7 +77,7 @@ Elige como mucho tres problemas, por lo que cuestan y no por lo fáciles que son
 | `findingsMissedBy` con mucho `task`, o criterios cambiados a mitad | La tarea no pregunta algo: `skills/create-task/types.md` |
 | Fallos falsos | Un revisor sin pruebas suficientes |
 | `should-not-ask` con el mismo motivo | El criterio: `skills/review/judgement.md`, o `## Revisión` de ese proyecto |
-| Una decisión repetida o corregida | Falta una regla en el `CLAUDE.md` de ese proyecto |
+| Una decisión repetida o corregida | Falta una regla en el `CLAUDE.md` o `AGENTS.md` de ese proyecto |
 | Una prueba que se lanza mucho y nunca encuentra nada | Se está usando donde no toca. Mira antes si lo que evita es grave |
 | Un agente que gasta mucho y aporta poco | Quitarlo, juntarlo o darle un modelo más barato |
 | Un camino con muchas correcciones | Se elige mal: la tabla de caminos de `skills/implement/SKILL.md` |
@@ -127,7 +127,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record retro.proposed --session "
 **Las aceptadas**, y solo esas:
 
 - **Del flujo** → en el repo `goiblas-skills`: una rama desde la principal al día, un commit por propuesta, los checks que diga su `CLAUDE.md` y una PR con el dato de cada una. No la fusiones: cambia cómo trabajas en todos los proyectos. Si la sesión no está en ese repo, pregunta dónde está.
-- **De un proyecto** → enseña el texto exacto para su `CLAUDE.md` y espera otro sí antes de escribirlo.
+- **De un proyecto** → enseña el texto exacto para su `CLAUDE.md`, o su `AGENTS.md` si es ahí donde tiene las reglas, y espera otro sí antes de escribirlo.
 
 El repo es público. En la PR no van nombres de otros proyectos, tareas, rutas ni datos del negocio: solo números y la causa.
 

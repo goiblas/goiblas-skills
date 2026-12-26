@@ -16,6 +16,13 @@ if command -v claude >/dev/null 2>&1; then
   claude plugin validate plugins/goiblas
   claude plugin validate plugins/factory
   claude plugin validate .
+
+  echo "==> claude plugin test (side panel)"
+  if ! output=$(claude plugin test plugins/factory 2>&1); then
+    echo "$output"
+    # Some machines turn mods off by policy. In CI they have to run.
+    [ -z "${CI:-}" ] && grep -q "hooks modules are turned off" <<<"$output" || exit 1
+  fi
 elif [ -n "${CI:-}" ]; then
   echo "claude CLI is required in CI" >&2
   exit 1

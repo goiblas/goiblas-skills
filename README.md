@@ -517,7 +517,42 @@ Uno: comentar el informe en la PR. Sin tu "sí" no escribe nada en GitHub.
 
 ## Plugin `factory`
 
-Flujo de trabajo por tareas, común a todos los proyectos. De momento tiene tres piezas: crear tareas, implementarlas y revisar la PR.
+Flujo de trabajo por tareas, común a todos los proyectos. Crea tareas, las implementa, revisa la PR y mide cómo va para mejorarlo.
+
+### `/factory:init`
+
+```text
+/factory:init
+/factory:init cómo se limpia al fusionar
+```
+
+Prepara un proyecto. Lee el repo, deduce los checks, la limpieza y el despliegue, y te pregunta lo que no puede saber, sobre todo qué te importa en la revisión. Enseña el texto y lo escribe en el `CLAUDE.md`, o en el `AGENTS.md` si es ahí donde tienes las reglas, solo si le dices que sí. No hace commit.
+
+Es opcional: sin configurar, el flujo usa valores por defecto. Se puede repetir para ponerlo al día.
+
+| Sección | Para qué |
+|---------|----------|
+| `## Tareas` | Etiquetas, idioma y secciones extra de las tareas |
+| `## Implementación` | Checks, camino, rondas y si la PR se abre sola |
+| `## Revisión` | Qué te importa y quién fusiona |
+| `## Al fusionar` | Qué ejecutar antes y después de limpiar |
+| `## Despliegue` | Cómo saber si algo está en producción y dónde mirar |
+| `## Panel` | Qué enlaces quieres ver siempre en el panel lateral |
+
+Todas valen en cualquiera de los dos archivos.
+
+### Panel lateral
+
+Se abre solo al empezar una implementación o una revisión, y también al volver a una sesión que se quedó a medias. Está para que sepas dónde está todo en unos segundos. Tiene dos pestañas:
+
+- **Resumen:** qué necesita de ti, tarea, fase y ronda, por dónde va el plan, lo último que ha pasado, las decisiones con las dudosas primero, y los enlaces a la issue, la PR y la versión de prueba.
+- **Plan:** los pasos, con lo hecho y lo que falta.
+
+Si lo cierras no vuelve a abrirse solo: `/factory-panel` lo abre. Con el panel cerrado, un aviso te dice cuándo te necesita.
+
+- Hace falta Claude Code 2.1.287 o posterior. En un terminal de menos de 144 columnas no se abre solo la primera vez: usa `/factory-panel`.
+- Lo que enseña está en `~/.goiblas-factory/panels/`, un archivo por sesión. No sale de tu máquina y se borra a los 30 días.
+- Durante un workflow el plan no avanza paso a paso. El detalle está en `/workflows`.
 
 ### `/factory:create-task`
 
@@ -805,7 +840,7 @@ Dentro de una sesión, `/reload-plugins` recarga los cambios.
 `.github/workflows/validate.yml` ejecuta `scripts/ci-checks.sh` en cada PR y en cada push a `main`:
 
 - `check-references.mjs`: falla si una mención `<plugin>:<nombre>` apunta a una skill, un agente o un workflow que no existe. Por ejemplo, al renombrar una skill sin actualizar las que la llaman.
-- Los tests de los scripts y los workflows de `factory`.
+- Los tests de los scripts y los workflows de `factory`, y los del panel lateral con `claude plugin test`.
 - `claude plugin validate` de los plugins y del marketplace. Va sin `--strict` porque ese modo falla por no tener `version`, y no la ponemos a propósito.
 
 Para añadir una comprobación, añádela a `ci-checks.sh`. El workflow la recoge solo.
@@ -831,6 +866,7 @@ plugins/goiblas/
   agents/pr-reviewer.md             agente que revisa una PR
 plugins/factory/
   .claude-plugin/plugin.json        manifiesto del plugin
+  skills/init/SKILL.md              prepara un proyecto para el flujo
   skills/create-task/SKILL.md       crea una tarea como issue de GitHub
   skills/create-task/types.md       los seis tipos, con sus criterios y plantillas
   skills/implement/SKILL.md         lleva una tarea hasta una rama lista para revisar
@@ -852,6 +888,8 @@ plugins/factory/
   agents/pr-reviewer.md             agente que intenta romper la PR y da el veredicto
   agents/visual-checker.md          agente que mira la app en tres tamaños
   agents/fixer.md                   agente que arregla los fallos
+  hooks/panel.js                    dibuja el panel lateral
+  scripts/panel.mjs                 escribe lo que enseña el panel
   scripts/create-task.mjs           crea la issue y registra el evento
   scripts/implement.mjs             escribe el texto de la PR y registra los eventos
   scripts/review.mjs                decide, comenta, espera tu respuesta y fusiona
@@ -861,6 +899,7 @@ plugins/factory/
   hooks/hooks.json                  cuándo se llama a ese script
   scripts/followup.mjs              cola de revisiones tras el despliegue y su temporizador
   scripts/event.mjs                 registra y lista eventos
+  scripts/lib/panel.mjs             qué enseña el panel en cada momento
   scripts/lib/run.mjs               qué cuenta como duda
   scripts/lib/decision.mjs          reglas para fusionar
   scripts/lib/comment.mjs           comentario de la PR

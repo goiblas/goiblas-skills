@@ -27,6 +27,7 @@ import { validateReview } from "./lib/decision.mjs";
 import { deployedAt, validateDeploy } from "./lib/deployment.mjs";
 import { gh } from "./lib/gh.mjs";
 import { closeHerdr, openInHerdr } from "./lib/herdr.mjs";
+import { updatePanel } from "./lib/panel.mjs";
 import { dataDir } from "./lib/paths.mjs";
 import { isDue, readSchedule, saveSchedule } from "./lib/schedule.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
@@ -213,6 +214,11 @@ try {
     save({ ...followup, state: "started" });
     const due = followup.deployedAt && Date.parse(followup.deployedAt) + followup.delayMinutes * MINUTE;
     await record(followup, "followup.started", values.session, due ? { lateMinutes: Math.round((Date.now() - due) / MINUTE) } : {});
+    try {
+      updatePanel(values.session, { title: followup.title });
+    } catch (error) {
+      console.error(`Warning: panel not updated: ${error.message}`);
+    }
     console.log(JSON.stringify({ ...followup, now: new Date().toISOString() }, null, 2));
   } else if (command === "finish") {
     need("session", "outcome");

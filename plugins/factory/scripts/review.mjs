@@ -21,6 +21,7 @@ import { parseArgs } from "node:util";
 import { MARKER, mediaPaths, renderComment } from "./lib/comment.mjs";
 import { canMergeWithConfirmation, decide, validateReview } from "./lib/decision.mjs";
 import { gh, runGh } from "./lib/gh.mjs";
+import { updatePanel } from "./lib/panel.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
 
 const PR_FIELDS =
@@ -114,6 +115,18 @@ function decisionEvents(review, decision, extra = {}) {
   ];
 }
 
+/** What the user has to look at, in the side panel too. */
+function showPoints(review, session) {
+  try {
+    updatePanel(session, {
+      needs: review.points.map(({ title, question, where }) => [`${title}.`, question, where && `(${where})`].filter(Boolean).join(" ")),
+      ...(review.tryIt?.url && { links: [{ label: "Versión de prueba", url: review.tryIt.url }] }),
+    });
+  } catch (error) {
+    console.error(`Warning: panel not updated: ${error.message}`);
+  }
+}
+
 /** Resolves when the user has done something with the PR since the last review comment. */
 async function watch({ pr, repo }, minutes) {
   const me = gh(["api", "user", "--jq", ".login"]);
@@ -181,6 +194,7 @@ try {
     step = "comment";
     console.log(comment(review, decision));
     await record(review, values.session, decisionEvents(review, decision));
+    showPoints(review, values.session);
   } else {
     const allowed = decision.outcome === "merge" || (values.confirmed && canMergeWithConfirmation(decision));
     if (!allowed) {

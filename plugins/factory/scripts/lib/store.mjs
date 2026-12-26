@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { AGENTS_AFTER, CLOSING, MODES, ROUTES, validateEvent } from "./catalog.mjs";
 import { flowVersion } from "./flow-version.mjs";
+import { panelFromEvent } from "./panel.mjs";
 import { dataDir } from "./paths.mjs";
 import { readSession } from "./usage.mjs";
 
@@ -114,6 +115,7 @@ export function recordEvent(db, { type, session, project = null, task = null, ro
     effort: process.env.CLAUDE_EFFORT || null,
   };
   insert(db, row);
+  panelFromEvent({ session, type, data, row });
   if (run && AGENTS_AFTER.includes(type)) recordAgents(db, row, spent?.agents ?? []);
 }
 

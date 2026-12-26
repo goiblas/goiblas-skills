@@ -17,7 +17,8 @@ import { parseArgs } from "node:util";
 
 import { CATCHERS } from "./lib/catalog.mjs";
 import { gh } from "./lib/gh.mjs";
-import { findDoubts, parseRun, renderBody, runEvents } from "./lib/run.mjs";
+import { updatePanel } from "./lib/panel.mjs";
+import { findDoubts, isDoubt, parseRun, renderBody, runEvents } from "./lib/run.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
 
 /** Files and lines, or nothing if git cannot tell. Includes what is not committed yet. */
@@ -95,6 +96,12 @@ try {
       }
     } catch (error) {
       console.error(`Warning: some events were not recorded: ${error.message}`);
+    }
+    try {
+      const decisions = run.decisions.map((item) => ({ text: `${item.question} ${item.choice}`, doubtful: isDoubt(item) }));
+      updatePanel(values.session, { title: run.title, decisions });
+    } catch (error) {
+      console.error(`Warning: panel not updated: ${error.message}`);
     }
     console.log(`Recorded ${saved} events`);
   }

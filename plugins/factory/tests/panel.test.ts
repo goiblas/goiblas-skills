@@ -1,0 +1,107 @@
+// The side panel, in the kit of `claude plugin test`. What goes in the file is in panel-state.test.mjs.
+import { expect, mock, test } from 'claude-code/testing'
+
+const PANE = {
+  plugin: 'factory',
+  component: 'Pane',
+  requestId: 'factory',
+  viewport: { columns: 160, rows: 40 },
+  props: { title: 'Factory', isFocused: true, bodyColumns: 44, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} },
+} as const
+
+const STATE = {
+  project: 'acme/app',
+  task: 42,
+  title: 'Cupones en el carrito',
+  phase: 'Revisando la PR',
+  step: 'arreglando',
+  round: 2,
+  maxRounds: 10,
+  plan: ['Cálculo', 'Resumen', 'Tests'],
+  at: 2,
+  needs: [],
+  decisions: [{ text: 'Reutilizo el servicio', doubtful: false }, { text: 'Redondeo por línea', doubtful: true }],
+  links: [{ label: 'PR #7', url: 'https://github.com/acme/app/pull/7' }],
+  last: { text: 'Ronda 2', at: '26/12 14:32' },
+}
+
+function stub(on, files) {
+  const seen = { opened: 0, toasts: [] as string[], clock: mock.clock(on) }
+  mock.env(on, { HOME: '/home/me' })
+  on('session.start', () => ({ cwd: '/work' }))
+  on('session.id', () => ({ value: files.session ?? 's1' }))
+  on('command.register', () => ({ value: undefined }))
+  on('fs.exists', ($, e) => ({ value: e.path === '/home/me/.goiblas-factory/panels/s1.json' && files.state !== null }))
+  on('fs.stat', () => ({ value: { kind: 'file', size: 1, mtimeMs: files.version, isLink: false, version: files.version } }))
+  on('fs.read', () => ({ value: JSON.stringify(files.state) }))
+  on('ui.open', () => {
+    seen.opened += 1
+    return { value: { isPlaced: true } }
+  })
+  on('ui.toast', ($, e) => {
+    seen.toasts.push(e.text)
+    return { value: undefined }
+  })
+  return seen
+}
+const start = ($) => $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+
+test('shows what matters first and the plan in its own tab', async ($, on) => {
+  const seen = stub(on, { state: STATE, version: 1 })
+  await start($)
+  expect(seen.opened).toBe(1)
+  for (const surface of ['terminal', 'desktop', 'vscode'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect(await ui.find({ type: 'Text', text: 'No necesita nada de ti' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Revisando la PR: arreglando · ronda 2 de 10' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Plan: 1 de 3 · Resumen' })).toBeDefined()
+    expect(await ui.find({ type: 'Link' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '○ Tests' })).toBeUndefined()
+    // The doubtful decision goes before the other one.
+    const drawn = JSON.stringify(await ui.drawn())
+    expect(drawn.indexOf('Redondeo') < drawn.indexOf('Reutilizo')).toBe(true)
+
+    await ui.press({ key: 'tab-plan' })
+    expect(await ui.find({ type: 'Text', text: '✓ Cálculo' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '▸ Resumen' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '○ Tests' })).toBeDefined()
+    await ui.press({ key: 'tab-summary' })
+    expect(await ui.find({ type: 'Text', text: 'Cupones en el carrito' })).toBeUndefined() // it carries the number
+    expect(await ui.find({ type: 'Text', text: '#42 Cupones en el carrito' })).toBeDefined()
+    await ui.unmount()
+  }
+})
+
+test('stays away without a task, appears with one and warns once when it needs the user', async ($, on) => {
+  const files = { state: null as unknown, version: 1 }
+  const seen = stub(on, files)
+  await start($)
+  await seen.clock.advance(4000)
+  expect(seen.opened).toBe(0)
+  const answer = await $.command.run({ command: 'factory-panel', args: '' })
+  expect(answer.text).toMatch(/no tiene ninguna tarea/)
+
+  files.state = STATE
+  await seen.clock.advance(2000)
+  expect(seen.opened).toBe(1)
+
+  files.state = { ...STATE, needs: ['Mira el total en móvil'] }
+  files.version = 2
+  await seen.clock.advance(6000)
+  expect(seen.toasts).toEqual(['Te necesita: Mira el total en móvil'])
+  expect(seen.opened).toBe(1) // if the user closes it, it does not come back alone
+
+  await $.command.run({ command: 'factory-panel', args: '' })
+  expect(seen.opened).toBe(2)
+})
+
+test('a finished task does not open the panel, and /clear empties it', async ($, on) => {
+  const files = { state: { ...STATE, done: true }, version: 1, session: 's1' }
+  const seen = stub(on, files)
+  await start($)
+  expect(seen.opened).toBe(0)
+  files.session = 's2'
+  await seen.clock.advance(2000)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /no tiene ninguna tarea/ })).toBeDefined()
+})
