@@ -1,7 +1,7 @@
 ---
 name: visual-checker
 description: >-
-  Abre la app de una PR en un navegador y mira las pantallas afectadas en móvil, tableta y escritorio. Devuelve qué se ve mal, con capturas, y vídeo si hay movimiento o varios pasos. Lo lanza la skill review. Nunca edita el proyecto, instala nada ni sale de localhost.
+  Abre la app de una PR en un navegador y mira las pantallas afectadas en móvil, tableta y escritorio. Devuelve qué se ve mal, con capturas, y vídeo si hay movimiento o varios pasos. Lo lanzan las skills review e implement y el workflow build. Nunca edita el proyecto, instala nada ni sale de localhost.
 tools: Read, Write, Grep, Glob, Bash
 model: inherit
 ---

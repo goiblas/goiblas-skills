@@ -28,7 +28,7 @@ Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta 
   - `argument-hint` con los argumentos que acepta.
   - `disable-model-invocation: true`: las skills solo se lanzan a mano.
   - `allowed-tools` con patrones concretos, como `Bash(gh pr view *)`. Nunca `Bash(*)` ni comodines amplios.
-- Lo que escribe fuera del repo (push, PR, issues, comentarios) solo pasa después de un punto de control explícito con el usuario. La excepción es `factory:review`: lanzarla ya es el permiso, y lo dice su `description`.
+- Lo que escribe fuera del repo (push, PR, issues, comentarios) solo pasa después de un punto de control explícito con el usuario. Hay dos excepciones, y su `description` lo dice: lanzar `factory:review`, o `factory:implement` con `--persistent`, ya es el permiso.
 
 ## Agentes
 
@@ -36,6 +36,14 @@ Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta 
 - `model: inherit`, porque el modelo lo decide la skill que lo lanza: el de `--model` si se pasa, o el de la sesión.
 - `tools` con lo mínimo. Los agentes no tocan git ni escriben en GitHub: eso lo hace la skill.
 - En `factory`, solo se fusiona con `scripts/review.mjs`. El criterio está en la skill. Lo que nunca se puede saltar está en `scripts/lib/decision.mjs`, con tests.
+
+## Workflows
+
+- Cada workflow vive en `plugins/factory/workflows/<nombre>.js` y lo lanza una skill. `meta` lleva solo valores literales y `meta.name` es igual al archivo.
+- El script lleva el bucle y decide cuándo parar. Cómo trabaja cada agente está en `agents/`.
+- Un agente que no contesta nunca cuenta como un resultado limpio.
+- No tocan git ni GitHub, y no pueden preguntar a mitad.
+- Los tests los ejecutan con agentes inventados. Cada `schema`, por debajo de 4096 caracteres: es el límite del modo automático.
 
 ## Eventos de `factory`
 
@@ -47,7 +55,7 @@ Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta 
 
 ## Al cambiar algo
 
-- Si renombras una skill o un agente, actualiza todas sus menciones `<plugin>:<nombre>`. `scripts/check-references.mjs` falla si queda alguna rota.
+- Si renombras una skill, un agente o un workflow, actualiza todas sus menciones `<plugin>:<nombre>`. `scripts/check-references.mjs` falla si queda alguna rota.
 - Si añades una skill o cambias su comportamiento, actualiza `README.md`: la tabla de skills, la sección de la skill y «Estructura».
 - Antes de hacer commit, ejecuta `bash scripts/ci-checks.sh`. Es lo mismo que lanza el CI.
 - Una comprobación nueva va en `scripts/ci-checks.sh`. El workflow la recoge sola.

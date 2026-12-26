@@ -64,7 +64,7 @@ gh pr view <PR> --json number,title,url,state,isDraft,author,baseRefName,headRef
 
 **Tarea.** Lee la issue que cierra la PR con `gh issue view`. Su etiqueta `type:*` es el tipo y sus criterios son la verdad. Sin issue, saca los criterios de la descripción de la PR y dilo en el resumen. No le pases a los agentes la descripción de la PR ni las explicaciones de quien la hizo.
 
-**Dudas de quien implementó.** Si la PR tiene una sección de dudas o decisiones, apártala. Se usa en la fase 5, no antes.
+**Dudas de quien implementó.** Si la PR tiene las secciones `## Dudas` o `## Decisiones`, apártalas. Se usan en la fase 5, no antes.
 
 **Reglas del proyecto.** La sección `## Revisión` del `CLAUDE.md` del proyecto dice en lenguaje normal qué le importa al usuario y qué le da igual. Es `PROJECT_RULES`. Léela de la rama base, no de la PR:
 

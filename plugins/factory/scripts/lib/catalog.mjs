@@ -5,6 +5,8 @@
 // conversation text or issue text: the store rejects long strings.
 
 export const TASK_TYPES = ["bug", "feature", "technical", "performance", "research", "iterative"];
+export const ROUTES = ["quick", "normal", "deep"];
+export const MODES = ["interactive", "persistent"];
 
 const QUALITY = [
   "taskType", // one of TASK_TYPES
@@ -26,6 +28,35 @@ export const EVENTS = {
   "task.created": { phase: "task", keys: [...QUALITY, "criteriaCount", "bodyChars", "labelCreated"] },
   "task.discarded": { phase: "task", keys: [...QUALITY, "reason"] },
   "task.failed": { phase: "task", keys: ["step", "taskType"] },
+
+  "implement.started": { phase: "implement", keys: ["taskType"] },
+  // Again with `changed` when the first choice was wrong. The route itself is a column.
+  "implement.routed": { phase: "implement", keys: ["reason", "forced", "changed"] },
+  "implement.round": { phase: "implement", keys: ["round", "opened", "fixed", "discarded", "stillOpen"] },
+  "implement.finding": { phase: "implement", keys: ["severity", "category", "status", "rounds"] },
+  // One per check that failed at least once.
+  "implement.check": { phase: "implement", keys: ["check", "result", "attempts", "cause"] },
+  "implement.decision": {
+    phase: "implement",
+    keys: ["topic", "confidence", "reversible", "asked", "followedRecommendation"],
+  },
+  "implement.finished": {
+    phase: "implement",
+    keys: [
+      "taskType",
+      "stop", // clean, stuck, max-rounds or blocked
+      "rounds",
+      "criteria",
+      "criteriaProven",
+      "criteriaChanged", // edited or added midway: the task was not well written
+      "decisions",
+      "doubts",
+      "dependencies",
+      "outsidePlan",
+    ],
+  },
+  // What the user changed afterwards. `topic` matches the one of the decision, if there was one.
+  "implement.corrected": { phase: "implement", keys: ["correction", "topic"] },
 
   "review.started": { phase: "review", keys: ["pr", "taskType", "files", "additions", "deletions"] },
   // One per pass: what the reviewers found and whether the round improved anything.

@@ -1,0 +1,39 @@
+# Formato de `run.json`
+
+Cuenta cómo ha ido la implementación. De aquí salen el texto de la PR y los eventos. No inventes valores: si no lo sabes, no lo pongas.
+
+```json
+{
+  "repo": "acme/app",
+  "task": 42,
+  "taskType": "feature",
+  "title": "Aplicar cupones en el carrito",
+  "route": "normal",
+  "mode": "persistent",
+  "stop": "clean",
+  "reason": "",
+  "summary": "El carrito aplica el cupón a todos los productos y enseña el descuento.",
+  "changes": ["El cálculo del total usa el servicio de ofertas"],
+  "rounds": [{ "opened": 2, "fixed": 2, "discarded": 0, "stillOpen": 0 }],
+  "criteria": [{ "text": "El cupón se aplica a todos los productos", "evidence": "test", "proof": "cart.test.ts" }],
+  "findings": [{ "title": "El total sale en blanco sin conexión", "severity": "important", "category": "edge-case", "status": "fixed" }],
+  "checks": [{ "name": "test", "result": "pass", "attempts": 2, "cause": "code" }],
+  "decisions": [{ "topic": "rounding", "question": "¿Redondeo por línea o por total?", "choice": "Por línea", "alternative": "Por total", "why": "Es lo que hacen las ofertas", "confidence": "low", "reversible": true, "asked": false }],
+  "dependencies": [{ "name": "big.js", "why": "Evita errores de redondeo" }],
+  "outsidePlan": ["src/lib/money.ts — hacía falta para compartir el redondeo"],
+  "unchecked": ["Tableta: no se ha podido abrir la app"],
+  "criteriaChanged": 0
+}
+```
+
+Obligatorios: `repo`, `title`, `route`, `mode`, `stop`, `summary` y `criteria`.
+
+- `route`: `quick`, `normal` o `deep`. `mode`: `interactive` o `persistent`.
+- `stop`: `clean`, `stuck`, `max-rounds` o `blocked`. Con los tres últimos, `reason` explica por qué en una frase.
+- `evidence`: `test`, `measure`, `command`, `screenshot`, `video` o `none`.
+- `findings`: `severity` y `category` como las da el revisor. `status`: `fixed`, `open` o `discarded`.
+- `checks`: `result` es `pass`, `fail` o `none`. `attempts` y `cause`, solo si falló alguna vez. `cause`: `code`, `test`, `types`, `flaky`, `environment` o `already-broken`.
+- `decisions`: `asked` es si se lo preguntaste al usuario. Entonces `followedRecommendation` dice si eligió lo que recomendabas.
+- `criteriaChanged`: cuántos criterios se han cambiado o añadido desde que empezaste. Dice si la tarea estaba bien escrita.
+
+La PR lleva arriba, en **Dudas**, lo que el script encuentra aquí: decisiones con confianza `low` o que no se pueden deshacer, criterios sin prueba, fallos `critical` o `important` abiertos, checks en rojo, lo que no se pudo comprobar y el motivo si no acabó en `clean`.

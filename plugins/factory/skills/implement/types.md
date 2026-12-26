@@ -1,0 +1,43 @@
+# Qué cambia según el tipo
+
+Sin etiqueta `type:*`, dedúcelo de la tarea y dilo.
+
+## Bug (`type:bug`)
+
+Reproduce el fallo **antes** de tocar nada, con un test que falle por el motivo correcto. Si no consigues reproducirlo, no arregles a ciegas: di qué has probado y qué dato falta. En persistente, esa es la duda que va arriba.
+
+Arregla la causa. Busca si el mismo error está en otros sitios: arréglalo si es la misma causa y dilo si no.
+
+## Mejora (`type:feature`)
+
+Cada criterio se comprueba usando la app, no solo con tests de funciones. Cubre vacío, error, cargando y móvil aunque la tarea no los nombre.
+
+## Técnica (`type:technical`)
+
+El usuario final no debe notar nada. Antes de empezar, asegúrate de que hay tests sobre lo que vas a mover. Si no los hay, escríbelos primero, en su propio commit, y comprueba que pasan con el código viejo.
+
+## Rendimiento (`type:performance`)
+
+Mide antes, con el mismo comando que usarás después, y apunta el número. Haz un cambio cada vez y mide. Lo que no mejora la medida se deshace. La prueba del criterio es la tabla de antes y después, con varias medidas y no una sola.
+
+## Investigación (`type:research`)
+
+No hay rama, camino ni PR. El resultado es una respuesta y las tareas que salen de ella.
+
+1. Contesta la pregunta con pruebas: código, documentación, medidas o un prototipo que no se commitea.
+2. Escribe la decisión, qué opciones había, por qué esta y qué queda sin saber.
+3. Propón las tareas que salen, cada una con tipo, título y criterios, o el motivo para no hacer nada.
+4. **Enseña la lista antes de crear nada.** Con su visto bueno, se crean con `/factory:create-task`.
+
+En persistente, deja todo en `RUN_DIR/research.md` y enséñalo al terminar. No crees las tareas ni comentes en la issue.
+
+## Iterativa (`type:iterative`)
+
+Se sabe qué parte mejorar, pero no cómo. Se acepta cuando el usuario dice que está bien, así que el plan no se cierra al principio.
+
+1. Enseña pronto algo que se pueda ver: la app levantada o una captura.
+2. Pide una reacción concreta: "¿más aire entre tarjetas o más tarjetas a la vista?".
+3. Cambia, enseña y repite. Checks en cada vuelta. La revisión, una vez al final.
+4. Apunta qué ha descartado y por qué, para no volver a proponerlo.
+
+En persistente no hay nadie que reaccione: haz la mejor propuesta que puedas, una sola, y abre la PR en borrador con capturas. Nunca se da por aceptada sola.

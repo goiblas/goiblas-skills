@@ -2,7 +2,8 @@
 // Records and lists workflow events.
 //
 // Usage:
-//   event.mjs record <type> --session <id> [--project <owner/repo>] [--task <n>] [--data '<json>']
+//   event.mjs record <type> --session <id> [--project <owner/repo>] [--task <n>]
+//                            [--route quick|normal|deep] [--mode interactive|persistent] [--data '<json>']
 //   event.mjs list [--project <owner/repo>] [--limit <n>]
 //
 // Exit codes: 0 done, 1 error. A caller must never stop its work because this failed.
@@ -18,6 +19,8 @@ try {
       session: { type: "string" },
       project: { type: "string" },
       task: { type: "string" },
+      route: { type: "string" },
+      mode: { type: "string" },
       data: { type: "string", default: "{}" },
       limit: { type: "string", default: "20" },
     },
@@ -31,6 +34,8 @@ try {
       session: values.session,
       project: values.project,
       task: values.task ? Number(values.task) : null,
+      route: values.route,
+      mode: values.mode,
       data: JSON.parse(values.data),
     });
     console.log(`Recorded ${type}`);

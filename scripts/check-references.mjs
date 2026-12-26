@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Fails when a `<plugin>:<name>` reference points to a skill or agent that does not exist.
+// Fails when a `<plugin>:<name>` reference points to a skill, agent or workflow that does not exist.
 // A renamed skill keeps working in its own folder while the skills that call it break silently.
 //
 // Usage: node scripts/check-references.mjs
@@ -28,22 +28,25 @@ function registeredNames(plugin) {
   const agents = listDir(join(pluginRoot, "agents"))
     .filter((file) => file.endsWith(".md"))
     .map((file) => basename(file, ".md"));
-  return [...skills, ...agents].map((name) => `${plugin}:${name}`);
+  const workflows = listDir(join(pluginRoot, "workflows"))
+    .filter((file) => file.endsWith(".js"))
+    .map((file) => basename(file, ".js"));
+  return [...skills, ...agents, ...workflows].map((name) => `${plugin}:${name}`);
 }
 
-function* markdownFiles(dir) {
+function* textFiles(dir) {
   for (const entry of readdirSync(dir)) {
     if (SKIPPED_DIRS.has(entry)) continue;
     const path = join(dir, entry);
-    if (statSync(path).isDirectory()) yield* markdownFiles(path);
-    else if (entry.endsWith(".md")) yield path;
+    if (statSync(path).isDirectory()) yield* textFiles(path);
+    else if (/\.(md|js)$/.test(entry)) yield path;
   }
 }
 
 const known = new Set(plugins.flatMap(registeredNames));
 const dangling = [];
 
-for (const file of markdownFiles(repoRoot)) {
+for (const file of textFiles(repoRoot)) {
   readFileSync(file, "utf8")
     .split("\n")
     .forEach((line, index) => {
@@ -59,4 +62,4 @@ if (dangling.length > 0) {
   process.exit(1);
 }
 
-console.log(`All ${plugins.join(", ")} references resolve (${known.size} skills and agents).`);
+console.log(`All ${plugins.join(", ")} references resolve (${known.size} skills, agents and workflows).`);

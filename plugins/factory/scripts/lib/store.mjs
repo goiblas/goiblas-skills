@@ -6,7 +6,7 @@ import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { validateEvent } from "./catalog.mjs";
+import { MODES, ROUTES, validateEvent } from "./catalog.mjs";
 import { flowVersion } from "./flow-version.mjs";
 import { readUsage } from "./usage.mjs";
 
@@ -50,11 +50,14 @@ export async function openStore() {
 
 /**
  * Records one event. A `*.started` event opens a run. Later events of the same phase and
- * session join the latest run, with the time and tokens spent since it started.
+ * session join the latest run, with the time and tokens spent since it started. They keep its
+ * project, task, route and mode unless they bring their own.
  */
 export function recordEvent(db, { type, session, project = null, task = null, route = null, mode = null, data = {} }) {
   if (!session) throw new Error("session is required");
   const { phase } = validateEvent(type, data);
+  if (route !== null && !ROUTES.includes(route)) throw new Error(`Unknown route "${route}". Known: ${ROUTES.join(", ")}`);
+  if (mode !== null && !MODES.includes(mode)) throw new Error(`Unknown mode "${mode}". Known: ${MODES.join(", ")}`);
   const now = new Date();
 
   const run = type.endsWith(".started")
@@ -64,6 +67,12 @@ export function recordEvent(db, { type, session, project = null, task = null, ro
           "SELECT run_id, ts, project FROM events WHERE session_id = ? AND phase = ? AND type LIKE '%.started' ORDER BY id DESC LIMIT 1",
         )
         .get(session, phase);
+  // The route is chosen after the run starts, so it comes from the latest event that has one.
+  const latest = (column) =>
+    run &&
+    db
+      .prepare(`SELECT ${column} AS value FROM events WHERE run_id = ? AND ${column} IS NOT NULL ORDER BY id DESC LIMIT 1`)
+      .get(run.run_id)?.value;
   const usage = run ? readUsage(session, run.ts) : null;
 
   db.prepare(
@@ -76,9 +85,9 @@ export function recordEvent(db, { type, session, project = null, task = null, ro
     run?.run_id ?? randomUUID(),
     session,
     project ?? run?.project ?? null,
-    task,
-    route,
-    mode,
+    task ?? latest("task") ?? null,
+    route ?? latest("route") ?? null,
+    mode ?? latest("mode") ?? null,
     flowVersion(),
     run ? now.getTime() - Date.parse(run.ts) : null,
     usage ? JSON.stringify(usage) : null,

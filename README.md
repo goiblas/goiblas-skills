@@ -517,7 +517,7 @@ Uno: comentar el informe en la PR. Sin tu "sí" no escribe nada en GitHub.
 
 ## Plugin `factory`
 
-Flujo de trabajo por tareas, común a todos los proyectos. De momento tiene dos piezas: crear tareas y revisar PR.
+Flujo de trabajo por tareas, común a todos los proyectos. De momento tiene tres piezas: crear tareas, implementarlas y revisar la PR.
 
 ### `/factory:create-task`
 
@@ -553,6 +553,49 @@ repo → tipo → aclarar lo justo → duplicadas → BORRADOR (lo confirmas) �
 - etiquetas: bug → `bug`, mejora → `enhancement`
 - idioma: inglés
 - en una Mejora, añadir la sección "Analítica" con los eventos que se miden
+```
+
+### `/factory:implement`
+
+```text
+/factory:implement 42
+/factory:implement 42 --persistent
+/factory:implement 42 --persistent --review
+```
+
+Lleva una tarea hasta una rama lista para revisar. Claude lee el código y elige el camino. `--path` lo fuerza.
+
+| Camino | Para | Qué hace |
+|--------|------|----------|
+| `quick` | Cambio pequeño y claro | Sin plan que aprobar. Código, checks y un revisor |
+| `normal` | Lo habitual | Plan corto que apruebas, un agente construye y otro revisa |
+| `deep` | Varias soluciones posibles o mucho alcance | Tres planes en paralelo, se elige el mejor, se construye por fases y revisan tres agentes |
+
+**Sin `--persistent`** termina en commits locales. Abre la PR cuando se lo pides.
+
+**Con `--persistent`** no pregunta nada. Lanzarlo así es el permiso para hacer push de su rama y abrir la PR.
+
+- Ante una duda elige lo más fácil de deshacer y lo apunta. Las dudas salen arriba en la PR.
+- Repite revisar, arreglar y comprobar con agentes nuevos. Para cuando dos rondas seguidas no encuentran nada, cuando dos rondas de arreglos no mejoran nada o a las 20 rondas. `--rounds` cambia el máximo.
+- No fusiona. Con `--review`, un agente nuevo ejecuta la revisión al terminar, y esa sí puede fusionar si no queda ninguna duda.
+- Nunca hace lo que no se puede deshacer: borrar datos, migrar una base de datos que no sea local, desplegar, enviar algo o gastar dinero.
+
+**Antes de irte y dejarlo trabajando:**
+
+- El ordenador encendido y la sesión abierta: un workflow no sigue si se cierra.
+- Un modo de permisos que no pregunte por cada comando, como el automático. Si no, se queda esperándote.
+- Gasta bastantes más tokens que el modo normal. Empieza con `--rounds 5` para hacerte una idea.
+
+Los bucles son dos workflows, `/factory:plan-options` y `/factory:build`. Los lanza la skill: no hace falta usarlos a mano.
+
+**Adaptarla a un proyecto.** Una sección `## Implementación` en su `CLAUDE.md`:
+
+```markdown
+## Implementación
+
+- Persistente: 10 rondas como máximo.
+- Todo lo que toque pagos va por el camino profundo.
+- Los tests de navegador se lanzan con `pnpm e2e`.
 ```
 
 ### `/factory:review`
@@ -608,6 +651,14 @@ Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQ
 | `task.created` | Se crea la issue |
 | `task.discarded` | Se descarta por duplicada, por vaga o porque no la quieres |
 | `task.failed` | GitHub devuelve un error |
+| `implement.started` | Empieza la implementación |
+| `implement.routed` | Se elige camino, con el motivo. Otra vez si hubo que cambiarlo |
+| `implement.round` | Cada ronda: fallos nuevos, arreglados, descartados y abiertos |
+| `implement.finding` | Uno por fallo: gravedad, categoría y si era real |
+| `implement.check` | Un check que falló alguna vez: causa e intentos |
+| `implement.decision` | Una decisión: confianza, si se deshace, si te la preguntó y si elegiste lo que recomendaba |
+| `implement.finished` | Por qué paró, rondas, criterios con prueba y dudas |
+| `implement.corrected` | Lo que cambias tú después |
 | `review.started` | Empieza la revisión, con el tamaño de la PR |
 | `review.round` | Cada ronda de arreglos: fallos nuevos, arreglados, descartados y abiertos |
 | `review.finding` | Uno por fallo: gravedad, categoría y si era real |
@@ -617,8 +668,9 @@ Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQ
 | `review.failed` | Falla un paso con GitHub |
 
 - Un `task.drafted` sin nada después es una tarea abandonada.
-- Todos llevan proyecto, sesión y versión del flujo: una huella del contenido de las skills y los agentes, para comparar antes y después de un cambio.
+- Todos llevan proyecto, sesión y versión del flujo: una huella del contenido de las skills, los agentes y los workflows, para comparar antes y después de un cambio.
 - Duración y tokens se cuentan desde el `started` de cada fase y son acumulados: no los sumes entre eventos de la misma ejecución.
+- Las rondas de la implementación se guardan juntas al terminar, así que no se sabe cuánto gastó cada una.
 - La duración incluye el tiempo que tardas en contestar.
 - Los tokens salen de las transcripciones de Claude Code, cuyo formato es interno y puede cambiar. Si no se pueden leer, quedan como desconocidos, no como cero.
 
@@ -649,8 +701,8 @@ Dentro de una sesión, `/reload-plugins` recarga los cambios.
 
 `.github/workflows/validate.yml` ejecuta `scripts/ci-checks.sh` en cada PR y en cada push a `main`:
 
-- `check-references.mjs`: falla si una mención `<plugin>:<nombre>` apunta a una skill o un agente que no existe. Por ejemplo, al renombrar una skill sin actualizar las que la llaman.
-- Los tests de los scripts de `factory`.
+- `check-references.mjs`: falla si una mención `<plugin>:<nombre>` apunta a una skill, un agente o un workflow que no existe. Por ejemplo, al renombrar una skill sin actualizar las que la llaman.
+- Los tests de los scripts y los workflows de `factory`.
 - `claude plugin validate` de los plugins y del marketplace. Va sin `--strict` porque ese modo falla por no tener `version`, y no la ponemos a propósito.
 
 Para añadir una comprobación, añádela a `ci-checks.sh`. El workflow la recoge solo.
@@ -678,21 +730,32 @@ plugins/factory/
   .claude-plugin/plugin.json        manifiesto del plugin
   skills/create-task/SKILL.md       crea una tarea como issue de GitHub
   skills/create-task/types.md       los seis tipos, con sus criterios y plantillas
+  skills/implement/SKILL.md         lleva una tarea hasta una rama lista para revisar
+  skills/implement/persistent.md    qué cambia cuando trabaja sin ti
+  skills/implement/types.md         qué cambia según el tipo de tarea
+  skills/implement/plan-format.md   formato del plan y entrada de los workflows
+  skills/implement/run-format.md    formato del resultado, del que sale la PR
   skills/review/SKILL.md            revisa una PR y decide si fusionar
   skills/review/judgement.md        con qué criterio te avisa
   skills/review/review-format.md    formato del resultado de una revisión
+  workflows/plan-options.js         tres planes en paralelo y se elige uno
+  workflows/build.js                construir, revisar y arreglar por rondas
+  agents/planner.md                 agente que escribe o compara planes
+  agents/builder.md                 agente que construye
   agents/reviewer.md                agente que busca fallos y comprueba criterios
   agents/visual-checker.md          agente que mira la app en tres tamaños
   agents/fixer.md                   agente que arregla los fallos
   scripts/create-task.mjs           crea la issue y registra el evento
+  scripts/implement.mjs             escribe el texto de la PR y registra los eventos
   scripts/review.mjs                decide, comenta y fusiona
   scripts/event.mjs                 registra y lista eventos
+  scripts/lib/run.mjs               qué cuenta como duda
   scripts/lib/decision.mjs          reglas para fusionar
   scripts/lib/comment.mjs           comentario de la PR
   scripts/lib/gh.mjs                llamadas a gh
   scripts/lib/catalog.mjs           catálogo de eventos
   scripts/lib/store.mjs             base de datos SQLite local
   scripts/lib/usage.mjs             tokens de una sesión
-  scripts/lib/flow-version.mjs      huella de skills y agentes
-  tests/                            tests de los scripts
+  scripts/lib/flow-version.mjs      huella de skills, agentes y workflows
+  tests/                            tests de los scripts y los workflows
 ```

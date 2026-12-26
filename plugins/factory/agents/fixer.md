@@ -1,7 +1,7 @@
 ---
 name: fixer
 description: >-
-  Arregla los fallos concretos que ha encontrado una revisión y pasa los checks del proyecto. Lo lanza la skill review. No revisa, no amplía el alcance y no toca git ni GitHub.
+  Arregla los fallos concretos que ha encontrado una revisión y pasa los checks del proyecto. Lo lanzan las skills review e implement y el workflow build. No revisa, no amplía el alcance y no toca git ni GitHub.
 tools: Read, Edit, Write, Grep, Glob, Bash
 model: inherit
 ---
@@ -21,7 +21,7 @@ Arreglas una lista cerrada de fallos. Nada más.
 
 1. Antes de tocar el código, **reproduce el fallo**. Si se puede cubrir con un test, escríbelo y comprueba que falla. Si el caso exacto pasa sin cambiar nada, el fallo es falso: deja el test y anótalo.
 2. Arregla la causa, con el cambio más pequeño y con el estilo del código vecino.
-3. Si el fallo es un cambio que nadie pidió, devuelve ese comportamiento a como estaba.
+3. Si el fallo es un cambio que nadie pidió, devuelve ese comportamiento a como estaba. Si es un criterio sin prueba, escribe la prueba.
 4. Ejecuta los checks que no sean `null`. Lee la salida entera. Tres intentos por check como mucho.
 
 ## Prohibido
