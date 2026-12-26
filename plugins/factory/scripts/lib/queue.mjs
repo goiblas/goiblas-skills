@@ -20,7 +20,7 @@ export function createBatch(input, { id, session, now }) {
   if (typeof cwd !== "string" || !cwd.startsWith("/")) throw new Error("cwd must be an absolute path");
   whole("parallel", parallel, 6);
   whole("maxWaiting", maxWaiting, 20);
-  if (!(budget > 0)) throw new Error("budget is required, in dollars");
+  if (budget != null && !(budget > 0)) throw new Error("budget must be an amount in dollars, or be left out");
   if (!["auto", "acceptEdits", "manual"].includes(permissionMode)) throw new Error("permissionMode must be auto, acceptEdits or manual");
   // These end up in a command line.
   if (model !== undefined && !isIn(/^[\w.-]+(\[1m\])?$/, model)) throw new Error("model is not valid");
@@ -45,7 +45,7 @@ export function createBatch(input, { id, session, now }) {
     cwd,
     parallel,
     maxWaiting,
-    budget,
+    budget: budget ?? null, // no limit unless the user gives one
     permissionMode,
     ...(model && { model }),
     ...(effort && { effort }),
@@ -93,9 +93,11 @@ export function stateOf({ events, pr, pane, quietMinutes, launchedMinutes }) {
 function reasonToStop(batch, now) {
   if (batch.stopped === "user") return "user";
   if (batch.tasks.some((task) => task.usageLimit)) return "usage-limit";
-  const spent = batch.tasks.map((task) => task.cost).filter((cost) => cost !== undefined);
-  if (spent.includes(null)) return "cost-unknown";
-  if (spent.reduce((sum, cost) => sum + cost, 0) >= batch.budget) return "budget";
+  if (batch.budget !== null) {
+    const spent = batch.tasks.map((task) => task.cost).filter((cost) => cost !== undefined);
+    if (spent.includes(null)) return "cost-unknown";
+    if (spent.reduce((sum, cost) => sum + cost, 0) >= batch.budget) return "budget";
+  }
   const settled = batch.tasks.filter((task) => task.settledAt && task.state !== "skipped").sort((a, b) => b.settledAt.localeCompare(a.settledAt));
   if (settled.length >= MAX_FAILURES && settled.slice(0, MAX_FAILURES).every((task) => task.state === "failed")) return "failures";
   if (Date.parse(now) - Date.parse(batch.createdAt) > MAX_HOURS * 3_600_000) return "time";

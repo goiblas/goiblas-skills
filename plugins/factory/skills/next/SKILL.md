@@ -68,7 +68,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record next.started --session "${
 | Etiqueta de las tareas listas | `ready` |
 | Tareas a la vez | 2 |
 | PR esperándole a partir de las que no empieza más | 5 |
-| Tope de gasto | Lo propones tú |
+| Tope de gasto | Sin tope |
 | Permisos de las sesiones | `auto` |
 
 **Si no hay ninguna marcada,** no termines: mira las abiertas y propón las que veas listas, diciendo que no llevaban la etiqueta. Su sí vale igual. No pongas etiquetas.
@@ -93,7 +93,7 @@ Lee cada candidata entera y mira por encima el código que toca. No planifiques:
 
 **Tareas a la vez.** Si cada worktree levanta su base de datos o sus contenedores, no pases de 2 salvo que `## Cola` diga más.
 
-**Tope de gasto.** Con los eventos anteriores: `node "${CLAUDE_PLUGIN_ROOT}/scripts/retro.mjs" report --weeks 8`, y en `byRoute` el coste por tarea. Propón la suma de las de la lista más la mitad. Sin historial, 10 $ por tarea, y dilo. Si `pricesFrom` es `null`, busca los precios oficiales de los modelos que vas a usar y guárdalos con `retro.mjs prices`, con `input`, `output`, `cacheRead`, `cacheWrite` (5 minutos) y `cacheWrite1h`: sin ellos no hay tope que valga. Los agentes pueden usar otros modelos, así que guarda todos los actuales.
+**Tope de gasto.** No hay, salvo que lo dé él: con `--budget`, en `## Cola` o al contestarte. Sin cifra, no la pidas, no propongas una y no busques precios. Con cifra, mira `pricesFrom` en `node "${CLAUDE_PLUGIN_ROOT}/scripts/retro.mjs" report --weeks 8`. Si es `null`, busca los precios oficiales de los modelos que vas a usar y guárdalos con `retro.mjs prices`, con `input`, `output`, `cacheRead`, `cacheWrite` (5 minutos) y `cacheWrite1h`: sin ellos no hay tope que valga. Los agentes pueden usar otros modelos, así que guarda todos los actuales.
 
 ## 3. Proponer
 
@@ -111,13 +111,13 @@ Enséñalo así y termina el turno:
 **Contigo:** #38 Rediseñar el editor → `/factory:implement 38`
 **No están listas:** #55 no dice qué formato exportar
 
-**Límites:** 2 a la vez · hasta <n> $ · con 5 esperándote no empieza más
+**Límites:** 2 a la vez · con 5 esperándote no empieza más
 **Permisos:** modo automático, sin preguntarte por cada comando
 
 Con tu sí, cada una abre su PR y la fusiona si la revisión no tiene dudas. ¿Empiezo? Dime "sí" o qué cambio.
 ```
 
-Quita las líneas que no apliquen. No uses `AskUserQuestion`: su diálogo tapa la tabla.
+Quita las líneas que no apliquen. Si hay tope de gasto, añade `hasta <n> $` a los límites. No uses `AskUserQuestion`: su diálogo tapa la tabla.
 
 - **Si no hay ninguna lista**, di qué le falta a cada una y registra `next.discarded` con `reason` `none-ready`.
 - **Si cambia la lista**, aplícalo y, si el cambio es claro, no preguntes otra vez: "quita la 3 y dale" es un sí.
@@ -134,7 +134,6 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" start --session "${CLAUDE_SESSION_
   "cwd": "<carpeta principal>",
   "parallel": 2,
   "maxWaiting": 5,
-  "budget": 40,
   "permissionMode": "auto",
   "tasks": [
     { "issue": 42, "title": "Total del carrito mal" },
@@ -145,11 +144,13 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" start --session "${CLAUDE_SESSION_
 EOF
 ```
 
-`permissionMode` es `auto`, `acceptEdits` o `manual`. Con los dos últimos, las tareas se pararán a pedir permisos: dilo. Añade `model` o `effort` solo si los pide.
+`permissionMode` es `auto`, `acceptEdits` o `manual`. Con los dos últimos, las tareas se pararán a pedir permisos: dilo. Añade `budget` (en dólares), `model` o `effort` solo si los pide.
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record next.queued --session "${CLAUDE_SESSION_ID}" --data '{"proposed":4,"tasks":3,"removed":1,"added":0,"withUser":1,"notReady":1,"parallel":2,"budget":40}'
+node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record next.queued --session "${CLAUDE_SESSION_ID}" --data '{"proposed":4,"tasks":3,"removed":1,"added":0,"withUser":1,"notReady":1,"parallel":2}'
 ```
+
+Si hay tope, añade `budget`.
 
 La cola corre en su propio espacio de Herdr, "Cola", y no gasta tokens. Termina con:
 

@@ -8,8 +8,8 @@
 //   next.mjs status [<batch>]                      the last one if none is given
 //   next.mjs stop   [<batch>]                      starts no more. What is running goes on
 //
-// Keys of batch.json: repo, cwd (main folder), parallel, maxWaiting, budget (dollars),
-// permissionMode, tasks [{issue, title, after: [issues]}] and, optional, model and effort.
+// Keys of batch.json: repo, cwd (main folder), parallel, maxWaiting, permissionMode,
+// tasks [{issue, title, after: [issues]}] and, optional, budget (dollars), model and effort.
 //
 // The queue is a script and costs no tokens. When to start, wait or give up is in lib/queue.mjs.
 //
@@ -86,7 +86,7 @@ const latest = () => {
 
 function start(input, session) {
   if (!session) throw new Error("--session is required");
-  if (!readPrices()) throw new Error("without prices there is no way to keep to a budget: save them with retro.mjs prices");
+  if (input.budget != null && !readPrices()) throw new Error("without prices there is no way to keep to a budget: save them with retro.mjs prices");
   const id = `${now().slice(0, 16).replace(/[-:]/g, "").replace("T", "-")}-${randomUUID().slice(0, 4)}`;
   const batch = createBatch(input, { id, session, now: now() });
   const busy = all().find((item) => item.repo === batch.repo && !item.finishedAt);
@@ -145,11 +145,17 @@ function look(batch, task, db, prices) {
       launchedMinutes: (Date.now() - Date.parse(task.launchedAt)) / MINUTE,
     }),
     ...(pr && { pr }),
-    cost: usage ? costOf(usage, prices.models) : 0,
+    cost: usage ? costOf(usage, prices?.models) : 0,
   };
 }
 
-const spentOf = (batch) => batch.tasks.reduce((sum, task) => sum + (task.cost ?? 0), 0);
+/** Null when the price of something it used is not known. */
+const spentOf = (batch) =>
+  batch.tasks.some((task) => task.cost === null) ? null : Number(batch.tasks.reduce((sum, task) => sum + (task.cost ?? 0), 0).toFixed(2));
+const moneyOf = (batch) => {
+  const spent = spentOf(batch);
+  return `${spent === null ? "gasto sin calcular" : `${spent.toFixed(2)} $`}${batch.budget === null ? "" : ` · tope ${batch.budget} $`}`;
+};
 const countOf = (batch, state) => batch.tasks.filter((task) => task.state === state).length;
 
 function summary(batch) {
@@ -157,7 +163,7 @@ function summary(batch) {
     .filter((state) => countOf(batch, state) > 0)
     .map((state) => `${NAMES[state]}: ${countOf(batch, state)}`);
   return [
-    `${batch.finishedAt ? "Terminada" : "En marcha"} · ${totals.join(" · ")} · ${spentOf(batch).toFixed(2)} $ de ${batch.budget} $`,
+    `${batch.finishedAt ? "Terminada" : "En marcha"} · ${totals.join(" · ")} · ${moneyOf(batch)}`,
     ...(batch.stopped ? [`No empieza más: ${STOPS[batch.stopped]}`] : []),
     "",
     ...batch.tasks.map((task) => {
@@ -175,7 +181,7 @@ function showInPanel(batch) {
     step: `${countOf(batch, "running")} en marcha, ${countOf(batch, "queued")} en cola, ${countOf(batch, "merged")} fusionadas`,
     needs: waiting.map((task) => `#${task.issue} ${task.title}: ${task.reason}`),
     links: waiting.filter((task) => task.pr).map((task) => ({ label: `PR #${task.pr}`, url: `https://github.com/${batch.repo}/pull/${task.pr}` })),
-    last: batch.stopped ? `No empieza más: ${STOPS[batch.stopped]}` : `${spentOf(batch).toFixed(2)} $ de ${batch.budget} $`,
+    last: batch.stopped ? `No empieza más: ${STOPS[batch.stopped]}` : moneyOf(batch),
   });
 }
 
@@ -230,7 +236,7 @@ async function tick(id) {
           parallel: batch.parallel,
           ...Object.fromEntries(["merged", "waiting", "failed", "queued"].map((state) => [state, countOf(batch, state)])),
           stopped: batch.stopped ?? "none",
-          dollars: Number(spentOf(batch).toFixed(2)),
+          dollars: spentOf(batch),
           budget: batch.budget,
           hours: Number(((Date.now() - Date.parse(batch.createdAt)) / 3_600_000).toFixed(1)),
         },

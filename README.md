@@ -798,7 +798,9 @@ Elige qué hacer ahora y lo trabaja solo. Mira las tareas abiertas con la etique
 - **Se fusiona de una en una.** Si la rama principal ha cambiado, la PR se pone al día y se vuelve a comprobar.
 - **Las iterativas no entran.** Te las enseña aparte.
 
-**No empieza más tareas** si se llega al tope de gasto, si fallan dos seguidas, si te esperan cinco, si se acaba el límite de uso de Claude o tras 24 horas. Las que están en marcha siguen.
+**No empieza más tareas** si fallan dos seguidas, si te esperan cinco, si se acaba el límite de uso de Claude o tras 24 horas. Las que están en marcha siguen.
+
+**No hay tope de gasto.** Si quieres uno, dilo con `--budget 30` o en `## Cola`.
 
 Una notificación avisa cuando una te necesita y cuando acaba la cola. En el panel de la sesión que la lanzó salen todas las que te esperan.
 
@@ -812,7 +814,7 @@ Una notificación avisa cuando una te necesita y cuando acaba la cola. En el pan
 - Tope: 30 $ por tanda
 ```
 
-- El gasto se calcula con los precios de la API. Con una suscripción es un equivalente. Se mira cada minuto y solo impide empezar otras: las que están en marcha pueden pasarse del tope.
+- El gasto se calcula con los precios de la API. Con una suscripción es un equivalente. El tope se mira cada minuto y solo impide empezar otras: las que están en marcha pueden pasarse del tope.
 - El Mac no se duerme solo mientras hay tareas en marcha, pero con la tapa cerrada sí.
 - Si se cierra el espacio "Cola", no empieza ninguna más. El comando para seguir es `node ~/.goiblas-factory/batches/<id>/plugin/scripts/next.mjs run <id>`.
 
