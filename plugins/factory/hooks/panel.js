@@ -13,6 +13,7 @@ let state = null
 let opened = '' // session whose panel already opened by itself
 let isWaiting = false // Claude Code only lets a panel open by itself in a wide terminal
 let tab = 'summary'
+let unsaved = null // the answer to a plan, until it is written
 
 async function panelFile($) {
   const home = (await $.env.get('FACTORY_HOME')) || (await $.env.get('HOME')) + '/.goiblas-factory'
@@ -57,9 +58,18 @@ async function save($, id, data) {
   try {
     await $.process.run(['node', $.plugin.root + '/scripts/panel.mjs', 'set', '--session', id], { stdin: JSON.stringify(data) })
     await refresh($)
+    return true
   } catch {
-    // the panel stays as it was
+    return false // the panel stays as it was
   }
+}
+
+/** With Esc, the hook that waits for the answer can no longer write: the timer does it. */
+async function saveAnswer($) {
+  if (!unsaved) return
+  const { id, data } = unsaved
+  unsaved = null
+  await save($, id, data)
 }
 
 /** At the user's request it opens at any width. */
@@ -138,7 +148,10 @@ export function register(on) {
     } catch {
       // the timer tries again
     }
-    $.clock.every(EVERY_MS, () => refresh($))
+    $.clock.every(EVERY_MS, async () => {
+      await saveAnswer($)
+      await refresh($)
+    })
     try {
       await $.command.register({ name: COMMAND, description: 'Abre el panel de factory de esta sesión', immediate: true })
     } catch {
@@ -158,6 +171,7 @@ export function register(on) {
   on('tool.call', { tool: 'ExitPlanMode' }, async ($, e, next) => {
     const id = session
     if (e.agentId || state?.phase !== 'Implementando' || state.done) return next(e)
+    unsaved = null
     await save($, id, {
       step: 'esperando tu aprobación',
       needs: ['Aprueba el plan'],
@@ -169,7 +183,8 @@ export function register(on) {
       isApproved = !result.deny && !result.isError
       return result
     } finally {
-      await save($, id, { step: isApproved ? 'construyendo' : 'planificando', needs: [] })
+      unsaved = { id, data: { step: isApproved ? 'construyendo' : 'planificando', needs: [] } }
+      if (await save($, id, unsaved.data)) unsaved = null
     }
   })
 

@@ -144,6 +144,28 @@ test('while the user decides on the plan, the panel shows it whole and asks for 
   expect(files.state).toMatchObject({ needs: [], step: 'construyendo', planText: '## Otro' })
 })
 
+test('Esc on the plan cuts the hook, and the timer takes the request away', async ($, on) => {
+  const files = { state: { ...STATE, phase: 'Implementando', step: 'planificando', plan: [] } as Record<string, unknown>, version: 1 }
+  const seen = stub(on, files)
+  let isCut = false
+  on('process.run', ($, e) => {
+    if (isCut) throw new Error('aborted')
+    files.state = { ...files.state, ...JSON.parse(e.init.stdin) }
+    files.version += 1
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('tool.call', () => {
+    isCut = true
+    return { deny: 'interrupted' }
+  })
+  await start($)
+  await $.tool.call({ tool: 'ExitPlanMode', plan: 'x' })
+  expect(files.state).toMatchObject({ needs: ['Aprueba el plan'] })
+  isCut = false
+  await seen.clock.advance(2000)
+  expect(files.state).toMatchObject({ needs: [], step: 'planificando' })
+})
+
 test('a plan outside a factory task is left alone', async ($, on) => {
   stub(on, { state: null, version: 1 })
   let runs = 0
