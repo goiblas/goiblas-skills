@@ -66,8 +66,8 @@ test('shows what matters first and the plan in its own tab', async ($, on) => {
     expect(await ui.find({ type: 'Text', text: '▸ Resumen' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: '○ Tests' })).toBeDefined()
     await ui.press({ key: 'tab-summary' })
-    expect(await ui.find({ type: 'Text', text: 'Cupones en el carrito' })).toBeUndefined() // it carries the number
-    expect(await ui.find({ type: 'Text', text: '#42 Cupones en el carrito' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /^Cupones en el carrito$/ })).toBeUndefined() // it carries the number
+    expect(await ui.find({ type: 'Text', text: /^#42 Cupones en el carrito$/ })).toBeDefined()
     await ui.unmount()
   }
 })
