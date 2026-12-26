@@ -34,9 +34,9 @@ function stub(on, files) {
   on('fs.exists', ($, e) => ({ value: e.path === '/home/me/.goiblas-factory/panels/s1.json' && files.state !== null }))
   on('fs.stat', () => ({ value: { kind: 'file', size: 1, mtimeMs: files.version, isLink: false, version: files.version } }))
   on('fs.read', () => ({ value: JSON.stringify(files.state) }))
-  on('ui.open', () => {
+  on('ui.open', ($, e) => {
     seen.opened += 1
-    return { value: { isPlaced: true } }
+    return { value: files.isNarrow && !e.focus ? { isPlaced: false, reason: 'unasked below 144' } : { isPlaced: true } }
   })
   on('ui.toast', ($, e) => {
     seen.toasts.push(e.text)
@@ -70,6 +70,26 @@ test('shows what matters first and the plan in its own tab', async ($, on) => {
     expect(await ui.find({ type: 'Text', text: /^#42 Cupones en el carrito$/ })).toBeDefined()
     await ui.unmount()
   }
+})
+
+test('in a narrow terminal, one line above the prompt says how it goes and opens the panel', async ($, on) => {
+  const files = { state: STATE as unknown, version: 1, isNarrow: true }
+  const seen = stub(on, files)
+  await start($)
+  const BAND = { plugin: 'factory', component: 'AbovePrompt', surface: 'terminal', viewport: { columns: 143, rows: 40 }, props: {} } as const
+  const ui = await $.ui.mount(BAND)
+  expect(await ui.find({ type: 'Text', text: '#42 Revisando la PR: arreglando · ronda 2 de 10' })).toBeDefined()
+
+  files.state = { ...STATE, needs: ['Mira el total en móvil'] }
+  files.version = 2
+  await seen.clock.advance(2000)
+  expect(await ui.find({ type: 'Text', text: 'Te necesita: Mira el total en móvil' })).toBeDefined()
+
+  await ui.press({ key: 'open-panel' })
+  expect(seen.opened).toBe(2)
+  await ui.unmount()
+  const after = await $.ui.mount(BAND)
+  expect(await after.find({ key: 'open-panel' })).toBeUndefined() // the panel says it all
 })
 
 test('stays away without a task, appears with one and warns once when it needs the user', async ($, on) => {
