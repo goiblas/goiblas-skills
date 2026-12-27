@@ -146,6 +146,26 @@ function summary(s) {
   return lines
 }
 
+const cellsOf = (row) => row.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map((cell) => cell.trim())
+
+/** Claude Code measures a table with the whole terminal and it breaks in the panel: each row becomes a list item. */
+function withoutTables(markdown) {
+  const lines = []
+  let headers = null // of the table being read
+  let isCode = false
+  for (const line of markdown.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) isCode = !isCode
+    const isRow = !isCode && line.includes('|')
+    if (!isRow) headers = null
+    if (isRow && headers) {
+      const cells = cellsOf(line).map((cell, index) => (index > 0 && cell && headers[index] ? headers[index] + ': ' + cell : cell))
+      lines.push('- ' + cells.filter(Boolean).join(' · '))
+    } else if (isRow && /^[\s|:-]*-[\s|:-]*$/.test(line) && lines.at(-1)?.includes('|')) headers = cellsOf(lines.pop())
+    else lines.push(line)
+  }
+  return lines.join('\n')
+}
+
 /** The steps first, which say how it goes, and then the whole plan. */
 function planLines(s) {
   const { plan, current } = planOf(s)
@@ -155,7 +175,7 @@ function planLines(s) {
     return index + 1 === current ? ['now', '▸ ' + text] : ['item', '○ ' + text]
   })
   if (!s.planText) return steps
-  return [...steps, ...(steps.length > 0 ? [['blank', ' '], ['head', 'Plan completo']] : []), ['markdown', s.planText]]
+  return [...steps, ...(steps.length > 0 ? [['blank', ' '], ['head', 'Plan completo']] : []), ['markdown', withoutTables(s.planText)]]
 }
 
 const STYLES = {

@@ -74,6 +74,17 @@ test('shows what matters first and the plan in its own tab', async ($, on) => {
   }
 })
 
+test('a table of the plan is drawn as a list, and code is left alone', async ($, on) => {
+  const planText = ['| Archivo | Cambio |', '|---|:--:|', '| `a.ts` | uno \\| dos |', '| `b.ts` | |', '', '```', '| x | y |', '|---|---|', '```'].join('\n')
+  stub(on, { state: { ...STATE, planText }, version: 1 })
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'tab-plan' })
+  const { text } = (await ui.find({ type: 'Markdown' })).props
+  expect(text).toBe(['- `a.ts` · Cambio: uno \\| dos', '- `b.ts`', '', '```', '| x | y |', '|---|---|', '```'].join('\n'))
+  await ui.unmount()
+})
+
 test('in a narrow terminal, one line above the prompt says how it goes and opens the panel', async ($, on) => {
   const files = { state: STATE as unknown, version: 1, isNarrow: true }
   const seen = stub(on, files)
