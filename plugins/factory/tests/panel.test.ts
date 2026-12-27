@@ -56,22 +56,33 @@ test('shows what matters first and the plan in its own tab', async ($, on) => {
     const ui = await $.ui.mount({ ...PANE, surface })
     expect(await ui.find({ type: 'Text', text: 'No necesita nada de ti' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'Revisando la PR: arreglando · ronda 2 de 10' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: 'Plan: 1 de 3 · Resumen' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '▰▱▱ 1 de 3' })).toBeDefined()
     expect(await ui.find({ type: 'Link' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: '○ Tests' })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: 'Tests' })).toBeUndefined()
     // The doubtful decision goes before the other one.
     const drawn = JSON.stringify(await ui.drawn())
     expect(drawn.indexOf('Redondeo') < drawn.indexOf('Reutilizo')).toBe(true)
 
     await ui.press({ key: 'tab-plan' })
-    expect(await ui.find({ type: 'Text', text: '✓ Cálculo' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: '▸ Resumen' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: '○ Tests' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Cálculo' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Resumen' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Tests' })).toBeDefined()
     await ui.press({ key: 'tab-summary' })
     expect(await ui.find({ type: 'Text', text: /^Cupones en el carrito$/ })).toBeUndefined() // it carries the number
     expect(await ui.find({ type: 'Text', text: /^#42 Cupones en el carrito$/ })).toBeDefined()
     await ui.unmount()
   }
+})
+
+test('a table of the plan is drawn as a list, and code is left alone', async ($, on) => {
+  const planText = ['| Archivo | Cambio |', '|---|:--:|', '| `a.ts` | uno \\| dos |', '| `b.ts` | |', '', '```', '| x | y |', '|---|---|', '```'].join('\n')
+  stub(on, { state: { ...STATE, planText }, version: 1 })
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'tab-plan' })
+  const { text } = (await ui.find({ type: 'Markdown' })).props
+  expect(text).toBe(['- `a.ts` · Cambio: uno \\| dos', '- `b.ts`', '', '```', '| x | y |', '|---|---|', '```'].join('\n'))
+  await ui.unmount()
 })
 
 test('in a narrow terminal, one line above the prompt says how it goes and opens the panel', async ($, on) => {

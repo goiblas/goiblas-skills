@@ -1,6 +1,7 @@
 // What the Cola tab of the side panel shows. Pure: a batch and its models in, lines out.
 //
-// Each line is [style, text] or [style, text, url], as hooks/panel.js draws them.
+// Each line is [style, text] or [style, text, url], as hooks/panel.js draws them. A text can start
+// with a mark or with two spaces, to go under the one before.
 
 const STALLED_MS = 5 * 60_000; // the queue saves the batch every minute
 const RELEVANT = 0.1; // share of the tokens written from which a model is named
@@ -63,13 +64,13 @@ export function queueView(batch, { models = {}, savedAt, now }) {
     const facts = [task.pr && `PR #${task.pr}`, took, modelsText(models[task.session])].filter(Boolean).join(" · ");
     const pending = task.state === "queued" ? task.after.filter((issue) => !isDone(batch.tasks.find((other) => other.issue === issue))) : [];
     return [
-      ["item", `#${task.issue} ${task.title}`],
-      ...(task.reason ? [["dim", task.reason]] : []),
-      ...(pending.length > 0 ? [["dim", `Tras ${pending.map((issue) => `#${issue}`).join(", ")}`]] : []),
-      ...(facts ? [task.pr ? ["link", facts, `https://github.com/${batch.repo}/pull/${task.pr}`] : ["dim", facts]] : []),
+      ["item", `• #${task.issue} ${task.title}`],
+      ...(task.reason ? [["dim", `  ${task.reason}`]] : []),
+      ...(pending.length > 0 ? [["dim", `  Tras ${pending.map((issue) => `#${issue}`).join(", ")}`]] : []),
+      ...(facts ? [task.pr ? ["link", `  ${facts}`, `https://github.com/${batch.repo}/pull/${task.pr}`] : ["dim", `  ${facts}`]] : []),
     ];
   };
-  const section = (title, states, style = "title") => {
+  const section = (title, states, style = "head") => {
     const tasks = batch.tasks.filter((task) => states.includes(task.state));
     // The last to change goes first. What has not started keeps the order of the queue.
     if (!states.includes("queued")) tasks.sort((a, b) => (b.settledAt ?? "").localeCompare(a.settledAt ?? ""));
