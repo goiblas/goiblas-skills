@@ -797,12 +797,14 @@ Elige qué hacer ahora y lo trabaja solo. Mira las tareas abiertas con la etique
 
 **Tu sí es el permiso** para que cada tarea haga push, abra su PR y la fusione si la revisión no tiene dudas.
 
-- **Varias a la vez, sin límite de cola.** Cuando una se fusiona o se queda esperándote, entra la siguiente.
+- **Tres a la vez, sin límite de cola.** Se cambia con `--parallel` (hasta 6) o en `## Cola`. Cuando una se fusiona o se queda esperándote, entra la siguiente.
 - **Las que chocan esperan.** Si dos tocan los mismos archivos, la segunda empieza cuando la primera ha terminado.
 - **Se fusiona de una en una.** Si la rama principal ha cambiado, la PR se pone al día y se vuelve a comprobar.
 - **Las iterativas no entran.** Te las enseña aparte.
 
 **No empieza más tareas** si fallan dos seguidas, si te esperan cinco, si se acaba el límite de uso de Claude o tras 24 horas. Las que están en marcha siguen.
+
+**En varios proyectos a la vez:** puedes tener una cola por repo, y cada una lleva sus propios límites. `status` enseña la de este proyecto y las que estén en marcha en otros. `stop` solo para la de este proyecto.
 
 Una notificación avisa cuando una te necesita y cuando acaba la cola. En el panel de la sesión que la lanzó salen todas las que te esperan, y en la pestaña Cola de cualquier sesión del proyecto, la lista entera.
 
@@ -811,7 +813,7 @@ Una notificación avisa cuando una te necesita y cuando acaba la cola. En el pan
 ```markdown
 ## Cola
 
-- Tareas a la vez: 3
+- Tareas a la vez: 4
 - Lista para hacerse sola: etiqueta `lista`
 ```
 

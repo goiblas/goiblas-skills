@@ -66,7 +66,7 @@ Mira lo que exista, no una lista fija. Con un argumento, solo lo que toque a eso
 | `## Despliegue` | `vercel.json`, `railway.*`, los workflows que despliegan. Y lo que ve GitHub: `gh api --method GET "repos/<REPO>/deployments?per_page=20" --jq '.[].environment'` |
 | `## Tareas` | Las etiquetas del repo y el idioma de sus últimas issues |
 | `## Revisión` | Las reglas actuales, los flujos principales de la app y las últimas PR con comentarios del usuario |
-| `## Cola` | Cuántas tareas aguanta a la vez: si cada worktree levanta su base de datos o sus contenedores, pocas. La etiqueta con la que marca lo que está listo |
+| `## Cola` | Cuántas tareas a la vez, solo si el usuario no quiere las 3 de siempre. La etiqueta con la que marca lo que está listo |
 | `## Panel` | Qué enlaces le sirven siempre: la versión de prueba de cada PR, el tablero, los logs, Figma |
 
 **Al leer scripts, sigue la cadena hasta el final.** `pnpm run setup` puede esconder un comando que recrea la base de datos. Un comando que puede borrar datos no va en `## Al fusionar`: dilo aparte.
@@ -120,7 +120,7 @@ Después, en la carpeta principal:
 
 ## Cola
 
-- Tareas a la vez: 2. Cada worktree levanta su base de datos.
+- Tareas a la vez: 4.
 - Lista para hacerse sola: etiqueta `ready`.
 
 ## Panel

@@ -8,7 +8,7 @@ import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { queueOf, queueView } from "../scripts/lib/queue-view.mjs";
+import { queueOf, queuesToShow, queueView } from "../scripts/lib/queue-view.mjs";
 import { createBatch, isFinished, stateOf, toLaunch, update } from "../scripts/lib/queue.mjs";
 
 const scripts = fileURLToPath(new URL("../scripts", import.meta.url));
@@ -129,6 +129,17 @@ test("a project shows its unfinished queue, or the last one", () => {
   assert.equal(queueOf([of("a", later(1))], "/other"), null);
 });
 
+test("status shows the queue of the project first, and every other one going", () => {
+  const of = (id, minutes, finishedAt, cwd) => ({ id, cwd, createdAt: later(minutes), finishedAt });
+  const ids = (batches, cwd) => queuesToShow(batches, cwd).map((batch) => batch.id);
+  const batches = [of("app-old", 1, NOW, "/app"), of("app", 2, null, "/app"), of("other", 3, null, "/other"), of("done", 4, NOW, "/done")];
+  assert.deepEqual(ids(batches, "/app"), ["app", "other"]);
+  assert.deepEqual(ids(batches, "/done"), ["done", "other", "app"], "its last one, even if it is over");
+  assert.deepEqual(ids(batches, "/nowhere"), ["other", "app"]);
+  assert.deepEqual(ids([batches[0], batches[3]], "/nowhere"), ["done"], "with none going, the last of all");
+  assert.deepEqual(ids([], "/app"), []);
+});
+
 test("a research ends without a PR, and it is not a failure", () => {
   const events = [{ type: "implement.finished", data: { taskType: "research", stop: "clean" } }];
   const look = (pane) => stateOf({ events, pane, quietMinutes: 90, launchedMinutes: 120 }).state;
@@ -218,7 +229,7 @@ test("a batch from the first task to the summary", () => {
 
   set({ prs: { 12: "MERGED" }, gone: ["p4"] }); // the user merges one and the session of the other dies
   assert.deepEqual(tick().map((task) => task.state), ["merged", "merged", "failed"]);
-  assert.match(run("next.mjs", ["status"]).stdout, /^Terminada · fusionada: 2 · fallida: 1\n/);
+  assert.match(run("next.mjs", ["status"]).stdout, /^acme\/app \(.+\)\nTerminada · fusionada: 2 · fallida: 1\n/);
   assert.match(run("event.mjs", ["list"]).stdout, /next\.finished.*"merged":2/);
 });
 
@@ -260,6 +271,30 @@ test("the queue is seen from any folder of the project, and from no other", () =
   assert.equal(view(home), null);
 });
 
+test("with a queue in two projects, stop only touches the one of this folder", () => {
+  const { home, env, run, batch } = setup();
+  const [app, other, nowhere] = ["app", "other", "nowhere"].map((name) => join(realpathSync(home), name));
+  for (const folder of [app, other, nowhere]) mkdirSync(folder);
+  const start = (repo, cwd) => run("next.mjs", ["start", "--session", repo.replace("/", "-")], JSON.stringify(input({ repo, cwd }))).stdout.match(/Queue (\S+)/)[1];
+  const first = start("acme/app", app);
+  const second = start("acme/other", other); // the last one started
+  const next = (cwd, ...args) => spawnSync(process.execPath, [join(scripts, "next.mjs"), ...args], { cwd, encoding: "utf8", env });
+
+  const { stdout } = next(app, "status");
+  assert.ok(stdout.startsWith(`acme/app (${first})\n`), stdout);
+  assert.ok(stdout.includes(`\n\nacme/other (${second})\n`), stdout);
+
+  const lost = next(nowhere, "stop");
+  assert.equal(lost.status, 1);
+  assert.ok(lost.stderr.includes(`acme/other (${second})`), lost.stderr);
+  assert.deepEqual([batch(first).stopped, batch(second).stopped], [null, null]);
+
+  assert.equal(next(app, "stop").status, 0);
+  assert.deepEqual([batch(first).stopped, batch(second).stopped], ["user", null]);
+  assert.equal(next(app, "stop", second).status, 0);
+  assert.equal(batch(second).stopped, "user");
+});
+
 test("a closed task is skipped, stop starts no more and GitHub down is not a failure", () => {
   const { home, set, run, batch, works } = setup();
   set({ issues: { 1: "CLOSED" } });
@@ -267,7 +302,7 @@ test("a closed task is skipped, stop starts no more and GitHub down is not a fai
   run("next.mjs", ["tick", id]);
   assert.deepEqual(batch(id).tasks.map((task) => task.state), ["skipped", "running", "queued", "queued"]);
   works(batch(id).tasks[1].session);
-  assert.match(run("next.mjs", ["stop"]).stdout, /la has parado tú/);
+  assert.match(run("next.mjs", ["stop", id]).stdout, /la has parado tú/);
   run("next.mjs", ["tick", id]);
   assert.deepEqual(batch(id).tasks.map((task) => task.state), ["skipped", "running", "queued", "queued"]);
   assert.equal(batch(id).finishedAt, null);

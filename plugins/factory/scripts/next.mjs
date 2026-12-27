@@ -5,8 +5,8 @@
 //   next.mjs start  --session <id> < batch.json    saves the batch and opens its queue in Herdr
 //   next.mjs run    <batch>                        the queue: looks every minute until it is done
 //   next.mjs tick   <batch>                        one look
-//   next.mjs status [<batch>]                      the last one if none is given
-//   next.mjs stop   [<batch>]                      starts no more. What is running goes on
+//   next.mjs status [<batch>]                      without one, the queue of this project and every other going
+//   next.mjs stop   [<batch>]                      starts no more, of this project if none is given. What is running goes on
 //   next.mjs view                                  the queue of the current project, as JSON for the side panel
 //
 // Keys of batch.json: repo, cwd (main folder), parallel, maxWaiting, permissionMode,
@@ -32,7 +32,7 @@ import { buildRuns } from "./lib/metrics.mjs";
 import { updatePanel } from "./lib/panel.mjs";
 import { dataDir } from "./lib/paths.mjs";
 import { createBatch, isFinished, stateOf, toLaunch, update } from "./lib/queue.mjs";
-import { queueOf, queueView, STOPS } from "./lib/queue-view.mjs";
+import { queueOf, queuesToShow, queueView, STOPS } from "./lib/queue-view.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
 import { notify } from "./lib/timer.mjs";
 import { lastActivity } from "./lib/usage.mjs";
@@ -72,11 +72,6 @@ function change(id, action) {
 }
 
 const all = () => (existsSync(root()) ? readdirSync(root()).filter((id) => existsSync(pathOf(id))).map(read) : []);
-const latest = () => {
-  const batch = all().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-  if (!batch) throw new Error("there is no batch yet");
-  return batch.id;
-};
 
 function start(input, session) {
   if (!session) throw new Error("--session is required");
@@ -176,12 +171,33 @@ function modelsOf(db, session) {
   return total;
 }
 
+/** Every batch and the main folder of the project, with links resolved so they can be compared. */
+const here = () => [all().map((item) => (existsSync(item.cwd) ? { ...item, cwd: realpathSync(item.cwd) } : item)), realpathSync(mainFolder())];
+
+const titled = (batch) => `${batch.repo} (${batch.id})\n${summary(batch)}`;
+
+function status(id) {
+  const batches = id ? [read(id)] : queuesToShow(...here());
+  if (batches.length === 0) throw new Error("there is no batch yet");
+  return batches.map(titled).join("\n\n");
+}
+
+/** Without an id, only the queue of this project: never the one of another. */
+function stop(id) {
+  if (!id) {
+    const [batches, cwd] = here();
+    const mine = queueOf(batches, cwd);
+    if (!mine || mine.finishedAt) {
+      const others = batches.filter((batch) => !batch.finishedAt).map((batch) => `${batch.repo} (${batch.id})`);
+      throw new Error(`this project has no queue going. Others going: ${others.join(", ") || "none"}`);
+    }
+    id = mine.id;
+  }
+  return titled(change(id, (batch) => ({ ...batch, stopped: batch.finishedAt ? batch.stopped : "user" })));
+}
+
 async function view() {
-  const folder = mainFolder();
-  const batch = queueOf(
-    all().map((item) => (existsSync(item.cwd) ? { ...item, cwd: realpathSync(item.cwd) } : item)),
-    realpathSync(folder),
-  );
+  const batch = queueOf(...here());
   if (!batch) return null;
   const db = await openStore();
   const models = Object.fromEntries(batch.tasks.filter((task) => task.session).map(({ session }) => [session, modelsOf(db, session)]));
@@ -296,11 +312,11 @@ try {
   } else if (command === "tick") {
     await tick(id);
   } else if (command === "status") {
-    console.log(summary(read(id ?? latest())));
+    console.log(status(id));
   } else if (command === "view") {
     console.log(JSON.stringify(await view()));
   } else if (command === "stop") {
-    console.log(summary(change(id ?? latest(), (batch) => ({ ...batch, stopped: batch.finishedAt ? batch.stopped : "user" }))));
+    console.log(stop(id));
   } else {
     throw new Error("Usage: next.mjs <start|run|tick|status|stop|view>");
   }

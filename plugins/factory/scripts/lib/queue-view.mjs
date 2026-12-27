@@ -19,6 +19,14 @@ export function queueOf(batches, cwd) {
   return mine.find((batch) => !batch.finishedAt) ?? mine[0] ?? null;
 }
 
+/** The queue of the project first, then the ones going in others. With none of those, the last of all. */
+export function queuesToShow(batches, cwd) {
+  const sorted = batches.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const mine = queueOf(sorted, cwd);
+  const shown = [...(mine ? [mine] : []), ...sorted.filter((batch) => batch !== mine && !batch.finishedAt)];
+  return shown.length > 0 ? shown : sorted.slice(0, 1);
+}
+
 function durationText(ms) {
   const minutes = Math.max(1, Math.round(ms / 60_000));
   const hours = Math.floor(minutes / 60);

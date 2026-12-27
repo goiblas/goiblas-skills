@@ -26,8 +26,8 @@ Entrada: `$ARGUMENTS`
 
 El usuario decide una vez qué se hace. Después las sesiones trabajan solas y él salta a la que le necesita.
 
-- **`status`** → `node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" status`. Enséñalo en una tabla corta, con las que le esperan primero, y termina.
-- **`stop`** → el mismo script con `stop`. No empieza ninguna más; las que están en marcha siguen. Dilo y termina.
+- **`status`** → `node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" status`. Sale la cola de este proyecto y las que estén en marcha en otros. Enseña una tabla corta por proyecto, en ese orden, con las que le esperan primero, y termina.
+- **`stop`** → el mismo script con `stop`. Solo para la de este proyecto: di cuál. Si aquí no hay ninguna en marcha, el error lista las de otros con su identificador: enséñalas, pregunta cuál y, con su respuesta, `stop <id>`. Al pararla no empieza ninguna más; las que están en marcha siguen. Dilo y termina.
 - **Lo demás** → sigue aquí. Con números de issue, solo esas. Con `--all`, todas las abiertas y no solo las marcadas.
 
 Tres ideas mandan:
@@ -63,7 +63,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record next.started --session "${
 | Ajuste | Por defecto |
 |--------|-------------|
 | Etiqueta de las tareas listas | `ready` |
-| Tareas a la vez | 2 |
+| Tareas a la vez | 3 |
 | PR esperándole a partir de las que no empieza más | 5 |
 | Permisos de las sesiones | `auto` |
 
@@ -87,7 +87,7 @@ Lee cada candidata entera y mira por encima el código que toca. No planifiques:
 
 **Cuáles no pueden ir a la vez.** Si dos tocan los mismos archivos, las dos cambian dependencias o las dos añaden una migración, la segunda espera a que la primera termine: es su `after`. No lo uses por si acaso, porque alarga la cola.
 
-**Tareas a la vez.** Si cada worktree levanta su base de datos o sus contenedores, no pases de 2 salvo que `## Cola` diga más.
+**Tareas a la vez.** 3, también si cada worktree levanta su base de datos o sus contenedores. `--parallel` manda sobre `## Cola`. El máximo es 6.
 
 ## 3. Proponer
 
@@ -105,7 +105,7 @@ Enséñalo así y termina el turno:
 **Contigo:** #38 Rediseñar el editor → `/factory:implement 38`
 **No están listas:** #55 no dice qué formato exportar
 
-**Límites:** 2 a la vez · con 5 esperándote no empieza más
+**Límites:** 3 a la vez · con 5 esperándote no empieza más
 **Permisos:** modo automático, sin preguntarte por cada comando
 
 Con tu sí, cada una abre su PR y la fusiona si la revisión no tiene dudas. ¿Empiezo? Dime "sí" o qué cambio.
@@ -126,7 +126,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" start --session "${CLAUDE_SESSION_
 {
   "repo": "<REPO>",
   "cwd": "<carpeta principal>",
-  "parallel": 2,
+  "parallel": 3,
   "maxWaiting": 5,
   "permissionMode": "auto",
   "tasks": [
@@ -141,7 +141,7 @@ EOF
 `permissionMode` es `auto`, `acceptEdits` o `manual`. Con los dos últimos, las tareas se pararán a pedir permisos: dilo. Añade `model` o `effort` solo si los pide.
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record next.queued --session "${CLAUDE_SESSION_ID}" --data '{"proposed":4,"tasks":3,"removed":1,"added":0,"withUser":1,"notReady":1,"parallel":2}'
+node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record next.queued --session "${CLAUDE_SESSION_ID}" --data '{"proposed":4,"tasks":3,"removed":1,"added":0,"withUser":1,"notReady":1,"parallel":3}'
 ```
 
 La cola corre en su propio espacio de Herdr, "Cola", y no gasta tokens. Termina con:
