@@ -7,6 +7,7 @@
 //   next.mjs tick   <batch>                        one look
 //   next.mjs status [<batch>]                      the last one if none is given
 //   next.mjs stop   [<batch>]                      starts no more. What is running goes on
+//   next.mjs view                                  the queue of the current project, as JSON for the side panel
 //
 // Keys of batch.json: repo, cwd (main folder), parallel, maxWaiting, permissionMode,
 // tasks [{issue, title, after: [issues]}] and, optional, model and effort.
@@ -17,30 +18,27 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join, sep } from "node:path";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
+import { CLOSING } from "./lib/catalog.mjs";
 import { gh } from "./lib/gh.mjs";
 import { openInHerdr, paneState } from "./lib/herdr.mjs";
 import { lock } from "./lib/lock.mjs";
+import { buildRuns } from "./lib/metrics.mjs";
 import { updatePanel } from "./lib/panel.mjs";
 import { dataDir } from "./lib/paths.mjs";
 import { createBatch, isFinished, stateOf, toLaunch, update } from "./lib/queue.mjs";
+import { queueOf, queueView, STOPS } from "./lib/queue-view.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
 import { notify } from "./lib/timer.mjs";
 import { lastActivity } from "./lib/usage.mjs";
 
 const MINUTE = 60_000;
 const NAMES = { queued: "en cola", running: "en marcha", waiting: "te espera", merged: "fusionada", closed: "cerrada", failed: "fallida", skipped: "saltada" };
-const STOPS = {
-  user: "la has parado tú",
-  failures: "han fallado dos tareas seguidas",
-  "usage-limit": "se ha llegado al límite de uso de Claude",
-  time: "lleva más de 24 horas",
-};
 
 const root = () => join(dataDir(), "batches");
 const now = () => new Date().toISOString();
@@ -159,6 +157,37 @@ function summary(batch) {
   ].join("\n");
 }
 
+/** The main folder of the project, also from a worktree. */
+function mainFolder() {
+  const { status, stdout } = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" });
+  return status === 0 ? dirname(stdout.trim()) : process.cwd();
+}
+
+/** The tokens each model has written in a session, as of its last event. */
+function modelsOf(db, session) {
+  const rows = db
+    .prepare("SELECT * FROM events WHERE session_id = ? ORDER BY id")
+    .all(session)
+    .map((row) => ({ ...row, usage: row.usage && JSON.parse(row.usage), data: JSON.parse(row.data) }));
+  const total = {};
+  for (const run of buildRuns(rows, null, CLOSING)) {
+    for (const [model, output] of Object.entries(run.models ?? {})) total[model] = (total[model] ?? 0) + output;
+  }
+  return total;
+}
+
+async function view() {
+  const folder = mainFolder();
+  const batch = queueOf(
+    all().map((item) => (existsSync(item.cwd) ? { ...item, cwd: realpathSync(item.cwd) } : item)),
+    realpathSync(folder),
+  );
+  if (!batch) return null;
+  const db = await openStore();
+  const models = Object.fromEntries(batch.tasks.filter((task) => task.session).map(({ session }) => [session, modelsOf(db, session)]));
+  return queueView(batch, { models, savedAt: statSync(pathOf(batch.id)).mtimeMs, now: Date.now() });
+}
+
 /** The panel of the session that started the batch, so the user sees from one place who waits for them. */
 function showInPanel(batch) {
   const waiting = batch.tasks.filter((task) => ["waiting", "failed"].includes(task.state));
@@ -268,10 +297,12 @@ try {
     await tick(id);
   } else if (command === "status") {
     console.log(summary(read(id ?? latest())));
+  } else if (command === "view") {
+    console.log(JSON.stringify(await view()));
   } else if (command === "stop") {
     console.log(summary(change(id ?? latest(), (batch) => ({ ...batch, stopped: batch.finishedAt ? batch.stopped : "user" }))));
   } else {
-    throw new Error("Usage: next.mjs <start|run|tick|status|stop>");
+    throw new Error("Usage: next.mjs <start|run|tick|status|stop|view>");
   }
 } catch (error) {
   console.error(`Next error: ${error.message}`);

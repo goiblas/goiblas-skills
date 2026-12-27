@@ -6,6 +6,7 @@
 const PANE = 'factory'
 const COMMAND = 'factory-panel'
 const EVERY_MS = 2000
+const QUEUE_EVERY_MS = 15000
 
 let session = ''
 let version // of the file last read
@@ -13,6 +14,8 @@ let state = null
 let opened = '' // session whose panel already opened by itself
 let isWaiting = false // Claude Code only lets a panel open by itself in a wide terminal
 let tab = 'summary'
+let queue = null // the tab of the project's queue: its label and its lines
+let queueReadAt = 0
 let unsaved = null // the answer to a plan, until it is written
 
 async function panelFile($) {
@@ -70,6 +73,22 @@ async function saveAnswer($) {
   const { id, data } = unsaved
   unsaved = null
   await save($, id, data)
+}
+
+/** Asked and not remembered: closing the panel can draw it once more. */
+const isDrawn = async ($) => (await $.ui.panes()).some((pane) => pane.id === PANE && pane.isPlaced)
+
+/** The queue belongs to the project, not to the session. Looking at it starts a process: only with the panel open. */
+async function refreshQueue($) {
+  queueReadAt = await $.clock.now()
+  try {
+    const { exitCode, stdout } = await $.process.run(['node', $.plugin.root + '/scripts/next.mjs', 'view'])
+    if (exitCode !== 0) return
+    queue = JSON.parse(stdout)
+    $.ui.invalidate('ui.render')
+  } catch {
+    // it stays as it was
+  }
 }
 
 /** At the user's request it opens at any width. */
@@ -151,6 +170,7 @@ export function register(on) {
     $.clock.every(EVERY_MS, async () => {
       await saveAnswer($)
       await refresh($)
+      if ((await $.clock.now()) - queueReadAt >= QUEUE_EVERY_MS && (await isDrawn($))) await refreshQueue($)
     })
     try {
       await $.command.register({ name: COMMAND, description: 'Abre el panel de factory de esta sesión', immediate: true })
@@ -162,7 +182,8 @@ export function register(on) {
 
   on('command.run', { command: COMMAND }, async ($) => {
     await refresh($)
-    if (!state) return { text: 'Esta sesión no tiene ninguna tarea de factory.' }
+    await refreshQueue($)
+    if (!state && !queue) return { text: 'Esta sesión no tiene ninguna tarea de factory, y el proyecto no tiene cola.' }
     await openPanel($)
     return {}
   })
@@ -209,16 +230,17 @@ export function register(on) {
     if (e.requestId !== PANE) return next(e)
     isWaiting = false // the terminal was widened
     const { Box, Text, Button, Link, Markdown } = $.ui.resolve(e)
-    if (!state) return Text({ dimColor: true, children: ['Esta sesión no tiene ninguna tarea de factory.'] })
+    if (!state && !queue) return Text({ dimColor: true, children: ['Esta sesión no tiene ninguna tarea de factory.'] })
 
-    const { plan, done } = planOf(state)
+    const shown = !state ? 'queue' : tab === 'queue' && !queue ? 'summary' : tab
+    const { plan, done } = planOf(state ?? {})
     const tabButton = (name, label, hotkey) =>
       Button({
         key: 'tab-' + name,
         label,
         hotkey,
         plain: true,
-        dimColor: tab !== name,
+        dimColor: shown !== name,
         onPress: () => {
           tab = name
           $.ui.invalidate('ui.render')
@@ -237,12 +259,17 @@ export function register(on) {
           flexDirection: 'row',
           columnGap: 3,
           children: [
-            tabButton('summary', 'Resumen', '1'),
-            tabButton('plan', plan.length > 0 ? 'Plan ' + done + '/' + plan.length : 'Plan', '2'),
+            ...(state
+              ? [
+                  tabButton('summary', 'Resumen', '1'),
+                  tabButton('plan', plan.length > 0 ? 'Plan ' + done + '/' + plan.length : 'Plan', '2'),
+                ]
+              : []),
+            ...(queue ? [tabButton('queue', queue.label, '3')] : []),
           ],
         }),
         Text({ children: [' '] }),
-        ...(tab === 'plan' ? planLines(state) : summary(state)).map(line),
+        ...(shown === 'queue' ? queue.lines : shown === 'plan' ? planLines(state) : summary(state)).map(line),
       ],
     })
   })

@@ -2,12 +2,13 @@
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { queueOf, queueView } from "../scripts/lib/queue-view.mjs";
 import { createBatch, isFinished, stateOf, toLaunch, update } from "../scripts/lib/queue.mjs";
 
 const scripts = fileURLToPath(new URL("../scripts", import.meta.url));
@@ -77,6 +78,57 @@ test("reads the state of a task from its session", () => {
   assert.equal(stateOf({ events: [{ type: "run.interrupted", data: { cause: "rate-limit" } }], pane: "open", quietMinutes: 6, launchedMinutes: 60 }).usageLimit, true);
 });
 
+test("the time of a task leaves out what it waited for the user and the Mac asleep", () => {
+  const launched = create();
+  launched.tasks[0] = { ...launched.tasks[0], state: "running", session: "s1", launchedAt: NOW };
+  const at = (batch, minutes, state) => update(batch, { 1: { state } }, later(minutes));
+  const idle = (batch) => (batch.tasks[0].idleMs ?? 0) / 60_000;
+  const waiting = at(at(launched, 1, "running"), 2, "waiting");
+  const merged = at(at(waiting, 40, "waiting"), 62, "merged");
+  assert.equal(idle(merged), 60);
+  assert.match(JSON.stringify(queueView(merged, { savedAt: 0, now: 0 }).lines), /"2 min"/);
+  assert.equal(idle(at(at(launched, 1, "running"), 481, "running")), 480, "nobody looked for eight hours");
+});
+
+test("the panel shows first who waits for the user, and what each finished task took", () => {
+  const batch = create({ tasks: [{ issue: 1, title: "Uno" }, { issue: 2, title: "Dos" }, { issue: 3, title: "Tres" }, { issue: 4, title: "Cuatro", after: [1, 2] }] });
+  Object.assign(batch.tasks[0], { state: "merged", session: "s1", launchedAt: NOW, settledAt: later(95), pr: 11 });
+  Object.assign(batch.tasks[1], { state: "waiting", session: "s2", launchedAt: NOW, settledAt: later(20), pr: 12, reason: "La PR necesita tu respuesta" });
+  Object.assign(batch.tasks[2], { state: "running", session: "s3", launchedAt: later(60) });
+  const models = { s1: { "claude-opus-5-6": 900, "claude-fable-5-2": 300, "claude-haiku-4-5-20251001": 10 } };
+  const now = Date.parse(later(100));
+  const { label, lines } = queueView(batch, { models, savedAt: now, now });
+  assert.equal(label, "Cola 1/4");
+  assert.match(lines[0][1], /^En marcha desde el .* · 2 a la vez$/);
+  assert.deepEqual(lines.slice(1), [
+    ["blank", " "],
+    ["alert", "Te necesitan (1)"],
+    ["item", "#2 Dos"],
+    ["dim", "La PR necesita tu respuesta"],
+    ["link", "PR #12 · 20 min", "https://github.com/acme/app/pull/12"],
+    ["blank", " "],
+    ["title", "En marcha (1)"],
+    ["item", "#3 Tres"],
+    ["dim", "40 min"],
+    ["blank", " "],
+    ["title", "Fusionadas (1)"],
+    ["item", "#1 Uno"],
+    ["link", "PR #11 · 1 h 35 min · Opus 5.6 + Fable 5.2", "https://github.com/acme/app/pull/11"],
+    ["blank", " "],
+    ["title", "Pendientes (1)"],
+    ["item", "#4 Cuatro"],
+    ["dim", "Tras #2"],
+  ]);
+  assert.equal(queueView(batch, { savedAt: now - 6 * 60_000, now }).lines[0][0], "alert", "the queue is not running");
+});
+
+test("a project shows its unfinished queue, or the last one", () => {
+  const of = (id, createdAt, finishedAt = NOW, cwd = "/app") => ({ id, cwd, createdAt, finishedAt });
+  assert.equal(queueOf([of("a", later(1), null), of("b", later(2)), of("c", later(3), null, "/other")], "/app").id, "a");
+  assert.equal(queueOf([of("a", later(1)), of("b", later(2))], "/app").id, "b");
+  assert.equal(queueOf([of("a", later(1))], "/other"), null);
+});
+
 test("a research ends without a PR, and it is not a failure", () => {
   const events = [{ type: "implement.finished", data: { taskType: "research", stop: "clean" } }];
   const look = (pane) => stateOf({ events, pane, quietMinutes: 90, launchedMinutes: 120 }).state;
@@ -124,8 +176,8 @@ function setup() {
   const run = (script, args, text = "") => spawnSync(process.execPath, [join(scripts, script), ...args], { encoding: "utf8", input: text, env });
   const log = (name) => (existsSync(join(home, `${name}.log`)) ? readFileSync(join(home, `${name}.log`), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
   const batch = (id) => JSON.parse(readFileSync(join(home, "data", "batches", id, "batch.json"), "utf8"));
-  const works = (session, output = 1000) =>
-    writeFileSync(join(projects, `${session}.jsonl`), JSON.stringify({ type: "assistant", timestamp: new Date().toISOString(), message: { id: "a", model: "opus", usage: { input_tokens: 0, output_tokens: output } } }));
+  const works = (session, output = 1000, minutesAgo = 0) =>
+    writeFileSync(join(projects, `${session}.jsonl`), JSON.stringify({ type: "assistant", timestamp: new Date(Date.now() - minutesAgo * 60_000).toISOString(), message: { id: "a", model: "opus", usage: { input_tokens: 0, output_tokens: output } } }));
   const record = (session, type, data) => run("event.mjs", ["record", type, "--session", session, "--project", "acme/app", "--data", JSON.stringify(data)]);
   return { home, env, set, run, log, batch, works, record };
 }
@@ -168,6 +220,44 @@ test("a batch from the first task to the summary", () => {
   assert.deepEqual(tick().map((task) => task.state), ["merged", "merged", "failed"]);
   assert.match(run("next.mjs", ["status"]).stdout, /^Terminada · fusionada: 2 · fallida: 1\n/);
   assert.match(run("event.mjs", ["list"]).stdout, /next\.finished.*"merged":2/);
+});
+
+test("a stopped session is noticed although its file has just been touched", () => {
+  const { home, run, batch, works, record } = setup();
+  const id = run("next.mjs", ["start", "--session", "main"], JSON.stringify(input())).stdout.match(/Queue (\S+)/)[1];
+  run("next.mjs", ["tick", id]);
+  const [first, second] = batch(id).tasks;
+  works(first.session, 1000, 50);
+  record(first.session, "review.started", { pr: 11 });
+  works(second.session, 1000, 50);
+  const agents = join(home, "claude", "projects", "-app", second.session, "subagents");
+  mkdirSync(agents, { recursive: true });
+  writeFileSync(join(agents, "agent-a1.jsonl"), JSON.stringify({ type: "assistant", timestamp: new Date().toISOString(), message: { id: "b" } }));
+  run("next.mjs", ["tick", id]);
+  assert.equal(batch(id).tasks[0].state, "waiting");
+  assert.match(batch(id).tasks[0].reason, /45 minutos/);
+  assert.equal(batch(id).tasks[1].state, "running", "its agent is working");
+});
+
+test("the queue is seen from any folder of the project, and from no other", () => {
+  const { home, env, run, batch, record } = setup();
+  const app = join(realpathSync(home), "app");
+  const git = (...args) => assert.equal(spawnSync("git", args, { cwd: app, encoding: "utf8" }).status, 0);
+  mkdirSync(app);
+  git("init", "-q");
+  git("-c", "user.name=a", "-c", "user.email=a@a", "commit", "-q", "--allow-empty", "-m", "x");
+  git("worktree", "add", "-q", join(home, "copy"));
+  const id = run("next.mjs", ["start", "--session", "main"], JSON.stringify(input({ cwd: app }))).stdout.match(/Queue (\S+)/)[1];
+  run("next.mjs", ["tick", id]);
+  record(batch(id).tasks[0].session, "review.started", { pr: 11 });
+  const view = (cwd) => {
+    const { status, stdout, stderr } = spawnSync(process.execPath, [join(scripts, "next.mjs"), "view"], { cwd, encoding: "utf8", env });
+    assert.equal(status, 0, stderr);
+    return JSON.parse(stdout);
+  };
+  assert.equal(view(app).label, "Cola 0/4");
+  assert.deepEqual(view(join(home, "copy")), view(app));
+  assert.equal(view(home), null);
 });
 
 test("a closed task is skipped, stop starts no more and GitHub down is not a failure", () => {

@@ -29,10 +29,19 @@ function transcriptFiles(session) {
   return files;
 }
 
-/** When Claude last wrote anything in the session or its agents, in milliseconds, or null if it never has. */
+/**
+ * When a message was last written in the session or its agents, in milliseconds, or null if none
+ * ever was. The date of the file is not enough: Claude Code also touches it in a stopped session.
+ */
 export function lastActivity(session) {
-  const times = transcriptFiles(session).map((file) => statSync(file.path).mtimeMs);
-  return times.length > 0 ? Math.max(...times) : null;
+  const files = transcriptFiles(session).map(({ path }) => ({ path, touched: statSync(path).mtimeMs }));
+  let last = null;
+  for (const { path, touched } of files.sort((a, b) => b.touched - a.touched)) {
+    if (last !== null && touched <= last) break; // the rest are older
+    const entry = readEntries(path).findLast(({ type }) => type === "assistant" || type === "user");
+    if (entry) last = Math.max(last ?? 0, Date.parse(entry.timestamp));
+  }
+  return last;
 }
 
 function readEntries(path) {
