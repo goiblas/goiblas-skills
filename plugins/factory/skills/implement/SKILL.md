@@ -177,7 +177,7 @@ El plan que se enseña cabe en una pantalla:
 
 Con el plan aprobado, escribe `PLAN` con la forma que da `${CLAUDE_SKILL_DIR}/plan-format.md`.
 
-En los tres caminos, llévalo al panel con `panel.mjs set`: `plan` son entre 2 y 6 pasos en palabras del usuario, no archivos, y el último es comprobarlo. `decisions` son las que has tomado, `[{ "text": "Redondeo por línea, como en las ofertas", "doubtful": false }]`, con `doubtful` si tienes poca confianza o no se puede deshacer.
+En los tres caminos, llévalo al panel con `panel.mjs set`. El plan que apruebe el usuario ya sale entero solo. En persistente no hay aprobación: mándalo tú en `planText`, en Markdown. `plan` son entre 2 y 6 pasos en palabras del usuario, no archivos, y el último es comprobarlo. `decisions` son las que has tomado, `[{ "text": "Redondeo por línea, como en las ofertas", "doubtful": false }]`, con `doubtful` si tienes poca confianza o no se puede deshacer.
 
 ## Fase 4 — Construir y comprobar
 

@@ -68,6 +68,19 @@ test("another task starts clean, and a task being created opens nothing", () => 
   assert.deepEqual(labels(), ["Issue #50", "PR #9"]);
 });
 
+test("the whole plan keeps its lines, and its steps mean that it is being built", () => {
+  record("implement.started", {}, "--project", "acme/app", "--task", "42");
+  record("implement.routed", {}, "--route", "normal");
+  set({ planText: "## Qué cambia\r\n\r\n- Uno\u001b[31m\n\t- Dos" });
+  assert.equal(panel().planText, "## Qué cambia\n\n- Uno [31m\n\t- Dos");
+  assert.equal(panel().step, "planificando");
+  set({ plan: ["Uno"] });
+  assert.equal(panel().step, "construyendo");
+  assert.match(panel().planText, /Qué cambia/);
+  record("implement.started", {}, "--project", "acme/app", "--task", "43");
+  assert.equal(panel().planText, undefined);
+});
+
 test("it is private, cuts long texts and says what is wrong", () => {
   assert.equal(set({ title: `a\n${"x".repeat(900)}` }).status, 0);
   assert.equal(panel().title.length, 240);

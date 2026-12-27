@@ -115,6 +115,70 @@ test('stays away without a task, appears with one and warns once when it needs t
   expect(seen.opened).toBe(2)
 })
 
+test('while the user decides on the plan, the panel shows it whole and asks for the answer', async ($, on) => {
+  const files = { state: { ...STATE, phase: 'Implementando', step: 'planificando', round: 0, plan: [] } as Record<string, unknown>, version: 1 }
+  const seen = stub(on, files)
+  on('process.run', ($, e) => {
+    files.state = { ...files.state, ...JSON.parse(e.init.stdin) }
+    files.version += 1
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  const answers = [{ deny: 'Falta el móvil' }, { result: 'ok' }]
+  const during = [] as unknown[]
+  on('tool.call', () => {
+    during.push(files.state)
+    return answers.shift()
+  })
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'tab-plan' })
+  expect(await ui.find({ type: 'Text', text: 'Todavía no hay plan' })).toBeDefined()
+
+  await $.tool.call({ tool: 'ExitPlanMode', plan: '## Qué cambia' })
+  expect(during[0]).toMatchObject({ needs: ['Aprueba el plan'], planText: '## Qué cambia' })
+  expect(seen.toasts).toEqual(['Te necesita: Aprueba el plan'])
+  expect(files.state).toMatchObject({ needs: [], step: 'planificando' }) // the user asked for changes
+  expect(await ui.find({ type: 'Markdown' })).toBeDefined()
+
+  await $.tool.call({ tool: 'ExitPlanMode', plan: '## Otro' })
+  expect(files.state).toMatchObject({ needs: [], step: 'construyendo', planText: '## Otro' })
+})
+
+test('Esc on the plan cuts the hook, and the timer takes the request away', async ($, on) => {
+  const files = { state: { ...STATE, phase: 'Implementando', step: 'planificando', plan: [] } as Record<string, unknown>, version: 1 }
+  const seen = stub(on, files)
+  let isCut = false
+  on('process.run', ($, e) => {
+    if (isCut) throw new Error('aborted')
+    files.state = { ...files.state, ...JSON.parse(e.init.stdin) }
+    files.version += 1
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('tool.call', () => {
+    isCut = true
+    return { deny: 'interrupted' }
+  })
+  await start($)
+  await $.tool.call({ tool: 'ExitPlanMode', plan: 'x' })
+  expect(files.state).toMatchObject({ needs: ['Aprueba el plan'] })
+  isCut = false
+  await seen.clock.advance(2000)
+  expect(files.state).toMatchObject({ needs: [], step: 'planificando' })
+})
+
+test('a plan outside a factory task is left alone', async ($, on) => {
+  stub(on, { state: null, version: 1 })
+  let runs = 0
+  on('process.run', () => {
+    runs += 1
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('tool.call', () => ({ result: 'ok' }))
+  await start($)
+  await $.tool.call({ tool: 'ExitPlanMode', plan: 'x' })
+  expect(runs).toBe(0)
+})
+
 test('a finished task does not open the panel, and /clear empties it', async ($, on) => {
   const files = { state: { ...STATE, done: true }, version: 1, session: 's1' }
   const seen = stub(on, files)
