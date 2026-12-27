@@ -26,7 +26,7 @@ const STATE = {
 }
 
 function stub(on, files) {
-  const seen = { opened: 0, toasts: [] as string[], clock: mock.clock(on) }
+  const seen = { opened: 0, isShown: false, toasts: [] as string[], clock: mock.clock(on) }
   mock.env(on, { HOME: '/home/me' })
   on('session.start', () => ({ cwd: '/work' }))
   on('session.id', () => ({ value: files.session ?? 's1' }))
@@ -36,8 +36,10 @@ function stub(on, files) {
   on('fs.read', () => ({ value: JSON.stringify(files.state) }))
   on('ui.open', ($, e) => {
     seen.opened += 1
+    seen.isShown = !files.isNarrow || Boolean(e.focus)
     return { value: files.isNarrow && !e.focus ? { isPlaced: false, reason: 'unasked below 144' } : { isPlaced: true } }
   })
+  on('ui.panes', () => ({ value: seen.isShown ? [{ id: 'factory', title: 'Factory', isPlaced: true }] : [] }))
   on('ui.toast', ($, e) => {
     seen.toasts.push(e.text)
     return { value: undefined }
@@ -208,6 +210,11 @@ test('the queue of the project has its own tab, also in a session without a task
   expect(await ui.find({ type: 'Text', text: 'No necesita nada de ti' })).toBeDefined()
   await ui.press({ key: 'tab-queue' })
   expect(await ui.find({ type: 'Text', text: '#7 Cupones' })).toBeDefined()
+
+  seen.isShown = false
+  const before = runs
+  await seen.clock.advance(60000)
+  expect(runs).toBe(before) // closed, although it was drawn before
 })
 
 test('a finished task does not open the panel, and /clear empties it', async ($, on) => {
