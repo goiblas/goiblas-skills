@@ -261,7 +261,8 @@ function tell(batch, title, body, push) {
     openForAMoment({
       cwd: batch.cwd,
       label: `Aviso · ${project}`,
-      command: `claude --remote-control 'Aviso · ${project}' --tools PushNotification --allowedTools PushNotification --model haiku 'Llama una vez a PushNotification con este mensaje, tal cual, y termina: ${message}'`,
+      // Without the variable, Claude Code takes a session that has just opened for the user being there, and sends nothing.
+      command: `CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK=1 claude --remote-control 'Aviso · ${project}' --tools PushNotification --allowedTools PushNotification --model haiku 'Llama una vez a PushNotification con este mensaje, tal cual, y termina: ${message}'`,
       seconds: PUSH_SECONDS,
     });
   } catch (error) {

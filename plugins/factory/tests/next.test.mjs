@@ -344,7 +344,7 @@ test("the phone is told by the session if it can, and by the queue if not", () =
   stuck.run("next.mjs", ["tick", stuck.id]);
   assert.equal(stuck.log("osascript").length, 2);
   const [needs, over] = notices(stuck);
-  assert.match(needs, /^claude --remote-control 'Aviso · app' .*: app: #1 te necesita\. Lleva más de 45 minutos sin avanzar'$/);
+  assert.match(needs, /^CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK=1 claude --remote-control 'Aviso · app' .*: app: #1 te necesita\. Lleva más de 45 minutos sin avanzar'$/);
   assert.match(over, /app: cola terminada\. 0 fusionadas, 1 te esperan, 0 fallidas'$/);
   assert.equal([needs, over].join().includes("Secreto"), false, "the title of a task never goes through a shell");
 
