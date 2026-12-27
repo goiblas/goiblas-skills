@@ -176,8 +176,8 @@ function setup() {
   const run = (script, args, text = "") => spawnSync(process.execPath, [join(scripts, script), ...args], { encoding: "utf8", input: text, env });
   const log = (name) => (existsSync(join(home, `${name}.log`)) ? readFileSync(join(home, `${name}.log`), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
   const batch = (id) => JSON.parse(readFileSync(join(home, "data", "batches", id, "batch.json"), "utf8"));
-  const works = (session, output = 1000) =>
-    writeFileSync(join(projects, `${session}.jsonl`), JSON.stringify({ type: "assistant", timestamp: new Date().toISOString(), message: { id: "a", model: "opus", usage: { input_tokens: 0, output_tokens: output } } }));
+  const works = (session, output = 1000, minutesAgo = 0) =>
+    writeFileSync(join(projects, `${session}.jsonl`), JSON.stringify({ type: "assistant", timestamp: new Date(Date.now() - minutesAgo * 60_000).toISOString(), message: { id: "a", model: "opus", usage: { input_tokens: 0, output_tokens: output } } }));
   const record = (session, type, data) => run("event.mjs", ["record", type, "--session", session, "--project", "acme/app", "--data", JSON.stringify(data)]);
   return { home, env, set, run, log, batch, works, record };
 }
@@ -220,6 +220,23 @@ test("a batch from the first task to the summary", () => {
   assert.deepEqual(tick().map((task) => task.state), ["merged", "merged", "failed"]);
   assert.match(run("next.mjs", ["status"]).stdout, /^Terminada · fusionada: 2 · fallida: 1\n/);
   assert.match(run("event.mjs", ["list"]).stdout, /next\.finished.*"merged":2/);
+});
+
+test("a stopped session is noticed although its file has just been touched", () => {
+  const { home, run, batch, works, record } = setup();
+  const id = run("next.mjs", ["start", "--session", "main"], JSON.stringify(input())).stdout.match(/Queue (\S+)/)[1];
+  run("next.mjs", ["tick", id]);
+  const [first, second] = batch(id).tasks;
+  works(first.session, 1000, 50);
+  record(first.session, "review.started", { pr: 11 });
+  works(second.session, 1000, 50);
+  const agents = join(home, "claude", "projects", "-app", second.session, "subagents");
+  mkdirSync(agents, { recursive: true });
+  writeFileSync(join(agents, "agent-a1.jsonl"), JSON.stringify({ type: "assistant", timestamp: new Date().toISOString(), message: { id: "b" } }));
+  run("next.mjs", ["tick", id]);
+  assert.equal(batch(id).tasks[0].state, "waiting");
+  assert.match(batch(id).tasks[0].reason, /45 minutos/);
+  assert.equal(batch(id).tasks[1].state, "running", "its agent is working");
 });
 
 test("the queue is seen from any folder of the project, and from no other", () => {
