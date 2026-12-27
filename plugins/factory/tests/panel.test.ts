@@ -179,6 +179,37 @@ test('a plan outside a factory task is left alone', async ($, on) => {
   expect(runs).toBe(0)
 })
 
+test('the queue of the project has its own tab, also in a session without a task', async ($, on) => {
+  const files = { state: null as unknown, version: 1 }
+  const seen = stub(on, files)
+  let label = 'Cola 1/3'
+  let runs = 0
+  on('process.run', () => {
+    runs += 1
+    return { value: { exitCode: 0, stdout: JSON.stringify({ label, lines: [['item', '#7 Cupones'], ['link', 'PR #8 · 20 min', 'https://github.com/acme/app/pull/8']] }), stderr: '' } }
+  })
+  await start($)
+  await seen.clock.advance(60000)
+  expect(runs).toBe(0) // nobody is looking
+
+  await $.command.run({ command: 'factory-panel', args: '' })
+  expect(seen.opened).toBe(1)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ key: 'tab-summary' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: '#7 Cupones' })).toBeDefined()
+  expect(await ui.find({ type: 'Link' })).toBeDefined()
+
+  label = 'Cola 2/3'
+  await seen.clock.advance(16000)
+  expect(JSON.stringify(await ui.drawn())).toMatch(/Cola 2\/3/)
+
+  files.state = STATE
+  await seen.clock.advance(2000)
+  expect(await ui.find({ type: 'Text', text: 'No necesita nada de ti' })).toBeDefined()
+  await ui.press({ key: 'tab-queue' })
+  expect(await ui.find({ type: 'Text', text: '#7 Cupones' })).toBeDefined()
+})
+
 test('a finished task does not open the panel, and /clear empties it', async ($, on) => {
   const files = { state: { ...STATE, done: true }, version: 1, session: 's1' }
   const seen = stub(on, files)

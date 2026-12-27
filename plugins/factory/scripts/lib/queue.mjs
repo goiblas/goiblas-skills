@@ -7,6 +7,7 @@ export const STATES = ["queued", "running", "waiting", "merged", "closed", "fail
 const FINAL = ["merged", "closed", "skipped"];
 const MAX_FAILURES = 2; // in a row: the cause is probably the same
 const MAX_HOURS = 24;
+const GAP_MS = 5 * 60_000; // it looks every minute: after this long, the Mac was asleep
 
 const isIn = (list, text) => typeof text === "string" && list.test(text);
 
@@ -99,15 +100,19 @@ function reasonToStop(batch, now) {
 
 /** Applies what has been seen of the launched tasks. `seen` goes from issue to the result of stateOf plus its PR. */
 export function update(batch, seen, now) {
+  const since = Date.parse(now) - Date.parse(batch.seenAt ?? now);
   const tasks = batch.tasks.map((task) => {
     if (!seen[task.issue] || FINAL.includes(task.state)) return task;
     const { reason: _, usageLimit: __, ...rest } = task;
     const next = { ...rest, ...seen[task.issue] };
+    // Time in which it was not being worked on: waiting for the user, or with the Mac asleep.
+    if (task.settledAt && next.state !== task.state) next.idleMs = (task.idleMs ?? 0) + Date.parse(now) - Date.parse(task.settledAt);
+    else if (task.state === "running" && since > GAP_MS) next.idleMs = (task.idleMs ?? 0) + since;
     if (next.state === "running") delete next.settledAt;
     else if (next.state !== task.state) next.settledAt = now;
     return next;
   });
-  const moved = { ...batch, tasks };
+  const moved = { ...batch, tasks, seenAt: now };
   return { ...moved, stopped: reasonToStop(moved, now) };
 }
 
