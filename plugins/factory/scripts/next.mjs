@@ -5,8 +5,9 @@
 //   next.mjs start  --session <id> < batch.json    saves the batch and opens its queue in Herdr
 //   next.mjs run    <batch>                        the queue: looks every minute until it is done
 //   next.mjs tick   <batch>                        one look
-//   next.mjs status [<batch>]                      the last one if none is given
-//   next.mjs stop   [<batch>]                      starts no more. What is running goes on
+//   next.mjs status [<batch>]                      without one, the queue of this project and every other going
+//   next.mjs stop   [<batch>]                      starts no more, of this project if none is given. What is running goes on
+//   next.mjs view                                  the queue of the current project, as JSON for the side panel
 //
 // Keys of batch.json: repo, cwd (main folder), parallel, maxWaiting, permissionMode,
 // tasks [{issue, title, after: [issues]}] and, optional, model and effort.
@@ -17,30 +18,27 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join, sep } from "node:path";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
+import { CLOSING } from "./lib/catalog.mjs";
 import { gh } from "./lib/gh.mjs";
 import { openInHerdr, paneState } from "./lib/herdr.mjs";
 import { lock } from "./lib/lock.mjs";
+import { buildRuns } from "./lib/metrics.mjs";
 import { updatePanel } from "./lib/panel.mjs";
 import { dataDir } from "./lib/paths.mjs";
 import { createBatch, isFinished, stateOf, toLaunch, update } from "./lib/queue.mjs";
+import { queueOf, queuesToShow, queueView, STOPS } from "./lib/queue-view.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
 import { notify } from "./lib/timer.mjs";
 import { lastActivity } from "./lib/usage.mjs";
 
 const MINUTE = 60_000;
 const NAMES = { queued: "en cola", running: "en marcha", waiting: "te espera", merged: "fusionada", closed: "cerrada", failed: "fallida", skipped: "saltada" };
-const STOPS = {
-  user: "la has parado tú",
-  failures: "han fallado dos tareas seguidas",
-  "usage-limit": "se ha llegado al límite de uso de Claude",
-  time: "lleva más de 24 horas",
-};
 
 const root = () => join(dataDir(), "batches");
 const now = () => new Date().toISOString();
@@ -74,11 +72,6 @@ function change(id, action) {
 }
 
 const all = () => (existsSync(root()) ? readdirSync(root()).filter((id) => existsSync(pathOf(id))).map(read) : []);
-const latest = () => {
-  const batch = all().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-  if (!batch) throw new Error("there is no batch yet");
-  return batch.id;
-};
 
 function start(input, session) {
   if (!session) throw new Error("--session is required");
@@ -157,6 +150,58 @@ function summary(batch) {
       return `${NAMES[task.state].padEnd(10)} #${task.issue} ${task.title}${task.reason ? ` — ${task.reason}` : ""}${link}`;
     }),
   ].join("\n");
+}
+
+/** The main folder of the project, also from a worktree. */
+function mainFolder() {
+  const { status, stdout } = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" });
+  return status === 0 ? dirname(stdout.trim()) : process.cwd();
+}
+
+/** The tokens each model has written in a session, as of its last event. */
+function modelsOf(db, session) {
+  const rows = db
+    .prepare("SELECT * FROM events WHERE session_id = ? ORDER BY id")
+    .all(session)
+    .map((row) => ({ ...row, usage: row.usage && JSON.parse(row.usage), data: JSON.parse(row.data) }));
+  const total = {};
+  for (const run of buildRuns(rows, null, CLOSING)) {
+    for (const [model, output] of Object.entries(run.models ?? {})) total[model] = (total[model] ?? 0) + output;
+  }
+  return total;
+}
+
+/** Every batch and the main folder of the project, with links resolved so they can be compared. */
+const here = () => [all().map((item) => (existsSync(item.cwd) ? { ...item, cwd: realpathSync(item.cwd) } : item)), realpathSync(mainFolder())];
+
+const titled = (batch) => `${batch.repo} (${batch.id})\n${summary(batch)}`;
+
+function status(id) {
+  const batches = id ? [read(id)] : queuesToShow(...here());
+  if (batches.length === 0) throw new Error("there is no batch yet");
+  return batches.map(titled).join("\n\n");
+}
+
+/** Without an id, only the queue of this project: never the one of another. */
+function stop(id) {
+  if (!id) {
+    const [batches, cwd] = here();
+    const mine = queueOf(batches, cwd);
+    if (!mine || mine.finishedAt) {
+      const others = batches.filter((batch) => !batch.finishedAt).map((batch) => `${batch.repo} (${batch.id})`);
+      throw new Error(`this project has no queue going. Others going: ${others.join(", ") || "none"}`);
+    }
+    id = mine.id;
+  }
+  return titled(change(id, (batch) => ({ ...batch, stopped: batch.finishedAt ? batch.stopped : "user" })));
+}
+
+async function view() {
+  const batch = queueOf(...here());
+  if (!batch) return null;
+  const db = await openStore();
+  const models = Object.fromEntries(batch.tasks.filter((task) => task.session).map(({ session }) => [session, modelsOf(db, session)]));
+  return queueView(batch, { models, savedAt: statSync(pathOf(batch.id)).mtimeMs, now: Date.now() });
 }
 
 /** The panel of the session that started the batch, so the user sees from one place who waits for them. */
@@ -267,11 +312,13 @@ try {
   } else if (command === "tick") {
     await tick(id);
   } else if (command === "status") {
-    console.log(summary(read(id ?? latest())));
+    console.log(status(id));
+  } else if (command === "view") {
+    console.log(JSON.stringify(await view()));
   } else if (command === "stop") {
-    console.log(summary(change(id ?? latest(), (batch) => ({ ...batch, stopped: batch.finishedAt ? batch.stopped : "user" }))));
+    console.log(stop(id));
   } else {
-    throw new Error("Usage: next.mjs <start|run|tick|status|stop>");
+    throw new Error("Usage: next.mjs <start|run|tick|status|stop|view>");
   }
 } catch (error) {
   console.error(`Next error: ${error.message}`);

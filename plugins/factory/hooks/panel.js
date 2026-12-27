@@ -4,8 +4,12 @@
 // adds is the plan while the user decides on it: no skill can write at that moment.
 
 const PANE = 'factory'
+// Without a background of its own, it looks like the rest of the terminal.
+const OPEN = { id: PANE, title: 'Factory', columns: 50, backgroundColor: 'transparent' }
+const PADDING = 2
 const COMMAND = 'factory-panel'
 const EVERY_MS = 2000
+const QUEUE_EVERY_MS = 15000
 
 let session = ''
 let version // of the file last read
@@ -13,6 +17,8 @@ let state = null
 let opened = '' // session whose panel already opened by itself
 let isWaiting = false // Claude Code only lets a panel open by itself in a wide terminal
 let tab = 'summary'
+let queue = null // the tab of the project's queue: its label and its lines
+let queueReadAt = 0
 let unsaved = null // the answer to a plan, until it is written
 
 async function panelFile($) {
@@ -44,7 +50,7 @@ async function refresh($) {
 
   if (opened !== session && !state.done) {
     opened = session
-    const { isPlaced } = await $.ui.open({ id: PANE, title: 'Factory', columns: 46 })
+    const { isPlaced } = await $.ui.open(OPEN)
     isWaiting = !isPlaced
     $.ui.invalidate('ui.render')
   }
@@ -72,12 +78,28 @@ async function saveAnswer($) {
   await save($, id, data)
 }
 
+/** Asked and not remembered: closing the panel can draw it once more. */
+const isDrawn = async ($) => (await $.ui.panes()).some((pane) => pane.id === PANE && pane.isPlaced)
+
+/** The queue belongs to the project, not to the session. Looking at it starts a process: only with the panel open. */
+async function refreshQueue($) {
+  queueReadAt = await $.clock.now()
+  try {
+    const { exitCode, stdout } = await $.process.run(['node', $.plugin.root + '/scripts/next.mjs', 'view'])
+    if (exitCode !== 0) return
+    queue = JSON.parse(stdout)
+    $.ui.invalidate('ui.render')
+  } catch {
+    // it stays as it was
+  }
+}
+
 /** At the user's request it opens at any width. */
 async function openPanel($) {
   opened = session
   isWaiting = false
   $.ui.invalidate('ui.render')
-  await $.ui.open({ id: PANE, title: 'Factory', columns: 46, focus: true })
+  await $.ui.open({ ...OPEN, focus: true })
 }
 
 const planOf = ({ plan = [], at = 1 }) => {
@@ -93,18 +115,22 @@ const stepOf = (s) =>
 function summary(s) {
   const lines = []
   const section = (title, items) => {
-    if (items.length > 0) lines.push(['blank', ' '], ['title', title], ...items)
+    if (items.length > 0) lines.push(['blank', ' '], ['head', title], ...items)
   }
   const needs = s.needs ?? []
   if (needs.length > 0) lines.push(['alert', 'Te necesita'], ...needs.map((text) => ['item', '• ' + text]))
-  else lines.push(['dim', s.done ? 'Terminado: nada pendiente de ti' : 'No necesita nada de ti'])
+  else lines.push(['ok', s.done ? '✓ Terminado: nada pendiente de ti' : '✓ No necesita nada de ti'])
 
-  section(nameOf(s) || 'Sin título', [['text', stepOf(s)]])
+  lines.push(['blank', ' '], ['title', nameOf(s) || 'Sin título'], ['text', stepOf(s)])
+  if (s.last) lines.push(['dim', s.last.at + ' · ' + s.last.text])
+
   const { plan, current, done } = planOf(s)
   if (plan.length > 0) {
-    lines.push(['text', 'Plan: ' + done + ' de ' + plan.length + (done < plan.length ? ' · ' + plan[current - 1] : ' hechos')])
+    section('Plan', [
+      ['ok', '▰'.repeat(done) + '▱'.repeat(plan.length - done) + ' ' + done + ' de ' + plan.length],
+      ...(done < plan.length ? [['now', '▸ ' + plan[current - 1]]] : []),
+    ])
   }
-  if (s.last) lines.push(['dim', s.last.at + ' · ' + s.last.text])
 
   const decisions = s.decisions ?? []
   const doubtful = decisions.filter((item) => item.doubtful)
@@ -114,10 +140,30 @@ function summary(s) {
     ...sure.map((item) => ['item', '• ' + item.text]),
   ])
   section('Enlaces', [
-    ...(s.links ?? []).map((link) => ['link', link.label, link.url]),
-    ...(s.worktree ? [['dim', s.worktree]] : []),
+    ...(s.links ?? []).map((link) => ['link', '↗ ' + link.label, link.url]),
+    ...(s.worktree ? [['dim', 'Carpeta: ' + s.worktree.split('/').at(-1)]] : []),
   ])
   return lines
+}
+
+const cellsOf = (row) => row.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map((cell) => cell.trim())
+
+/** Claude Code measures a table with the whole terminal and it breaks in the panel: each row becomes a list item. */
+function withoutTables(markdown) {
+  const lines = []
+  let headers = null // of the table being read
+  let isCode = false
+  for (const line of markdown.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) isCode = !isCode
+    const isRow = !isCode && line.includes('|')
+    if (!isRow) headers = null
+    if (isRow && headers) {
+      const cells = cellsOf(line).map((cell, index) => (index > 0 && cell && headers[index] ? headers[index] + ': ' + cell : cell))
+      lines.push('- ' + cells.filter(Boolean).join(' · '))
+    } else if (isRow && /^[\s|:-]*-[\s|:-]*$/.test(line) && lines.at(-1)?.includes('|')) headers = cellsOf(lines.pop())
+    else lines.push(line)
+  }
+  return lines.join('\n')
 }
 
 /** The steps first, which say how it goes, and then the whole plan. */
@@ -129,12 +175,15 @@ function planLines(s) {
     return index + 1 === current ? ['now', '▸ ' + text] : ['item', '○ ' + text]
   })
   if (!s.planText) return steps
-  return [...steps, ...(steps.length > 0 ? [['blank', ' ']] : []), ['markdown', s.planText]]
+  return [...steps, ...(steps.length > 0 ? [['blank', ' '], ['head', 'Plan completo']] : []), ['markdown', withoutTables(s.planText)]]
 }
 
 const STYLES = {
   alert: { bold: true, color: 'warning' },
+  head: { bold: true },
   title: { bold: true },
+  ok: { color: 'success' },
+  link: { color: 'permission' },
   now: { bold: true, color: 'claude' },
   doubt: { color: 'warning' },
   dim: { dimColor: true },
@@ -151,6 +200,7 @@ export function register(on) {
     $.clock.every(EVERY_MS, async () => {
       await saveAnswer($)
       await refresh($)
+      if ((await $.clock.now()) - queueReadAt >= QUEUE_EVERY_MS && (await isDrawn($))) await refreshQueue($)
     })
     try {
       await $.command.register({ name: COMMAND, description: 'Abre el panel de factory de esta sesión', immediate: true })
@@ -162,7 +212,8 @@ export function register(on) {
 
   on('command.run', { command: COMMAND }, async ($) => {
     await refresh($)
-    if (!state) return { text: 'Esta sesión no tiene ninguna tarea de factory.' }
+    await refreshQueue($)
+    if (!state && !queue) return { text: 'Esta sesión no tiene ninguna tarea de factory, y el proyecto no tiene cola.' }
     await openPanel($)
     return {}
   })
@@ -209,40 +260,57 @@ export function register(on) {
     if (e.requestId !== PANE) return next(e)
     isWaiting = false // the terminal was widened
     const { Box, Text, Button, Link, Markdown } = $.ui.resolve(e)
-    if (!state) return Text({ dimColor: true, children: ['Esta sesión no tiene ninguna tarea de factory.'] })
+    if (!state && !queue) return Text({ dimColor: true, children: ['Esta sesión no tiene ninguna tarea de factory.'] })
 
-    const { plan, done } = planOf(state)
+    const shown = !state ? 'queue' : tab === 'queue' && !queue ? 'summary' : tab
+    const { plan, done } = planOf(state ?? {})
     const tabButton = (name, label, hotkey) =>
       Button({
         key: 'tab-' + name,
         label,
         hotkey,
         plain: true,
-        dimColor: tab !== name,
+        dimColor: shown !== name,
         onPress: () => {
           tab = name
           $.ui.invalidate('ui.render')
         },
       })
+    const width = e.props.bodyColumns - PADDING * 2
     const line = ([style, text, url]) => {
-      if (style === 'link') return Link({ href: url, label: text })
       if (style === 'markdown') return Markdown({ text })
-      return Text({ ...STYLES[style], children: [text] })
+      if (style === 'head' || style === 'alert') {
+        const rule = '─'.repeat(Math.max(0, width - text.length - 1))
+        return Box({ flexDirection: 'row', columnGap: 1, children: [Text({ ...STYLES[style], children: [text] }), Text({ dimColor: true, wrap: 'truncate', children: [rule] })] })
+      }
+      // The mark goes apart, so that a long text wraps under itself and not under the mark.
+      const [, mark, rest] = /^([•?✓▸○↗]|  ) ?(.*)$/s.exec(text) ?? [null, '', text]
+      const words = Text({ ...STYLES[style], children: [rest] })
+      const body = style === 'link' ? Link({ href: url, children: [words] }) : words
+      if (!mark) return body
+      return Box({ flexDirection: 'row', children: [Box({ width: 2, flexShrink: 0, children: [Text({ ...STYLES[style], children: [mark] })] }), Box({ flexShrink: 1, children: [body] })] })
     }
 
     return Box({
       flexDirection: 'column',
+      paddingX: PADDING,
+      paddingY: 1,
       children: [
         Box({
           flexDirection: 'row',
           columnGap: 3,
           children: [
-            tabButton('summary', 'Resumen', '1'),
-            tabButton('plan', plan.length > 0 ? 'Plan ' + done + '/' + plan.length : 'Plan', '2'),
+            ...(state
+              ? [
+                  tabButton('summary', 'Resumen', '1'),
+                  tabButton('plan', plan.length > 0 ? 'Plan ' + done + '/' + plan.length : 'Plan', '2'),
+                ]
+              : []),
+            ...(queue ? [tabButton('queue', queue.label, '3')] : []),
           ],
         }),
         Text({ children: [' '] }),
-        ...(tab === 'plan' ? planLines(state) : summary(state)).map(line),
+        ...(shown === 'queue' ? queue.lines : shown === 'plan' ? planLines(state) : summary(state)).map(line),
       ],
     })
   })

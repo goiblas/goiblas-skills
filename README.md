@@ -544,10 +544,11 @@ Todas valen en cualquiera de los dos archivos.
 
 ### Panel lateral
 
-Se abre solo al empezar una implementación o una revisión, y también al volver a una sesión que se quedó a medias. Está para que sepas dónde está todo en unos segundos. Tiene dos pestañas:
+Se abre solo al empezar una implementación o una revisión, y también al volver a una sesión que se quedó a medias. Está para que sepas dónde está todo en unos segundos. Tiene tres pestañas:
 
 - **Resumen:** qué necesita de ti, tarea, fase y ronda, por dónde va el plan, lo último que ha pasado, las decisiones con las dudosas primero, y los enlaces a la issue, la PR y la versión de prueba.
 - **Plan:** los pasos, con lo hecho y lo que falta, y debajo el plan entero. Sale desde que te pide que lo apruebes.
+- **Cola:** las tareas de `/factory:next` de este proyecto: las que te necesitan, en marcha, fusionadas y pendientes. Cada una con su PR, cuánto ha tardado sin contar lo que te ha esperado, y los modelos que ha usado. Sale en cualquier sesión del proyecto, también con `/factory-panel` en una sin tarea. Si no hay cola en marcha, enseña la última.
 
 Si lo cierras no vuelve a abrirse solo: `/factory-panel` lo abre. Con el panel cerrado, un aviso te dice cuándo te necesita.
 
@@ -796,21 +797,23 @@ Elige qué hacer ahora y lo trabaja solo. Mira las tareas abiertas con la etique
 
 **Tu sí es el permiso** para que cada tarea haga push, abra su PR y la fusione si la revisión no tiene dudas.
 
-- **Varias a la vez, sin límite de cola.** Cuando una se fusiona o se queda esperándote, entra la siguiente.
+- **Tres a la vez, sin límite de cola.** Se cambia con `--parallel` (hasta 6) o en `## Cola`. Cuando una se fusiona o se queda esperándote, entra la siguiente.
 - **Las que chocan esperan.** Si dos tocan los mismos archivos, la segunda empieza cuando la primera ha terminado.
 - **Se fusiona de una en una.** Si la rama principal ha cambiado, la PR se pone al día y se vuelve a comprobar.
 - **Las iterativas no entran.** Te las enseña aparte.
 
 **No empieza más tareas** si fallan dos seguidas, si te esperan cinco, si se acaba el límite de uso de Claude o tras 24 horas. Las que están en marcha siguen.
 
-Una notificación avisa cuando una te necesita y cuando acaba la cola. En el panel de la sesión que la lanzó salen todas las que te esperan.
+**En varios proyectos a la vez:** puedes tener una cola por repo, y cada una lleva sus propios límites. `status` enseña la de este proyecto y las que estén en marcha en otros. `stop` solo para la de este proyecto.
+
+Una notificación avisa cuando una te necesita y cuando acaba la cola. En el panel de la sesión que la lanzó salen todas las que te esperan, y en la pestaña Cola de cualquier sesión del proyecto, la lista entera.
 
 **Adaptarla a un proyecto:**
 
 ```markdown
 ## Cola
 
-- Tareas a la vez: 3
+- Tareas a la vez: 4
 - Lista para hacerse sola: etiqueta `lista`
 ```
 
@@ -969,6 +972,7 @@ plugins/factory/
   scripts/lock.mjs                  un comando cada vez en la carpeta principal
   scripts/event.mjs                 registra y lista eventos
   scripts/lib/panel.mjs             qué enseña el panel en cada momento
+  scripts/lib/queue-view.mjs        qué enseña su pestaña Cola
   scripts/lib/run.mjs               qué cuenta como duda
   scripts/lib/queue.mjs             cuándo empieza, espera o se para cada tarea
   scripts/lib/decision.mjs          reglas para fusionar

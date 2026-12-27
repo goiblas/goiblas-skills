@@ -26,7 +26,7 @@ const STATE = {
 }
 
 function stub(on, files) {
-  const seen = { opened: 0, toasts: [] as string[], clock: mock.clock(on) }
+  const seen = { opened: 0, isShown: false, toasts: [] as string[], clock: mock.clock(on) }
   mock.env(on, { HOME: '/home/me' })
   on('session.start', () => ({ cwd: '/work' }))
   on('session.id', () => ({ value: files.session ?? 's1' }))
@@ -36,8 +36,10 @@ function stub(on, files) {
   on('fs.read', () => ({ value: JSON.stringify(files.state) }))
   on('ui.open', ($, e) => {
     seen.opened += 1
+    seen.isShown = !files.isNarrow || Boolean(e.focus)
     return { value: files.isNarrow && !e.focus ? { isPlaced: false, reason: 'unasked below 144' } : { isPlaced: true } }
   })
+  on('ui.panes', () => ({ value: seen.isShown ? [{ id: 'factory', title: 'Factory', isPlaced: true }] : [] }))
   on('ui.toast', ($, e) => {
     seen.toasts.push(e.text)
     return { value: undefined }
@@ -54,22 +56,33 @@ test('shows what matters first and the plan in its own tab', async ($, on) => {
     const ui = await $.ui.mount({ ...PANE, surface })
     expect(await ui.find({ type: 'Text', text: 'No necesita nada de ti' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'Revisando la PR: arreglando · ronda 2 de 10' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: 'Plan: 1 de 3 · Resumen' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '▰▱▱ 1 de 3' })).toBeDefined()
     expect(await ui.find({ type: 'Link' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: '○ Tests' })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: 'Tests' })).toBeUndefined()
     // The doubtful decision goes before the other one.
     const drawn = JSON.stringify(await ui.drawn())
     expect(drawn.indexOf('Redondeo') < drawn.indexOf('Reutilizo')).toBe(true)
 
     await ui.press({ key: 'tab-plan' })
-    expect(await ui.find({ type: 'Text', text: '✓ Cálculo' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: '▸ Resumen' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: '○ Tests' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Cálculo' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Resumen' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Tests' })).toBeDefined()
     await ui.press({ key: 'tab-summary' })
     expect(await ui.find({ type: 'Text', text: /^Cupones en el carrito$/ })).toBeUndefined() // it carries the number
     expect(await ui.find({ type: 'Text', text: /^#42 Cupones en el carrito$/ })).toBeDefined()
     await ui.unmount()
   }
+})
+
+test('a table of the plan is drawn as a list, and code is left alone', async ($, on) => {
+  const planText = ['| Archivo | Cambio |', '|---|:--:|', '| `a.ts` | uno \\| dos |', '| `b.ts` | |', '', '```', '| x | y |', '|---|---|', '```'].join('\n')
+  stub(on, { state: { ...STATE, planText }, version: 1 })
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'tab-plan' })
+  const { text } = (await ui.find({ type: 'Markdown' })).props
+  expect(text).toBe(['- `a.ts` · Cambio: uno \\| dos', '- `b.ts`', '', '```', '| x | y |', '|---|---|', '```'].join('\n'))
+  await ui.unmount()
 })
 
 test('in a narrow terminal, one line above the prompt says how it goes and opens the panel', async ($, on) => {
@@ -177,6 +190,42 @@ test('a plan outside a factory task is left alone', async ($, on) => {
   await start($)
   await $.tool.call({ tool: 'ExitPlanMode', plan: 'x' })
   expect(runs).toBe(0)
+})
+
+test('the queue of the project has its own tab, also in a session without a task', async ($, on) => {
+  const files = { state: null as unknown, version: 1 }
+  const seen = stub(on, files)
+  let label = 'Cola 1/3'
+  let runs = 0
+  on('process.run', () => {
+    runs += 1
+    return { value: { exitCode: 0, stdout: JSON.stringify({ label, lines: [['item', '#7 Cupones'], ['link', 'PR #8 · 20 min', 'https://github.com/acme/app/pull/8']] }), stderr: '' } }
+  })
+  await start($)
+  await seen.clock.advance(60000)
+  expect(runs).toBe(0) // nobody is looking
+
+  await $.command.run({ command: 'factory-panel', args: '' })
+  expect(seen.opened).toBe(1)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ key: 'tab-summary' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: '#7 Cupones' })).toBeDefined()
+  expect(await ui.find({ type: 'Link' })).toBeDefined()
+
+  label = 'Cola 2/3'
+  await seen.clock.advance(16000)
+  expect(JSON.stringify(await ui.drawn())).toMatch(/Cola 2\/3/)
+
+  files.state = STATE
+  await seen.clock.advance(2000)
+  expect(await ui.find({ type: 'Text', text: 'No necesita nada de ti' })).toBeDefined()
+  await ui.press({ key: 'tab-queue' })
+  expect(await ui.find({ type: 'Text', text: '#7 Cupones' })).toBeDefined()
+
+  seen.isShown = false
+  const before = runs
+  await seen.clock.advance(60000)
+  expect(runs).toBe(before) // closed, although it was drawn before
 })
 
 test('a finished task does not open the panel, and /clear empties it', async ($, on) => {
