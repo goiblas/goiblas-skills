@@ -357,10 +357,10 @@ test("the phone is told by the session if it can, and by the queue if not", () =
 
 test("a queue that dies is noticed from outside, and can go on", async () => {
   const { env, id, run, log, home } = quietBatch(1);
-  const queue = spawn(process.execPath, [join(scripts, "next.mjs"), "run", id], { env, stdio: "ignore" });
-  await new Promise((done) => setTimeout(done, 1500));
+  const queue = spawn(process.execPath, [join(scripts, "next.mjs"), "run", id], { env: { ...env, FACTORY_WATCH_MS: "1500" }, stdio: "ignore" });
+  await new Promise((done) => setTimeout(done, 2500)); // it has looked at least once
+  queue.kill("SIGKILL"); // before any assertion: a queue left alive would never let the tests end
   assert.equal(log("osascript").length, 0);
-  queue.kill("SIGKILL");
   for (let i = 0; i < 100 && log("osascript").length === 0; i += 1) await new Promise((done) => setTimeout(done, 100));
   assert.match(log("osascript")[0].join(" "), /La cola se ha parado/);
   assert.match(run("next.mjs", ["resume", id]).stderr, /still going/);
