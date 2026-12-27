@@ -1,4 +1,4 @@
-// Real git repositories, with a fake gh and a fake herdr.
+// Real git repositories, with a fake gh and both fake Herdrs.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -44,10 +44,11 @@ function setup({ state = "MERGED" } = {}) {
   writeFileSync(join(bin, "gh"), `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(pr)}\nEOF\n`);
   writeFileSync(join(bin, "herdr"), `#!/bin/sh\necho "$@" >> "${home}/herdr.log"\n[ "$1" != "$HERDR_FAILS" ]\n`);
   writeFileSync(join(bin, "lsof"), `#!/bin/sh\ncat "${home}/lsof.txt" 2>/dev/null\n`);
-  for (const name of ["gh", "herdr", "lsof"]) chmodSync(join(bin, name), 0o755);
+  writeFileSync(join(bin, "herdr-app"), `#!/bin/sh\nif [ "$1" = ls ]; then cat "${home}/spaces.json"; else echo "$@" >> "${home}/herdr.log"; fi\n`);
+  for (const name of ["gh", "herdr", "herdr-app", "lsof"]) chmodSync(join(bin, name), 0o755);
 
   const run = (command, { cwd = repo, env = {} } = {}) => {
-    const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("HERDR_")));
+    const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(HERDR|HC)_/.test(key)));
     const result = spawnSync(process.execPath, [script, command, "--repo", "acme/app", "--pr", "7", "--session", "s1"], {
       cwd,
       encoding: "utf8",
@@ -56,7 +57,7 @@ function setup({ state = "MERGED" } = {}) {
     return { ...result, json: command === "clean" && result.status === 0 ? JSON.parse(result.stdout) : null };
   };
   const herdr = async () => {
-    for (let i = 0; i < 20 && !existsSync(join(home, "herdr.log")); i += 1) await sleep(50);
+    for (let i = 0; i < 100 && !existsSync(join(home, "herdr.log")); i += 1) await sleep(50);
     await sleep(100);
     return existsSync(join(home, "herdr.log")) ? readFileSync(join(home, "herdr.log"), "utf8").trim().split("\n") : [];
   };
@@ -182,4 +183,39 @@ test("closes its own Herdr pane, and nothing outside Herdr", async () => {
   assert.match(run("session").stdout, /No Herdr pane closed/);
   assert.match(run("session", { env: PANE }).stdout, /Closing the Herdr pane/);
   assert.deepEqual(await herdr(), ["pane close p1"]);
+});
+
+test("in the app it closes its own tab, or only its pane if there are more, and removes its folder", async () => {
+  const IN_APP = { HC_TERMINAL_ID: "t1" };
+  const show = (home, ...terminals) =>
+    writeFileSync(join(home, "spaces.json"), JSON.stringify({ spaces: [{ id: "s1", tabs: [{ id: "b1", terminals: terminals.map((terminal) => ({ terminal, pane: `p-${terminal}` })) }] }] }));
+
+  const alone = setup();
+  show(alone.home, "t1");
+  assert.match(alone.run("session", { env: IN_APP }).stdout, /Closing the Herdr pane/);
+  assert.deepEqual(await alone.herdr(), ['do tab.close {"id":"b1","confirmed":true}']);
+
+  const shared = setup();
+  show(shared.home, "t1", "t2");
+  shared.run("session", { env: IN_APP });
+  assert.deepEqual(await shared.herdr(), ['do pane.close {"pane":"p-t1"}']);
+
+  const hidden = setup();
+  show(hidden.home, "t2");
+  assert.match(hidden.run("session", { env: IN_APP }).stdout, /No Herdr pane closed/);
+
+  for (const dirty of [false, true]) {
+    const { home, repo, git, run, herdr } = setup();
+    show(home, "t1");
+    const own = join(home, "it's mine");
+    git(repo, "switch", "-q", "main");
+    git(repo, "worktree", "add", "-q", own, "feat/x");
+    const { json } = run("clean", { cwd: own, env: IN_APP });
+    assert.deepEqual([json.problems, json.leftForHerdr], [[], true]);
+    if (dirty) writeFileSync(join(own, "new.txt"), "not saved");
+    assert.match(run("session", { cwd: own, env: IN_APP }).stdout, /Closing the Herdr worktree/);
+    await herdr();
+    for (let i = 0; i < (dirty ? 20 : 100) && existsSync(own); i += 1) await sleep(50);
+    assert.equal(existsSync(own), dirty, "work that is not saved is never removed");
+  }
 });

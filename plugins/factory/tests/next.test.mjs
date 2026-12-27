@@ -1,4 +1,4 @@
-// The queue of tasks: its rules, and a whole batch with fake gh, herdr and transcripts.
+// The queue of tasks: its rules, and a whole batch with fake gh, Herdr and transcripts.
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -177,10 +177,13 @@ function setup() {
   };
   fake("gh", `console.log(JSON.stringify({ state: args[0] === "issue" ? (world.issues[args[2]] ?? "OPEN") : (world.prs[args[2]] ?? "OPEN") }));`);
   fake(
-    "herdr",
-    `if (args[1] === "create") { const n = fs.readFileSync(home + "/herdr.log", "utf8").split("\\n").filter((line) => line.includes('"create"')).length; console.log(JSON.stringify({ result: { root_pane: { pane_id: "p" + n } } })); }
-     if (args[1] === "get" && world.gone.includes(args[2])) process.exit(1);
-     if (args[1] === "wait") process.exit(1);`,
+    "herdr-app",
+    `const n = fs.readFileSync(home + "/herdr-app.log", "utf8").trim().split("\\n").length; console.log(JSON.stringify({ space: "s" + n, tab: "b" + n, terminal: "t" + n }));`,
+  );
+  fake(
+    "hc",
+    `if (world.gone.includes(args[1])) { console.log('{"error":{"kind":"not_found"}}'); process.exit(3); }
+     console.log(JSON.stringify({ state: "live", status: { app: "claude-code", state: world.blocked?.includes(args[1]) ? "blocked" : "working" } }));`,
   );
   fake("osascript", "");
   const env = { ...process.env, HOME: home, PATH: bin + delimiter + process.env.PATH, FACTORY_HOME: join(home, "data"), CLAUDE_CONFIG_DIR: join(home, "claude"), NODE_NO_WARNINGS: "1", FACTORY_POLL_MS: "50" };
@@ -210,7 +213,9 @@ test("a batch from the first task to the summary", () => {
   };
   const [first, second, third] = tick();
   assert.deepEqual([first.state, second.state, third.state], ["running", "running", "queued"]);
-  const commands = log("herdr").filter((args) => args[1] === "run").map((args) => args[3]);
+  const spaces = log("herdr-app").map(([, command, options]) => ({ command, ...JSON.parse(options) }));
+  assert.ok(spaces.every(({ command, focus, folder }) => command === "space.new" && focus === false && folder === "/app"));
+  const commands = spaces.map(({ argv }) => argv.at(-1));
   assert.match(commands[1], /^claude --session-id [\w-]{36} --permission-mode auto '\/factory:implement 1 --persistent --worktree'$/);
   assert.equal(commands.join().includes("hacked"), false);
 
@@ -227,7 +232,7 @@ test("a batch from the first task to the summary", () => {
   assert.match(panel.links[0].url, /pull\/12$/);
   assert.equal(log("osascript").length, 1);
 
-  set({ prs: { 12: "MERGED" }, gone: ["p4"] }); // the user merges one and the session of the other dies
+  set({ prs: { 12: "MERGED" }, gone: ["t4"] }); // the user merges one and the session of the other dies
   assert.deepEqual(tick().map((task) => task.state), ["merged", "merged", "failed"]);
   assert.match(run("next.mjs", ["status"]).stdout, /^acme\/app \(.+\)\nTerminada · fusionada: 2 · fallida: 1\n/);
   assert.match(run("event.mjs", ["list"]).stdout, /next\.finished.*"merged":2/);
@@ -306,9 +311,15 @@ test("a closed task is skipped, stop starts no more and GitHub down is not a fai
   run("next.mjs", ["tick", id]);
   assert.deepEqual(batch(id).tasks.map((task) => task.state), ["skipped", "running", "queued", "queued"]);
   assert.equal(batch(id).finishedAt, null);
-  writeFileSync(join(home, "bin", "herdr"), "#!/bin/sh\nexit 1\n");
+  const hc = join(home, "bin", "hc");
+  const working = readFileSync(hc);
+  writeFileSync(hc, "#!/bin/sh\nexit 1\n");
   assert.match(run("next.mjs", ["tick", id]).stderr, /not looked at/);
   assert.equal(batch(id).tasks[1].state, "running");
+  writeFileSync(hc, working);
+  set({ blocked: [batch(id).tasks[1].pane] });
+  run("next.mjs", ["tick", id]);
+  assert.match(batch(id).tasks[1].reason, /permiso o una respuesta/);
 });
 
 test("the queue ends by itself, and there cannot be two of the same", () => {

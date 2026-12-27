@@ -1,4 +1,4 @@
-// The queue and the timer, with fake gh, herdr and launchctl.
+// The queue and the timer, with fake gh, Herdr and launchctl.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -52,12 +52,12 @@ function setup() {
      else if (args[1].includes("/compare/")) console.log(JSON.stringify({ status: a.compare }));
      else console.log(JSON.stringify(a.deployments));`,
   );
-  fake("herdr", `if (process.env.HERDR_CLOSED) process.exit(1); if (args[0] === "workspace") console.log('{"result":{"root_pane":{"pane_id":"p9"}}}');`);
+  fake("herdr-app", `if (process.env.HERDR_CLOSED) process.exit(1); console.log('{"space":"s9","tab":"b9","terminal":"t9"}');`);
   fake("launchctl", "");
   fake("osascript", "");
   writeFileSync(join(home, "review.json"), JSON.stringify(review));
 
-  const { HERDR_ENV: _, ...inherited } = process.env;
+  const { HERDR_ENV: _, HC_TERMINAL_ID: __, ...inherited } = process.env;
   const run = (args, { env = {}, input = "" } = {}) =>
     spawnSync(process.execPath, [script, ...args], {
       encoding: "utf8",
@@ -116,7 +116,7 @@ test("waits for the deployment and then for its time", () => {
   github({ deployments: [production(1, "abc", 6)], statuses: { 1: success(5) } });
   run(["tick"]);
   assert.equal(saved().state, "waiting-time");
-  assert.deepEqual(log("herdr"), []);
+  assert.deepEqual(log("herdr-app"), []);
 
 });
 
@@ -128,10 +128,11 @@ test("opens Claude in the main folder with only the id in the command", () => {
   run(["tick"]);
   run(["tick"]);
   assert.equal(saved().state, "opened");
-  const calls = log("herdr");
-  assert.equal(calls.length, 2);
-  assert.equal(calls[0][calls[0].indexOf("--cwd") + 1], home);
-  assert.deepEqual(calls[1], ["pane", "run", "p9", `claude --permission-mode auto '/factory:followup ${ID}'`]);
+  const calls = log("herdr-app");
+  assert.equal(calls.length, 1);
+  const { folder, argv, focus } = JSON.parse(calls[0][2]);
+  assert.deepEqual([folder, focus], [home, false]);
+  assert.deepEqual(argv, ["sh", "-c", `claude --permission-mode auto '/factory:followup ${ID}'`]);
 });
 
 test("a later deployment that carries the commit counts, a preview or an older one does not", () => {

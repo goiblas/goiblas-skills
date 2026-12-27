@@ -20,7 +20,7 @@ import { parseArgs } from "node:util";
 
 import { gh } from "./lib/gh.mjs";
 import { lock } from "./lib/lock.mjs";
-import { closeHerdr } from "./lib/herdr.mjs";
+import { closeHerdr, isInHerdr } from "./lib/herdr.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
 
 function git(cwd, ...args) {
@@ -107,9 +107,9 @@ function clean(pr, number, repo) {
         git(main.path, "switch", base);
         done.push(`${main.path} vuelve a ${base}`);
       } else if (isInside(cwd, holder.path)) {
-        // This very session lives here. Herdr removes the folder when it closes the workspace.
+        // This very session lives here. closeHerdr removes the folder when it closes the session.
         git(holder.path, "switch", "--detach");
-        leftForHerdr = Boolean(process.env.HERDR_WORKSPACE_ID);
+        leftForHerdr = isInHerdr();
         if (!leftForHerdr) problems.push(`${holder.path} sigue ahí: es la carpeta de esta sesión`);
       } else {
         removeWorktree(main.path, holder.path);
