@@ -86,7 +86,7 @@ test("the time of a task leaves out what it waited for the user and the Mac asle
   const waiting = at(at(launched, 1, "running"), 2, "waiting");
   const merged = at(at(waiting, 40, "waiting"), 62, "merged");
   assert.equal(idle(merged), 60);
-  assert.match(JSON.stringify(queueView(merged, { savedAt: 0, now: 0 }).lines), /"2 min"/);
+  assert.match(JSON.stringify(queueView(merged, { savedAt: 0, now: 0 }).lines), /"  2 min"/);
   assert.equal(idle(at(at(launched, 1, "running"), 481, "running")), 480, "nobody looked for eight hours");
 });
 
@@ -103,21 +103,21 @@ test("the panel shows first who waits for the user, and what each finished task 
   assert.deepEqual(lines.slice(1), [
     ["blank", " "],
     ["alert", "Te necesitan (1)"],
-    ["item", "#2 Dos"],
-    ["dim", "La PR necesita tu respuesta"],
-    ["link", "PR #12 · 20 min", "https://github.com/acme/app/pull/12"],
+    ["item", "• #2 Dos"],
+    ["dim", "  La PR necesita tu respuesta"],
+    ["link", "  PR #12 · 20 min", "https://github.com/acme/app/pull/12"],
     ["blank", " "],
-    ["title", "En marcha (1)"],
-    ["item", "#3 Tres"],
-    ["dim", "40 min"],
+    ["head", "En marcha (1)"],
+    ["item", "• #3 Tres"],
+    ["dim", "  40 min"],
     ["blank", " "],
-    ["title", "Fusionadas (1)"],
-    ["item", "#1 Uno"],
-    ["link", "PR #11 · 1 h 35 min · Opus 5.6 + Fable 5.2", "https://github.com/acme/app/pull/11"],
+    ["head", "Fusionadas (1)"],
+    ["item", "• #1 Uno"],
+    ["link", "  PR #11 · 1 h 35 min · Opus 5.6 + Fable 5.2", "https://github.com/acme/app/pull/11"],
     ["blank", " "],
-    ["title", "Pendientes (1)"],
-    ["item", "#4 Cuatro"],
-    ["dim", "Tras #2"],
+    ["head", "Pendientes (1)"],
+    ["item", "• #4 Cuatro"],
+    ["dim", "  Tras #2"],
   ]);
   assert.equal(queueView(batch, { savedAt: now - 6 * 60_000, now }).lines[0][0], "alert", "the queue is not running");
 });
