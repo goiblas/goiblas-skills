@@ -26,8 +26,8 @@ Entrada: `$ARGUMENTS`
 
 El usuario decide una vez qué se hace. Después las sesiones trabajan solas y él salta a la que le necesita.
 
-- **`status`** → `node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" status`. Enséñalo en una tabla corta, con las que le esperan primero, y termina.
-- **`stop`** → el mismo script con `stop`. No empieza ninguna más; las que están en marcha siguen. Dilo y termina.
+- **`status`** → `node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" status`. Sale la cola de este proyecto y las que estén en marcha en otros. Enseña una tabla corta por proyecto, en ese orden, con las que le esperan primero, y termina.
+- **`stop`** → el mismo script con `stop`. Solo para la de este proyecto: di cuál. Si aquí no hay ninguna en marcha, el error lista las de otros con su identificador: enséñalas, pregunta cuál y, con su respuesta, `stop <id>`. Al pararla no empieza ninguna más; las que están en marcha siguen. Dilo y termina.
 - **Lo demás** → sigue aquí. Con números de issue, solo esas. Con `--all`, todas las abiertas y no solo las marcadas.
 
 Tres ideas mandan:

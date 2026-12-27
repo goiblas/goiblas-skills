@@ -804,6 +804,8 @@ Elige qué hacer ahora y lo trabaja solo. Mira las tareas abiertas con la etique
 
 **No empieza más tareas** si fallan dos seguidas, si te esperan cinco, si se acaba el límite de uso de Claude o tras 24 horas. Las que están en marcha siguen.
 
+**En varios proyectos a la vez:** puedes tener una cola por repo, y cada una lleva sus propios límites. `status` enseña la de este proyecto y las que estén en marcha en otros. `stop` solo para la de este proyecto.
+
 Una notificación avisa cuando una te necesita y cuando acaba la cola. En el panel de la sesión que la lanzó salen todas las que te esperan, y en la pestaña Cola de cualquier sesión del proyecto, la lista entera.
 
 **Adaptarla a un proyecto:**
