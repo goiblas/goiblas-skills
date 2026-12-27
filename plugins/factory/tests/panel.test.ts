@@ -56,17 +56,17 @@ test('shows what matters first and the plan in its own tab', async ($, on) => {
     const ui = await $.ui.mount({ ...PANE, surface })
     expect(await ui.find({ type: 'Text', text: 'No necesita nada de ti' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'Revisando la PR: arreglando · ronda 2 de 10' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: 'Plan: 1 de 3 · Resumen' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '▰▱▱ 1 de 3' })).toBeDefined()
     expect(await ui.find({ type: 'Link' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: '○ Tests' })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: 'Tests' })).toBeUndefined()
     // The doubtful decision goes before the other one.
     const drawn = JSON.stringify(await ui.drawn())
     expect(drawn.indexOf('Redondeo') < drawn.indexOf('Reutilizo')).toBe(true)
 
     await ui.press({ key: 'tab-plan' })
-    expect(await ui.find({ type: 'Text', text: '✓ Cálculo' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: '▸ Resumen' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: '○ Tests' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Cálculo' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Resumen' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Tests' })).toBeDefined()
     await ui.press({ key: 'tab-summary' })
     expect(await ui.find({ type: 'Text', text: /^Cupones en el carrito$/ })).toBeUndefined() // it carries the number
     expect(await ui.find({ type: 'Text', text: /^#42 Cupones en el carrito$/ })).toBeDefined()
