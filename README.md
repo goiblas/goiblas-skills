@@ -791,6 +791,8 @@ Necesita Playwright en el proyecto y que la app y su base de datos sean locales.
 /factory:next 42 51 47 --parallel 3
 /factory:next status
 /factory:next stop
+/factory:next resume
+/factory:next phone
 ```
 
 Elige qué hacer ahora y lo trabaja solo. Mira las tareas abiertas con la etiqueta `ready`, descarta las que no se pueden hacer sin ti y te propone una lista ordenada. Con tu sí, abre cada una en su espacio de la app de [Herdr](https://herdr.dev), con `/factory:implement --persistent`. La app tiene que estar abierta. No es lo mismo que el comando `herdr` del terminal: son dos programas y no comparten sesiones.
@@ -806,6 +808,10 @@ Elige qué hacer ahora y lo trabaja solo. Mira las tareas abiertas con la etique
 
 **En varios proyectos a la vez:** puedes tener una cola por repo, y cada una lleva sus propios límites. `status` enseña la de este proyecto y las que estén en marcha en otros. `stop` solo para la de este proyecto.
 
+**Se desatasca sola.** Si una sesión pasa 30 minutos sin avanzar, la cola le escribe que mire si ya ha terminado lo que esperaba y que siga. Si con eso no arranca, te avisa: nunca pasa más de una hora parada sin que lo sepas. No escribe a una que espera un permiso o una respuesta tuya, y el mensaje no aprueba nada. Si se cierra o se cuelga la propia cola, también te avisa, y `resume` la vuelve a abrir.
+
+**En el móvil:** `phone` activa los avisos con [ntfy](https://ntfy.sh), una app gratis y sin cuenta. Pasan por su servidor, así que llevan solo el número de la tarea y el motivo. `phone off` los quita.
+
 Una notificación avisa cuando una te necesita y cuando acaba la cola. En el panel de la sesión que la lanzó salen todas las que te esperan, y en la pestaña Cola de cualquier sesión del proyecto, la lista entera.
 
 **Adaptarla a un proyecto:**
@@ -818,7 +824,7 @@ Una notificación avisa cuando una te necesita y cuando acaba la cola. En el pan
 ```
 
 - El Mac no se duerme solo mientras hay tareas en marcha, pero con la tapa cerrada sí.
-- Si se cierra el espacio "Cola", no empieza ninguna más. El comando para seguir es `node ~/.goiblas-factory/batches/<id>/plugin/scripts/next.mjs run <id>`.
+- Si se cierra el espacio "Cola", no empieza ninguna más. Para seguir, `/factory:next resume`.
 
 ### Eventos
 

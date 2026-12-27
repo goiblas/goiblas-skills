@@ -30,15 +30,15 @@ function transcriptFiles(session) {
 }
 
 /**
- * When a message was last written in the session or its agents, in milliseconds, or null if none
- * ever was. The date of the file is not enough: Claude Code also touches it in a stopped session.
+ * When the session or its agents last wrote something, in milliseconds, or null if they never have.
+ * What others write to it does not count: a message nobody answers is not work. The date of the file is not enough: Claude Code also touches it in a stopped session.
  */
 export function lastActivity(session) {
   const files = transcriptFiles(session).map(({ path }) => ({ path, touched: statSync(path).mtimeMs }));
   let last = null;
   for (const { path, touched } of files.sort((a, b) => b.touched - a.touched)) {
     if (last !== null && touched <= last) break; // the rest are older
-    const entry = readEntries(path).findLast(({ type }) => type === "assistant" || type === "user");
+    const entry = readEntries(path).findLast((item) => item.type === "assistant" || (item.type === "user" && !isPerson(item) && !isNudge(item)));
     if (entry) last = Math.max(last ?? 0, Date.parse(entry.timestamp));
   }
   return last;
@@ -89,6 +89,16 @@ function sumUsage(entries) {
 
 const parts = (entry) => (Array.isArray(entry.message?.content) ? entry.message.content : []);
 
+const textOf = (entry) => (typeof entry.message?.content === "string" ? entry.message.content : (parts(entry)[0]?.text ?? ""));
+
+const NUDGE = "Aviso automático de la cola de factory";
+
+/** What the queue writes in a session that has gone quiet. One line, so it is pasted as it is. */
+export const nudgeText = (minutes) =>
+  `${NUDGE}, no lo escribe el usuario: llevas ${minutes} minutos sin avanzar. Mira si ya ha terminado lo que esperabas (agentes, tests o comandos en segundo plano), recoge su resultado y sigue con la tarea. Si algo se ha quedado colgado, páralo y vuelve a lanzarlo. Si aún está trabajando de verdad, espera. Este aviso no contesta ninguna pregunta ni aprueba nada: si te falta una decisión del usuario, no la tomes por él; déjala escrita y termina.`;
+
+const isNudge = (entry) => entry.type === "user" && textOf(entry).includes(NUDGE);
+
 const NOT_A_PERSON = /^(<task-notification>|<(agent|teammate|cross-session)-message|Another Claude session)/;
 
 /**
@@ -97,7 +107,8 @@ const NOT_A_PERSON = /^(<task-notification>|<(agent|teammate|cross-session)-mess
  */
 function isPerson(entry) {
   if (entry.type !== "user" || entry.isMeta || parts(entry).some((part) => part.type === "tool_result")) return false;
-  const text = typeof entry.message?.content === "string" ? entry.message.content : (parts(entry)[0]?.text ?? "");
+  if (isNudge(entry)) return false;
+  const text = textOf(entry);
   return entry.origin?.kind ? entry.origin.kind === "human" : !NOT_A_PERSON.test(text);
 }
 

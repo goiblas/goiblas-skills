@@ -7,6 +7,9 @@
 //   next.mjs tick   <batch>                        one look
 //   next.mjs status [<batch>]                      without one, the queue of this project and every other going
 //   next.mjs stop   [<batch>]                      starts no more, of this project if none is given. What is running goes on
+//   next.mjs resume [<batch>]                      opens again a queue whose space was closed
+//   next.mjs watch  <batch>                        warns if the queue dies. Started by run, outside Herdr
+//   next.mjs phone  [off]                          notifications on the phone too
 //   next.mjs view                                  the queue of the current project, as JSON for the side panel
 //
 // Keys of batch.json: repo, cwd (main folder), parallel, maxWaiting, permissionMode,
@@ -26,18 +29,21 @@ import { fileURLToPath } from "node:url";
 
 import { CLOSING } from "./lib/catalog.mjs";
 import { gh } from "./lib/gh.mjs";
-import { openInHerdr, paneState } from "./lib/herdr.mjs";
+import { openInHerdr, outsideEnv, paneState, sendToPane } from "./lib/herdr.mjs";
 import { lock } from "./lib/lock.mjs";
 import { buildRuns } from "./lib/metrics.mjs";
 import { updatePanel } from "./lib/panel.mjs";
 import { dataDir } from "./lib/paths.mjs";
-import { createBatch, isFinished, stateOf, toLaunch, update } from "./lib/queue.mjs";
+import { sendToPhone, turnOff, turnOn } from "./lib/phone.mjs";
+import { awakeSince, createBatch, isFinished, stateOf, toLaunch, update } from "./lib/queue.mjs";
 import { queueOf, queuesToShow, queueView, STOPS } from "./lib/queue-view.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
 import { notify } from "./lib/timer.mjs";
-import { lastActivity } from "./lib/usage.mjs";
+import { isAsking, lastActivity, nudgeText } from "./lib/usage.mjs";
 
 const MINUTE = 60_000;
+const TICK_LIMIT = 5 * MINUTE; // a call that never comes back must not hold the queue
+const WATCH_MS = Number(process.env.FACTORY_WATCH_MS ?? 5 * MINUTE);
 const NAMES = { queued: "en cola", running: "en marcha", waiting: "te espera", merged: "fusionada", closed: "cerrada", failed: "fallida", skipped: "saltada" };
 
 const root = () => join(dataDir(), "batches");
@@ -73,6 +79,11 @@ function change(id, action) {
 
 const all = () => (existsSync(root()) ? readdirSync(root()).filter((id) => existsSync(pathOf(id))).map(read) : []);
 
+function openQueue(batch) {
+  const script = join(root(), batch.id, "plugin", "scripts", "next.mjs").replaceAll("'", `'\\''`);
+  openInHerdr({ cwd: batch.cwd, label: `Cola · ${batch.repo.split("/")[1]}`, command: `node '${script}' run ${batch.id}` });
+}
+
 function start(input, session) {
   if (!session) throw new Error("--session is required");
   const id = `${now().slice(0, 16).replace(/[-:]/g, "").replace("T", "-")}-${randomUUID().slice(0, 4)}`;
@@ -84,9 +95,8 @@ function start(input, session) {
   const plugin = fileURLToPath(new URL("..", import.meta.url));
   const copy = join(root(), id, "plugin");
   cpSync(plugin, copy, { recursive: true, filter: (path) => !path.startsWith(join(plugin, "tests") + sep) });
-  const script = join(copy, "scripts", "next.mjs").replaceAll("'", `'\\''`);
   try {
-    openInHerdr({ cwd: batch.cwd, label: `Cola · ${batch.repo.split("/")[1]}`, command: `node '${script}' run ${id}` });
+    openQueue(batch);
   } catch (error) {
     save({ ...batch, stopped: "user", finishedAt: now() });
     throw error;
@@ -122,14 +132,21 @@ function look(batch, task, db) {
     .map(({ type, data }) => ({ type, data: JSON.parse(data) }));
   const pr = events.findLast((event) => event.data.pr && event.type.startsWith("review."))?.data.pr ?? task.pr;
   const live = pr ? JSON.parse(gh(["pr", "view", String(pr), "-R", batch.repo, "--json", "state"])).state : undefined;
-  const quiet = lastActivity(task.session);
+  const last = lastActivity(task.session);
+  const minutesSince = (ms) => (Date.now() - ms) / MINUTE;
+  const quiet = last === null ? null : minutesSince(last);
+  const awake = awakeSince(batch, now());
+  const pane = paneState(task.pane);
   return {
     ...stateOf({
       events,
       pr: live,
-      pane: paneState(task.pane),
-      quietMinutes: quiet === null ? null : (Date.now() - quiet) / MINUTE,
-      launchedMinutes: (Date.now() - Date.parse(task.launchedAt)) / MINUTE,
+      // Herdr does not always see a question. Reading the transcript is slow, so only when it is quiet.
+      pane: pane === "open" && quiet > 1 && isAsking(task.session) ? "blocked" : pane,
+      quietMinutes: quiet,
+      launchedMinutes: minutesSince(Date.parse(task.launchedAt)),
+      nudgedMinutes: task.nudgedAt ? minutesSince(Date.parse(task.nudgedAt)) : null,
+      ...(awake && { awakeMinutes: minutesSince(Date.parse(awake)) }),
     }),
     ...(pr && { pr }),
   };
@@ -182,17 +199,24 @@ function status(id) {
   return batches.map(titled).join("\n\n");
 }
 
-/** Without an id, only the queue of this project: never the one of another. */
-function stop(id) {
-  if (!id) {
-    const [batches, cwd] = here();
-    const mine = queueOf(batches, cwd);
-    if (!mine || mine.finishedAt) {
-      const others = batches.filter((batch) => !batch.finishedAt).map((batch) => `${batch.repo} (${batch.id})`);
-      throw new Error(`this project has no queue going. Others going: ${others.join(", ") || "none"}`);
-    }
-    id = mine.id;
-  }
+/** The queue going in this project: never the one of another. */
+function mine() {
+  const [batches, cwd] = here();
+  const batch = queueOf(batches, cwd);
+  if (batch && !batch.finishedAt) return batch.id;
+  const others = batches.filter((item) => !item.finishedAt).map((item) => `${item.repo} (${item.id})`);
+  throw new Error(`this project has no queue going. Others going: ${others.join(", ") || "none"}`);
+}
+
+function resume(id = mine()) {
+  const batch = read(id);
+  if (batch.finishedAt) throw new Error("that queue is over");
+  if (sinceLastLook(id) < 3 * MINUTE) throw new Error("that queue is still going");
+  openQueue(batch);
+  return titled(batch);
+}
+
+function stop(id = mine()) {
   return titled(change(id, (batch) => ({ ...batch, stopped: batch.finishedAt ? batch.stopped : "user" })));
 }
 
@@ -218,6 +242,33 @@ function showInPanel(batch) {
 
 const warn = (what, error) => console.error(`Warning: ${what}: ${error.message}`);
 
+const sinceLastLook = (id) => Date.now() - statSync(pathOf(id)).mtimeMs;
+
+/** On the Mac and, if it is on, on the phone. The phone gets no titles: it goes through a public server. */
+async function tell(title, body, phoneBody = body) {
+  notify(title, body);
+  try {
+    await sendToPhone(title, phoneBody);
+  } catch (error) {
+    warn("phone not told", error);
+  }
+}
+
+/** Tells the sessions that have gone quiet to go on. */
+function nudge(batch, seen) {
+  const tasks = batch.tasks.map((task) => {
+    if (!seen[task.issue]?.nudge) return task;
+    try {
+      sendToPane(task.pane, nudgeText(Math.round((Date.now() - lastActivity(task.session)) / MINUTE)));
+      return { ...task, nudgedAt: now(), nudges: (task.nudges ?? 0) + 1 };
+    } catch (error) {
+      warn(`#${task.issue} not nudged`, error); // the next look tries again
+      return task;
+    }
+  });
+  return { ...batch, tasks };
+}
+
 async function tick(id) {
   const db = await openStore();
   let before;
@@ -232,7 +283,8 @@ async function tick(id) {
         warn(`#${task.issue} not looked at`, error); // GitHub down is not a failed task
       }
     }
-    let next = update(current, seen, now());
+    let next = nudge(update(current, seen, now()), seen);
+    save(next); // a nudge is never sent twice, whatever happens next
     for (const task of toLaunch(next)) {
       try {
         const launched = launch(next, task);
@@ -252,10 +304,10 @@ async function tick(id) {
   }
   for (const task of batch.tasks) {
     const was = before.tasks.find((item) => item.issue === task.issue).state;
-    if (task.state !== was && ["waiting", "failed"].includes(task.state)) notify(`#${task.issue} te necesita`, `${task.title}. ${task.reason}`);
+    if (task.state !== was && ["waiting", "failed"].includes(task.state)) await tell(`#${task.issue} te necesita`, `${task.title}. ${task.reason}`, task.reason);
   }
   if (batch.finishedAt && !before.finishedAt) {
-    notify("Cola terminada", `${countOf(batch, "merged")} fusionadas, ${countOf(batch, "waiting")} te esperan, ${countOf(batch, "failed")} fallidas`);
+    await tell("Cola terminada", `${countOf(batch, "merged")} fusionadas, ${countOf(batch, "waiting")} te esperan, ${countOf(batch, "failed")} fallidas`);
     try {
       recordEvent(db, {
         type: "next.finished",
@@ -266,6 +318,8 @@ async function tick(id) {
           parallel: batch.parallel,
           ...Object.fromEntries(["merged", "waiting", "failed", "queued"].map((state) => [state, countOf(batch, state)])),
           stopped: batch.stopped ?? "none",
+          nudged: batch.tasks.filter((task) => task.nudges).length,
+          nudgedMerged: batch.tasks.filter((task) => task.nudges && task.state === "merged").length,
           hours: Number(((Date.now() - Date.parse(batch.createdAt)) / 3_600_000).toFixed(1)),
         },
       });
@@ -280,10 +334,12 @@ async function run(id) {
   const release = lock(`queue-${id}`, 0); // two queues would start the same task twice
   process.on("SIGINT", () => (release(), process.exit(130)));
   process.on("SIGHUP", () => (release(), process.exit(129)));
+  // Outside this terminal, so it goes on when the space of the queue is closed.
+  spawn(process.execPath, [fileURLToPath(import.meta.url), "watch", id], { cwd: "/", env: outsideEnv(), detached: true, stdio: "ignore" }).unref();
   let shown = "";
   for (;;) {
     // In another process: each look reads the transcripts again, and an error does not end the queue.
-    const { status, stderr } = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "tick", id], { encoding: "utf8" });
+    const { status, stderr } = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "tick", id], { encoding: "utf8", timeout: TICK_LIMIT });
     if (stderr) console.error(stderr.trim());
     const batch = read(id);
     const text = summary(batch);
@@ -301,6 +357,36 @@ async function run(id) {
   release();
 }
 
+/** A dead queue tells nobody. This looks from outside if it still saves the batch, as it does every minute. */
+async function watch(id) {
+  const release = lock(`watch-${id}`, 0);
+  let last = Date.now();
+  for (;;) {
+    await sleep(WATCH_MS);
+    const slept = Date.now() - last > 2 * WATCH_MS; // the queue needs its time to wake up too
+    last = Date.now();
+    const batch = read(id);
+    if (batch.finishedAt) break;
+    if (slept || sinceLastLook(id) < 2 * WATCH_MS) continue;
+    if (batch.stopped !== "user" || countOf(batch, "running") > 0) {
+      const what = "Nadie vigila sus tareas ni empieza otras. Para seguir: /factory:next resume";
+      await tell("La cola se ha parado", `${batch.repo.split("/")[1]}. ${what}`, what);
+    }
+    break;
+  }
+  release();
+}
+
+async function phone(off) {
+  if (off) {
+    turnOff();
+    return "Phone off";
+  }
+  const topic = turnOn();
+  await sendToPhone("Avisos de la cola", "Así te llegarán los avisos.");
+  return `Phone on. Topic: ${topic}`;
+}
+
 try {
   const { positionals, values } = parseArgs({ allowPositionals: true, options: { session: { type: "string" } } });
   const [command, id] = positionals;
@@ -313,12 +399,18 @@ try {
     await tick(id);
   } else if (command === "status") {
     console.log(status(id));
+  } else if (command === "resume") {
+    console.log(resume(id));
+  } else if (command === "watch") {
+    await watch(id);
+  } else if (command === "phone") {
+    console.log(await phone(id === "off"));
   } else if (command === "view") {
     console.log(JSON.stringify(await view()));
   } else if (command === "stop") {
     console.log(stop(id));
   } else {
-    throw new Error("Usage: next.mjs <start|run|tick|status|stop|view>");
+    throw new Error("Usage: next.mjs <start|run|tick|status|stop|resume|watch|phone|view>");
   }
 } catch (error) {
   console.error(`Next error: ${error.message}`);

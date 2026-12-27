@@ -119,10 +119,12 @@ export const EVENTS = {
   // `removed` and `added` are what the user changed in the proposal: it says if tasks are well chosen.
   "next.queued": { phase: "next", keys: ["proposed", "tasks", "removed", "added", "withUser", "notReady", "parallel"] },
   "next.discarded": { phase: "next", keys: ["reason", "ready"] },
-  // Written by the queue when it ends. Says if the limits are the right ones.
+  // Written by the queue when it ends. Says if the limits are the right ones. `nudged` are the tasks
+  // that went quiet and were told to go on, and `nudgedMerged` how many of them got there: if few do,
+  // the nudge is not worth it, and if there are many, a skill leaves its work halfway.
   "next.finished": {
     phase: "next",
-    keys: ["tasks", "parallel", "merged", "waiting", "failed", "queued", "stopped", "hours"],
+    keys: ["tasks", "parallel", "merged", "waiting", "failed", "queued", "stopped", "hours", "nudged", "nudgedMerged"],
   },
 
   "retro.started": { phase: "retro", keys: ["weeks"] },
