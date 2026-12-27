@@ -2,14 +2,14 @@
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { queueOf, queuesToShow, queueView } from "../scripts/lib/queue-view.mjs";
-import { createBatch, isFinished, stateOf, toLaunch, update } from "../scripts/lib/queue.mjs";
+import { awakeSince, createBatch, isFinished, stateOf, toLaunch, update } from "../scripts/lib/queue.mjs";
 
 const scripts = fileURLToPath(new URL("../scripts", import.meta.url));
 const NOW = "2026-01-01T10:00:00.000Z";
@@ -140,6 +140,41 @@ test("status shows the queue of the project first, and every other one going", (
   assert.deepEqual(ids([], "/app"), []);
 });
 
+test("a quiet session gets a nudge first, and the user knows within the hour", () => {
+  const look = (changes) => stateOf({ events: [], pr: "OPEN", pane: "open", quietMinutes: 31, launchedMinutes: 300, ...changes });
+  assert.deepEqual(look({ quietMinutes: 29 }), { state: "running" });
+  assert.deepEqual(look({}), { state: "running", nudge: true });
+  assert.equal(look({ nudgedMinutes: 5, quietMinutes: 36 }).nudge, undefined, "it has its time to answer");
+  assert.equal(look({ nudgedMinutes: 11, quietMinutes: 42 }).state, "waiting");
+  assert.equal(look({ nudgedMinutes: 11, quietMinutes: 42, pr: undefined }).state, "failed");
+  assert.equal(look({ nudgedMinutes: 15, quietMinutes: 14 }).state, "running");
+  assert.equal(look({ nudgedMinutes: 22, quietMinutes: 21 }).state, "waiting", "it only answered the nudge");
+  assert.equal(look({ nudgedMinutes: 90, quietMinutes: 31 }).nudge, true, "it did go on, so it can have another one");
+  assert.equal(look({ quietMinutes: 46 }).state, "waiting", "the nudge could not be sent");
+
+  const broken = [{ type: "run.interrupted", data: { cause: "server-error" } }];
+  assert.equal(look({ events: broken, quietMinutes: 6 }).nudge, true);
+
+  for (const waits of [
+    { pane: "blocked" },
+    { events: [{ type: "review.decided", data: { outcome: "human-review" } }] },
+    { events: [{ type: "implement.finished", data: { stop: "blocked" } }] },
+    { events: [{ type: "run.interrupted", data: { cause: "rate-limit" } }] },
+  ]) {
+    assert.equal(look(waits).state, "waiting");
+    assert.equal(look(waits).nudge, undefined, "nobody answers for the user");
+  }
+});
+
+test("the time with the Mac asleep is not time without working", () => {
+  const batch = see(create(), { 1: { state: "running" } });
+  assert.equal(awakeSince(batch, later(2)), null);
+  assert.equal(awakeSince(batch, later(400)), later(400));
+  const woken = update(batch, {}, later(400));
+  assert.equal(awakeSince(woken, later(401)), later(400));
+  assert.deepEqual(stateOf({ events: [], pane: "open", quietMinutes: 400, launchedMinutes: 500, awakeMinutes: 1 }), { state: "running" });
+});
+
 test("a research ends without a PR, and it is not a failure", () => {
   const events = [{ type: "implement.finished", data: { taskType: "research", stop: "clean" } }];
   const look = (pane) => stateOf({ events, pane, quietMinutes: 90, launchedMinutes: 120 }).state;
@@ -185,8 +220,12 @@ function setup() {
     `if (world.gone.includes(args[1])) { console.log('{"error":{"kind":"not_found"}}'); process.exit(3); }
      console.log(JSON.stringify({ state: "live", status: { app: "claude-code", state: world.blocked?.includes(args[1]) ? "blocked" : "working" } }));`,
   );
+  writeFileSync(
+    join(bin, "hc"),
+    readFileSync(join(bin, "hc"), "utf8") + '\nif (args[0] === "send" && world.refuses) { console.error("t1 is blocked"); process.exit(9); }',
+  );
   fake("osascript", "");
-  const env = { ...process.env, HOME: home, PATH: bin + delimiter + process.env.PATH, FACTORY_HOME: join(home, "data"), CLAUDE_CONFIG_DIR: join(home, "claude"), NODE_NO_WARNINGS: "1", FACTORY_POLL_MS: "50" };
+  const env = { ...process.env, HOME: home, PATH: bin + delimiter + process.env.PATH, FACTORY_HOME: join(home, "data"), CLAUDE_CONFIG_DIR: join(home, "claude"), NODE_NO_WARNINGS: "1", FACTORY_POLL_MS: "50", FACTORY_WATCH_MS: "200", FACTORY_PUSH_SECONDS: "0" };
   const run = (script, args, text = "") => spawnSync(process.execPath, [join(scripts, script), ...args], { encoding: "utf8", input: text, env });
   const log = (name) => (existsSync(join(home, `${name}.log`)) ? readFileSync(join(home, `${name}.log`), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
   const batch = (id) => JSON.parse(readFileSync(join(home, "data", "batches", id, "batch.json"), "utf8"));
@@ -216,7 +255,7 @@ test("a batch from the first task to the summary", () => {
   const spaces = log("herdr-app").map(([, command, options]) => ({ command, ...JSON.parse(options) }));
   assert.ok(spaces.every(({ command, focus, folder }) => command === "space.new" && focus === false && folder === "/app"));
   const commands = spaces.map(({ argv }) => argv.at(-1));
-  assert.match(commands[1], /^claude --session-id [\w-]{36} --permission-mode auto '\/factory:implement 1 --persistent --worktree'$/);
+  assert.match(commands[1], /^claude --session-id [\w-]{36} --permission-mode auto --remote-control 'app #1' --append-system-prompt '[^']+' '\/factory:implement 1 --persistent --worktree'$/);
   assert.equal(commands.join().includes("hacked"), false);
 
   works(first.session);
@@ -253,6 +292,82 @@ test("a stopped session is noticed although its file has just been touched", () 
   assert.equal(batch(id).tasks[0].state, "waiting");
   assert.match(batch(id).tasks[0].reason, /45 minutos/);
   assert.equal(batch(id).tasks[1].state, "running", "its agent is working");
+});
+
+/** A batch with its first task quiet for that long. */
+function quietBatch(minutes) {
+  const world = setup();
+  const id = world.run("next.mjs", ["start", "--session", "main"], JSON.stringify(input({ parallel: 1, tasks: [{ issue: 1, title: "Secreto" }] }))).stdout.match(/Queue (\S+)/)[1];
+  world.run("next.mjs", ["tick", id]);
+  const { session } = world.batch(id).tasks[0];
+  world.works(session, 1000, minutes);
+  world.record(session, "review.started", { pr: 11 });
+  const transcript = join(world.home, "claude", "projects", "-app", `${session}.jsonl`);
+  const write = (entry) => writeFileSync(transcript, `\n${JSON.stringify({ timestamp: new Date().toISOString(), ...entry })}`, { flag: "a" });
+  const sent = () => world.log("hc").filter(([command]) => command === "send");
+  return { ...world, id, write, sent, task: () => world.batch(id).tasks[0] };
+}
+
+test("the nudge is sent once, and it does not count as work", () => {
+  const { id, run, sent, task, write, log } = quietBatch(31);
+  run("next.mjs", ["tick", id]);
+  assert.equal(sent().length, 1);
+  const [, pane, text] = sent()[0];
+  assert.equal(pane, task().pane);
+  assert.match(text, /^Aviso automático de la cola de factory.*31 minutos/);
+  assert.equal(text.includes("\n"), false);
+  write({ type: "user", message: { content: text } });
+  run("next.mjs", ["tick", id]);
+  assert.deepEqual([sent().length, task().state, task().nudges, task().nudge], [1, "running", 1, undefined]);
+  assert.equal(log("osascript").length, 0);
+});
+
+test("a question is never answered with a nudge, and one that cannot be sent is tried again", () => {
+  const asking = quietBatch(31);
+  asking.write({ type: "assistant", timestamp: new Date(Date.now() - 31 * 60_000).toISOString(), message: { id: "q", content: [{ type: "tool_use", id: "1", name: "AskUserQuestion" }] } });
+  asking.run("next.mjs", ["tick", asking.id]);
+  assert.deepEqual([asking.sent().length, asking.task().state], [0, "waiting"]);
+
+  const refused = quietBatch(31);
+  refused.set({ refuses: true });
+  assert.match(refused.run("next.mjs", ["tick", refused.id]).stderr, /not nudged.*blocked/);
+  assert.deepEqual([refused.task().state, refused.task().nudgedAt], ["running", undefined]);
+  refused.set({});
+  refused.run("next.mjs", ["tick", refused.id]);
+  assert.equal(refused.task().nudges, 1);
+});
+
+test("the phone is told by the session if it can, and by the queue if not", () => {
+  const notices = (world) => world.log("herdr-app").filter(([, command]) => command === "space.new").map(([, , options]) => JSON.parse(options).argv.at(-1)).filter((command) => command.includes("PushNotification --allowedTools"));
+
+  const stuck = quietBatch(50);
+  stuck.run("next.mjs", ["tick", stuck.id]);
+  assert.equal(stuck.log("osascript").length, 2);
+  const [needs, over] = notices(stuck);
+  assert.match(needs, /^CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK=1 claude --remote-control 'Aviso · app' .*: app: #1 te necesita\. Lleva más de 45 minutos sin avanzar'$/);
+  assert.match(over, /app: cola terminada\. 0 fusionadas, 1 te esperan, 0 fallidas'$/);
+  assert.equal([needs, over].join().includes("Secreto"), false, "the title of a task never goes through a shell");
+
+  const asked = quietBatch(1);
+  asked.record(asked.task().session, "review.decided", { pr: 11, outcome: "confirm" });
+  asked.run("next.mjs", ["tick", asked.id]);
+  assert.equal(asked.task().state, "waiting");
+  assert.equal(notices(asked).some((command) => command.includes("te necesita")), false);
+});
+
+test("a queue that dies is noticed from outside, and can go on", async () => {
+  const { env, id, run, log, home } = quietBatch(1);
+  const queue = spawn(process.execPath, [join(scripts, "next.mjs"), "run", id], { env: { ...env, FACTORY_WATCH_MS: "1500" }, stdio: "ignore" });
+  await new Promise((done) => setTimeout(done, 2500)); // it has looked at least once
+  queue.kill("SIGKILL"); // before any assertion: a queue left alive would never let the tests end
+  assert.equal(log("osascript").length, 0);
+  for (let i = 0; i < 100 && log("osascript").length === 0; i += 1) await new Promise((done) => setTimeout(done, 100));
+  assert.match(log("osascript")[0].join(" "), /La cola se ha parado/);
+  assert.match(run("next.mjs", ["resume", id]).stderr, /still going/);
+  const file = join(home, "data", "batches", id, "batch.json");
+  utimesSync(file, new Date(), new Date(Date.now() - 10 * 60_000));
+  assert.match(run("next.mjs", ["resume", id]).stdout, /^acme\/app/);
+  assert.match(log("herdr-app").at(-1).join(" "), new RegExp(`run ${id}`));
 });
 
 test("the queue is seen from any folder of the project, and from no other", () => {

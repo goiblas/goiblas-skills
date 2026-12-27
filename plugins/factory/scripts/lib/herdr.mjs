@@ -70,9 +70,7 @@ export function closeHerdr() {
   // The app does not remove folders. Without --force, git leaves one with changes where it is.
   else steps.push(`${quote(place.close)} && sleep ${quote([delay])} && ${quote(["git", `--git-dir=${common}`, "worktree", "remove", folder])}`);
 
-  // Without the variables of hc, so it does not take this for part of the terminal it is ending.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("HC_")));
-  spawn("sh", ["-c", steps.join("; ")], { cwd: "/", env, detached: true, stdio: "ignore" }).unref();
+  spawn("sh", ["-c", steps.join("; ")], { cwd: "/", env: outsideEnv(), detached: true, stdio: "ignore" }).unref();
   return linked ? "worktree" : "pane";
 }
 
@@ -89,9 +87,32 @@ export function paneState(terminal) {
   return found.status?.state === "blocked" ? "blocked" : "open";
 }
 
+/** This environment without the variables of hc, so it does not take a process for part of the terminal that starts it. */
+export const outsideEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("HC_")));
+
+/**
+ * Writes a message in a session and sends it. hc refuses if Claude waits for a permission or an
+ * answer, so it can never answer for the user. It holds a message for up to a minute while someone
+ * is typing: this gives up before, and hc then drops it, instead of sending what they had half written.
+ */
+export function sendToPane(terminal, text) {
+  const { status, stdout, stderr, error } = spawnSync("hc", ["send", terminal, text], { encoding: "utf8", timeout: 45_000, env: outsideEnv() });
+  if (error) throw error;
+  if (status !== 0) throw new Error(`hc send: ${(stderr || stdout).trim()}`);
+}
+
+/** The same for a session that is only needed for a moment: its space closes by itself. */
+export function openForAMoment({ seconds, ...options }) {
+  const { tab } = openSpace(options);
+  const script = 'sleep "$1"; herdr-app do tab.close "$2"';
+  spawn("sh", ["-c", script, "sh", String(seconds), JSON.stringify({ id: tab, confirmed: true })], { cwd: "/", env: outsideEnv(), detached: true, stdio: "ignore" }).unref();
+}
+
 /** Opens a space in `cwd` without taking the user to it, runs a command in it and returns its terminal. Works from outside Herdr if its window is open. */
-export function openInHerdr({ cwd, label, command }) {
-  const { terminal } = app("do", "space.new", JSON.stringify({ name: label, folder: cwd, argv: ["sh", "-c", command], machine: "", focus: false }));
-  if (!terminal) throw new Error("herdr-app did not say which terminal it opened");
-  return terminal;
+export const openInHerdr = (options) => openSpace(options).terminal;
+
+function openSpace({ cwd, label, command }) {
+  const opened = app("do", "space.new", JSON.stringify({ name: label, folder: cwd, argv: ["sh", "-c", command], machine: "", focus: false }));
+  if (!opened.terminal) throw new Error("herdr-app did not say which terminal it opened");
+  return opened;
 }

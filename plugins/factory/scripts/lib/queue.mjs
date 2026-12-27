@@ -9,6 +9,13 @@ const MAX_FAILURES = 2; // in a row: the cause is probably the same
 const MAX_HOURS = 24;
 const GAP_MS = 5 * 60_000; // it looks every minute: after this long, the Mac was asleep
 
+const QUIET = 30; // minutes without a word before the nudge
+const QUIET_AFTER_ERROR = 5; // it broke off halfway: nothing is running that could wake it up
+const UNANSWERED = 10; // minutes given to a nudge
+const QUIET_AGAIN = 20; // it answered the nudge and went quiet once more
+const TOO_LONG = 45; // the nudge could not be sent. All of these leave the user knowing within the hour
+const BACK_TO_WORK = 15; // working this long after a nudge earns another one
+
 const isIn = (list, text) => typeof text === "string" && list.test(text);
 
 /** Checks what the skill proposes and returns the batch ready to be saved. */
@@ -58,9 +65,13 @@ export function createBatch(input, { id, session, now }) {
  * The state of a launched task, from what is known of its session.
  * `events` are its events in order, `pr` is the live state of its PR, `pane` is gone, blocked or
  * open, and `quietMinutes` is how long nothing has been written in its transcripts, or null if
- * there are none yet.
+ * there are none yet. `nudgedMinutes` is how long ago the last nudge was sent, or null, and
+ * `awakeMinutes` how long the queue has been looking without a break: asleep, nobody moves.
+ *
+ * `silent` says that the session cannot tell the user by itself.
+ * With `nudge` in the result, the session has to be told to go on before the user is.
  */
-export function stateOf({ events, pr, pane, quietMinutes, launchedMinutes }) {
+export function stateOf({ events, pr, pane, quietMinutes, launchedMinutes, nudgedMinutes = null, awakeMinutes = Infinity }) {
   const is = (type) => events.some((event) => event.type === type);
   if (pr === "MERGED" || is("review.merged")) return { state: "merged" };
   if (pr === "CLOSED" || is("review.closed")) return { state: "closed" };
@@ -72,20 +83,36 @@ export function stateOf({ events, pr, pane, quietMinutes, launchedMinutes }) {
 
   // With a PR there is something for the user to look at. Without it, the work is lost.
   const stopped = (reason) => ({ state: pr ? "waiting" : "failed", reason });
-  if (pane === "gone") return stopped("La sesión se ha cerrado");
+  const silent = (reason) => ({ ...stopped(reason), silent: true });
+  if (pane === "gone") return silent("La sesión se ha cerrado");
   if (pane === "blocked") return { state: "waiting", reason: "Espera un permiso o una respuesta" };
-  if (quietMinutes === null) return launchedMinutes > 10 ? stopped("No ha arrancado") : { state: "running" };
+  if (quietMinutes === null) return launchedMinutes > 10 ? silent("No ha arrancado") : { state: "running" };
 
   const last = events.findLast((event) => ["review.decided", "review.corrected", "review.round", "review.started"].includes(event.type));
   if (last?.type === "review.decided" && last.data.outcome !== "merge") return { state: "waiting", reason: "La PR necesita tu respuesta" };
   const interrupted = events.at(-1)?.type === "run.interrupted" ? events.at(-1).data.cause : null;
   if (["rate-limit", "account"].includes(interrupted) && quietMinutes > 5) {
-    return { state: "waiting", reason: "Parada por el límite de uso o la cuenta", usageLimit: true };
+    return { state: "waiting", reason: "Parada por el límite de uso o la cuenta", usageLimit: true, silent: true };
   }
   const finished = events.at(-1)?.type === "implement.finished" ? events.at(-1).data.stop : null;
-  if (finished === "blocked" && !pr && quietMinutes > 5) return stopped("No se ha podido hacer: lee el motivo en su chat");
-  if (quietMinutes > 45) return stopped("Lleva más de 45 minutos sin avanzar");
-  return { state: "running" };
+  if (finished === "blocked" && quietMinutes > 5) return stopped("No se ha podido hacer: lee el motivo en su chat");
+
+  const quiet = Math.min(quietMinutes, awakeMinutes);
+  if (quiet > TOO_LONG) return silent("Lleva más de 45 minutos sin avanzar");
+  if (nudgedMinutes !== null && nudgedMinutes - quietMinutes < BACK_TO_WORK) {
+    const answered = quietMinutes < nudgedMinutes;
+    return (answered ? quiet > QUIET_AGAIN : Math.min(nudgedMinutes, awakeMinutes) > UNANSWERED)
+      ? silent("Se ha parado, y con un empujón no sigue")
+      : { state: "running" };
+  }
+  const limit = ["server-error", "max-output"].includes(interrupted) ? QUIET_AFTER_ERROR : QUIET;
+  return { state: "running", ...(quiet > limit && { nudge: true }) };
+}
+
+/** Since when the queue has been looking without a break, or null if it always has. */
+export function awakeSince(batch, now) {
+  const slept = batch.seenAt && Date.parse(now) - Date.parse(batch.seenAt) > GAP_MS;
+  return slept ? now : (batch.awakeSince ?? null);
 }
 
 /** Why no more tasks can start, or null. */
@@ -103,8 +130,9 @@ export function update(batch, seen, now) {
   const since = Date.parse(now) - Date.parse(batch.seenAt ?? now);
   const tasks = batch.tasks.map((task) => {
     if (!seen[task.issue] || FINAL.includes(task.state)) return task;
-    const { reason: _, usageLimit: __, ...rest } = task;
-    const next = { ...rest, ...seen[task.issue] };
+    const { reason: _, usageLimit: __, silent: ____, ...rest } = task;
+    const { nudge: ___, ...found } = seen[task.issue];
+    const next = { ...rest, ...found };
     // Time in which it was not being worked on: waiting for the user, or with the Mac asleep.
     if (task.settledAt && next.state !== task.state) next.idleMs = (task.idleMs ?? 0) + Date.parse(now) - Date.parse(task.settledAt);
     else if (task.state === "running" && since > GAP_MS) next.idleMs = (task.idleMs ?? 0) + since;
@@ -112,7 +140,7 @@ export function update(batch, seen, now) {
     else if (next.state !== task.state) next.settledAt = now;
     return next;
   });
-  const moved = { ...batch, tasks, seenAt: now };
+  const moved = { ...batch, tasks, seenAt: now, awakeSince: awakeSince(batch, now) };
   return { ...moved, stopped: reasonToStop(moved, now) };
 }
 
