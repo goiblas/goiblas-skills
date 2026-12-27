@@ -726,7 +726,7 @@ Después, en la carpeta principal:
 
 Lanza las revisiones que tienen que esperar a producción: rendimiento, errores nuevos, un trabajo programado. El revisor decide qué mirar y cuántos minutos después. Lo normal es que una PR no deje ninguna.
 
-**El temporizador** es un LaunchAgent de macOS. Cada 5 minutos mira en GitHub si el commit ya está desplegado, sin gastar tokens. Cuando toca, abre Claude en un espacio nuevo de Herdr, en la carpeta principal del proyecto y en modo automático, porque lo normal es que no estés delante. Hay que instalarlo una vez con `install`. Sin él, el resto del flujo funciona igual y las revisiones quedan escritas en la PR.
+**El temporizador** es un LaunchAgent de macOS. Cada 5 minutos mira en GitHub si el commit ya está desplegado, sin gastar tokens. Cuando toca, abre Claude en un espacio nuevo de la app de Herdr, en la carpeta principal del proyecto y en modo automático, porque lo normal es que no estés delante. Hay que instalarlo una vez con `install`. Sin él, el resto del flujo funciona igual y las revisiones quedan escritas en la PR.
 
 - **Va bien** → lo comenta en la PR y cierra el espacio.
 - **Va mal** → lo comenta, crea una tarea con lo medido y deja la sesión abierta. No arregla ni revierte nada.
@@ -792,7 +792,7 @@ Necesita Playwright en el proyecto y que la app y su base de datos sean locales.
 /factory:next stop
 ```
 
-Elige qué hacer ahora y lo trabaja solo. Mira las tareas abiertas con la etiqueta `ready`, descarta las que no se pueden hacer sin ti y te propone una lista ordenada. Con tu sí, abre cada una en su espacio de [Herdr](https://herdr.dev), con `/factory:implement --persistent`.
+Elige qué hacer ahora y lo trabaja solo. Mira las tareas abiertas con la etiqueta `ready`, descarta las que no se pueden hacer sin ti y te propone una lista ordenada. Con tu sí, abre cada una en su espacio de la app de [Herdr](https://herdr.dev), con `/factory:implement --persistent`. La app tiene que estar abierta. No es lo mismo que el comando `herdr` del terminal: son dos programas y no comparten sesiones.
 
 **Tu sí es el permiso** para que cada tarea haga push, abra su PR y la fusione si la revisión no tiene dudas.
 

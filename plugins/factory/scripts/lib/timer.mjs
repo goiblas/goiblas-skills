@@ -29,9 +29,8 @@ function findNode() {
 
 function plist() {
   const log = escape(join(dataDir(), "timer.log"));
-  // launchd starts with almost no PATH: gh, herdr, claude and git would not be found.
+  // launchd starts with almost no PATH: gh, herdr-app, claude and git would not be found.
   const env = { PATH: process.env.PATH, FACTORY_HOME: dataDir() };
-  if (process.env.HERDR_SESSION) env.HERDR_SESSION = process.env.HERDR_SESSION;
   const variables = Object.entries(env).map(([key, value]) => `    <key>${key}</key><string>${escape(value)}</string>`);
   const args = [findNode(), join(copy(), "followup.mjs"), "tick"].map((item) => `    <string>${escape(item)}</string>`);
   return `<?xml version="1.0" encoding="UTF-8"?>
