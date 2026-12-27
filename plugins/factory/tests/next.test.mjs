@@ -2,7 +2,6 @@
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { createServer } from "node:http";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -226,7 +225,7 @@ function setup() {
     readFileSync(join(bin, "hc"), "utf8") + '\nif (args[0] === "send" && world.refuses) { console.error("t1 is blocked"); process.exit(9); }',
   );
   fake("osascript", "");
-  const env = { ...process.env, HOME: home, PATH: bin + delimiter + process.env.PATH, FACTORY_HOME: join(home, "data"), CLAUDE_CONFIG_DIR: join(home, "claude"), NODE_NO_WARNINGS: "1", FACTORY_POLL_MS: "50", FACTORY_WATCH_MS: "200" };
+  const env = { ...process.env, HOME: home, PATH: bin + delimiter + process.env.PATH, FACTORY_HOME: join(home, "data"), CLAUDE_CONFIG_DIR: join(home, "claude"), NODE_NO_WARNINGS: "1", FACTORY_POLL_MS: "50", FACTORY_WATCH_MS: "200", FACTORY_PUSH_SECONDS: "0" };
   const run = (script, args, text = "") => spawnSync(process.execPath, [join(scripts, script), ...args], { encoding: "utf8", input: text, env });
   const log = (name) => (existsSync(join(home, `${name}.log`)) ? readFileSync(join(home, `${name}.log`), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
   const batch = (id) => JSON.parse(readFileSync(join(home, "data", "batches", id, "batch.json"), "utf8"));
@@ -256,7 +255,7 @@ test("a batch from the first task to the summary", () => {
   const spaces = log("herdr-app").map(([, command, options]) => ({ command, ...JSON.parse(options) }));
   assert.ok(spaces.every(({ command, focus, folder }) => command === "space.new" && focus === false && folder === "/app"));
   const commands = spaces.map(({ argv }) => argv.at(-1));
-  assert.match(commands[1], /^claude --session-id [\w-]{36} --permission-mode auto '\/factory:implement 1 --persistent --worktree'$/);
+  assert.match(commands[1], /^claude --session-id [\w-]{36} --permission-mode auto --remote-control 'app #1' --append-system-prompt '[^']+' '\/factory:implement 1 --persistent --worktree'$/);
   assert.equal(commands.join().includes("hacked"), false);
 
   works(first.session);
@@ -338,34 +337,22 @@ test("a question is never answered with a nudge, and one that cannot be sent is 
   assert.equal(refused.task().nudges, 1);
 });
 
-test("the phone gets the number and the reason, never the title, and only if it is on", async () => {
-  const got = [];
-  const server = createServer((request, response) => {
-    let body = "";
-    request.on("data", (part) => (body += part)).on("end", () => (got.push(JSON.parse(body)), response.end()));
-  });
-  await new Promise((done) => server.listen(0, "127.0.0.1", done));
-  try {
-    const { env, id } = quietBatch(50);
-    const next = (...args) =>
-      new Promise((done) => {
-        const child = spawn(process.execPath, [join(scripts, "next.mjs"), ...args], { env: { ...env, FACTORY_NTFY_URL: `http://127.0.0.1:${server.address().port}/` } });
-        let out = "";
-        child.stdout.on("data", (part) => (out += part));
-        child.on("close", () => done(out));
-      });
-    const topic = (await next("phone")).match(/Topic: (factory-[\w-]{36})/)[1];
-    assert.equal(got.length, 1);
-    await next("tick", id);
-    assert.deepEqual(got[1], { topic, title: "#1 te necesita", message: "Lleva más de 45 minutos sin avanzar" });
-    await next("phone", "off");
-    const other = quietBatch(50);
-    other.run("next.mjs", ["tick", other.id]);
-    assert.equal(other.log("osascript").length, 2, "the Mac still tells");
-    assert.deepEqual(got.map(({ title }) => title), ["Avisos de la cola", "#1 te necesita", "Cola terminada"]);
-  } finally {
-    server.close();
-  }
+test("the phone is told by the session if it can, and by the queue if not", () => {
+  const notices = (world) => world.log("herdr-app").filter(([, command]) => command === "space.new").map(([, , options]) => JSON.parse(options).argv.at(-1)).filter((command) => command.includes("PushNotification --allowedTools"));
+
+  const stuck = quietBatch(50);
+  stuck.run("next.mjs", ["tick", stuck.id]);
+  assert.equal(stuck.log("osascript").length, 2);
+  const [needs, over] = notices(stuck);
+  assert.match(needs, /^claude --remote-control 'Aviso · app' .*: app: #1 te necesita\. Lleva más de 45 minutos sin avanzar'$/);
+  assert.match(over, /app: cola terminada\. 0 fusionadas, 1 te esperan, 0 fallidas'$/);
+  assert.equal([needs, over].join().includes("Secreto"), false, "the title of a task never goes through a shell");
+
+  const asked = quietBatch(1);
+  asked.record(asked.task().session, "review.decided", { pr: 11, outcome: "confirm" });
+  asked.run("next.mjs", ["tick", asked.id]);
+  assert.equal(asked.task().state, "waiting");
+  assert.equal(notices(asked).some((command) => command.includes("te necesita")), false);
 });
 
 test("a queue that dies is noticed from outside, and can go on", async () => {

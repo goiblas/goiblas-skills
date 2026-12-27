@@ -68,6 +68,7 @@ export function createBatch(input, { id, session, now }) {
  * there are none yet. `nudgedMinutes` is how long ago the last nudge was sent, or null, and
  * `awakeMinutes` how long the queue has been looking without a break: asleep, nobody moves.
  *
+ * `silent` says that the session cannot tell the user by itself.
  * With `nudge` in the result, the session has to be told to go on before the user is.
  */
 export function stateOf({ events, pr, pane, quietMinutes, launchedMinutes, nudgedMinutes = null, awakeMinutes = Infinity }) {
@@ -82,25 +83,26 @@ export function stateOf({ events, pr, pane, quietMinutes, launchedMinutes, nudge
 
   // With a PR there is something for the user to look at. Without it, the work is lost.
   const stopped = (reason) => ({ state: pr ? "waiting" : "failed", reason });
-  if (pane === "gone") return stopped("La sesión se ha cerrado");
+  const silent = (reason) => ({ ...stopped(reason), silent: true });
+  if (pane === "gone") return silent("La sesión se ha cerrado");
   if (pane === "blocked") return { state: "waiting", reason: "Espera un permiso o una respuesta" };
-  if (quietMinutes === null) return launchedMinutes > 10 ? stopped("No ha arrancado") : { state: "running" };
+  if (quietMinutes === null) return launchedMinutes > 10 ? silent("No ha arrancado") : { state: "running" };
 
   const last = events.findLast((event) => ["review.decided", "review.corrected", "review.round", "review.started"].includes(event.type));
   if (last?.type === "review.decided" && last.data.outcome !== "merge") return { state: "waiting", reason: "La PR necesita tu respuesta" };
   const interrupted = events.at(-1)?.type === "run.interrupted" ? events.at(-1).data.cause : null;
   if (["rate-limit", "account"].includes(interrupted) && quietMinutes > 5) {
-    return { state: "waiting", reason: "Parada por el límite de uso o la cuenta", usageLimit: true };
+    return { state: "waiting", reason: "Parada por el límite de uso o la cuenta", usageLimit: true, silent: true };
   }
   const finished = events.at(-1)?.type === "implement.finished" ? events.at(-1).data.stop : null;
   if (finished === "blocked" && quietMinutes > 5) return stopped("No se ha podido hacer: lee el motivo en su chat");
 
   const quiet = Math.min(quietMinutes, awakeMinutes);
-  if (quiet > TOO_LONG) return stopped("Lleva más de 45 minutos sin avanzar");
+  if (quiet > TOO_LONG) return silent("Lleva más de 45 minutos sin avanzar");
   if (nudgedMinutes !== null && nudgedMinutes - quietMinutes < BACK_TO_WORK) {
     const answered = quietMinutes < nudgedMinutes;
     return (answered ? quiet > QUIET_AGAIN : Math.min(nudgedMinutes, awakeMinutes) > UNANSWERED)
-      ? stopped("Se ha parado, y con un empujón no sigue")
+      ? silent("Se ha parado, y con un empujón no sigue")
       : { state: "running" };
   }
   const limit = ["server-error", "max-output"].includes(interrupted) ? QUIET_AFTER_ERROR : QUIET;
@@ -128,7 +130,7 @@ export function update(batch, seen, now) {
   const since = Date.parse(now) - Date.parse(batch.seenAt ?? now);
   const tasks = batch.tasks.map((task) => {
     if (!seen[task.issue] || FINAL.includes(task.state)) return task;
-    const { reason: _, usageLimit: __, ...rest } = task;
+    const { reason: _, usageLimit: __, silent: ____, ...rest } = task;
     const { nudge: ___, ...found } = seen[task.issue];
     const next = { ...rest, ...found };
     // Time in which it was not being worked on: waiting for the user, or with the Mac asleep.

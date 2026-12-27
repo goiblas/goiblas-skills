@@ -792,7 +792,6 @@ Necesita Playwright en el proyecto y que la app y su base de datos sean locales.
 /factory:next status
 /factory:next stop
 /factory:next resume
-/factory:next phone
 ```
 
 Elige qué hacer ahora y lo trabaja solo. Mira las tareas abiertas con la etiqueta `ready`, descarta las que no se pueden hacer sin ti y te propone una lista ordenada. Con tu sí, abre cada una en su espacio de la app de [Herdr](https://herdr.dev), con `/factory:implement --persistent`. La app tiene que estar abierta. No es lo mismo que el comando `herdr` del terminal: son dos programas y no comparten sesiones.
@@ -810,7 +809,7 @@ Elige qué hacer ahora y lo trabaja solo. Mira las tareas abiertas con la etique
 
 **Se desatasca sola.** Si una sesión pasa 30 minutos sin avanzar, la cola le escribe que mire si ya ha terminado lo que esperaba y que siga. Si con eso no arranca, te avisa: nunca pasa más de una hora parada sin que lo sepas. No escribe a una que espera un permiso o una respuesta tuya, y el mensaje no aprueba nada. Si se cierra o se cuelga la propia cola, también te avisa, y `resume` la vuelve a abrir.
 
-**En el móvil:** `phone` activa los avisos con [ntfy](https://ntfy.sh), una app gratis y sin cuenta. Pasan por su servidor, así que llevan solo el número de la tarea y el motivo. `phone off` los quita.
+**En el móvil:** las tareas se abren con [Remote Control](https://code.claude.com/docs/en/remote-control), así que te avisan en la app de Claude y puedes contestar desde ahí. Si la sesión está colgada o la cola se ha caído, el aviso lo manda una sesión corta con Haiku, que se cierra sola. Una vez: ejecuta `claude --remote-control`, acepta, y activa en `/config` los dos ajustes «Push when…».
 
 Una notificación avisa cuando una te necesita y cuando acaba la cola. En el panel de la sesión que la lanzó salen todas las que te esperan, y en la pestaña Cola de cualquier sesión del proyecto, la lista entera.
 

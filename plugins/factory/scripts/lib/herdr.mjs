@@ -101,9 +101,18 @@ export function sendToPane(terminal, text) {
   if (status !== 0) throw new Error(`hc send: ${(stderr || stdout).trim()}`);
 }
 
+/** The same for a session that is only needed for a moment: its space closes by itself. */
+export function openForAMoment({ seconds, ...options }) {
+  const { tab } = openSpace(options);
+  const script = 'sleep "$1"; herdr-app do tab.close "$2"';
+  spawn("sh", ["-c", script, "sh", String(seconds), JSON.stringify({ id: tab, confirmed: true })], { cwd: "/", env: outsideEnv(), detached: true, stdio: "ignore" }).unref();
+}
+
 /** Opens a space in `cwd` without taking the user to it, runs a command in it and returns its terminal. Works from outside Herdr if its window is open. */
-export function openInHerdr({ cwd, label, command }) {
-  const { terminal } = app("do", "space.new", JSON.stringify({ name: label, folder: cwd, argv: ["sh", "-c", command], machine: "", focus: false }));
-  if (!terminal) throw new Error("herdr-app did not say which terminal it opened");
-  return terminal;
+export const openInHerdr = (options) => openSpace(options).terminal;
+
+function openSpace({ cwd, label, command }) {
+  const opened = app("do", "space.new", JSON.stringify({ name: label, folder: cwd, argv: ["sh", "-c", command], machine: "", focus: false }));
+  if (!opened.terminal) throw new Error("herdr-app did not say which terminal it opened");
+  return opened;
 }

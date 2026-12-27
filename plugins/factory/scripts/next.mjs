@@ -9,7 +9,6 @@
 //   next.mjs stop   [<batch>]                      starts no more, of this project if none is given. What is running goes on
 //   next.mjs resume [<batch>]                      opens again a queue whose space was closed
 //   next.mjs watch  <batch>                        warns if the queue dies. Started by run, outside Herdr
-//   next.mjs phone  [off]                          notifications on the phone too
 //   next.mjs view                                  the queue of the current project, as JSON for the side panel
 //
 // Keys of batch.json: repo, cwd (main folder), parallel, maxWaiting, permissionMode,
@@ -29,12 +28,11 @@ import { fileURLToPath } from "node:url";
 
 import { CLOSING } from "./lib/catalog.mjs";
 import { gh } from "./lib/gh.mjs";
-import { openInHerdr, outsideEnv, paneState, sendToPane } from "./lib/herdr.mjs";
+import { openForAMoment, openInHerdr, outsideEnv, paneState, sendToPane } from "./lib/herdr.mjs";
 import { lock } from "./lib/lock.mjs";
 import { buildRuns } from "./lib/metrics.mjs";
 import { updatePanel } from "./lib/panel.mjs";
 import { dataDir } from "./lib/paths.mjs";
-import { sendToPhone, turnOff, turnOn } from "./lib/phone.mjs";
 import { awakeSince, createBatch, isFinished, stateOf, toLaunch, update } from "./lib/queue.mjs";
 import { queueOf, queuesToShow, queueView, STOPS } from "./lib/queue-view.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
@@ -44,6 +42,10 @@ import { isAsking, lastActivity, nudgeText } from "./lib/usage.mjs";
 const MINUTE = 60_000;
 const TICK_LIMIT = 5 * MINUTE; // a call that never comes back must not hold the queue
 const WATCH_MS = Number(process.env.FACTORY_WATCH_MS ?? 5 * MINUTE);
+const PUSH_SECONDS = Number(process.env.FACTORY_PUSH_SECONDS ?? 180); // for Claude to start and send one notification
+// The session tells the user by itself, so the notification opens the place to answer.
+const TELL_THE_USER =
+  "Trabajas en una cola y el usuario no está delante. Cuando vayas a parar porque necesitas algo de él, avísale una vez con PushNotification: una línea con el número de la tarea y qué tiene que decidir. No la uses para nada más.";
 const NAMES = { queued: "en cola", running: "en marcha", waiting: "te espera", merged: "fusionada", closed: "cerrada", failed: "fallida", skipped: "saltada" };
 
 const root = () => join(dataDir(), "batches");
@@ -112,6 +114,8 @@ function launch(batch, task) {
   const flags = [
     `--session-id ${session}`,
     `--permission-mode ${batch.permissionMode}`,
+    `--remote-control '${batch.repo.split("/")[1]} #${task.issue}'`,
+    `--append-system-prompt '${TELL_THE_USER}'`,
     ...(batch.model ? [`--model '${batch.model}'`] : []),
     ...(batch.effort ? [`--effort ${batch.effort}`] : []),
   ].join(" ");
@@ -244,11 +248,22 @@ const warn = (what, error) => console.error(`Warning: ${what}: ${error.message}`
 
 const sinceLastLook = (id) => Date.now() - statSync(pathOf(id)).mtimeMs;
 
-/** On the Mac and, if it is on, on the phone. The phone gets no titles: it goes through a public server. */
-async function tell(title, body, phoneBody = body) {
+/**
+ * On the Mac and, with `push`, on the phone. Only Claude can write to its own app, so that opens a
+ * session that does nothing else. `push` ends up in a command line: never the text of a task.
+ */
+function tell(batch, title, body, push) {
   notify(title, body);
+  if (!push) return;
+  const project = batch.repo.split("/")[1];
+  const message = `${project}: ${push}`.replaceAll("'", "");
   try {
-    await sendToPhone(title, phoneBody);
+    openForAMoment({
+      cwd: batch.cwd,
+      label: `Aviso · ${project}`,
+      command: `claude --remote-control 'Aviso · ${project}' --tools PushNotification --allowedTools PushNotification --model haiku 'Llama una vez a PushNotification con este mensaje, tal cual, y termina: ${message}'`,
+      seconds: PUSH_SECONDS,
+    });
   } catch (error) {
     warn("phone not told", error);
   }
@@ -304,10 +319,11 @@ async function tick(id) {
   }
   for (const task of batch.tasks) {
     const was = before.tasks.find((item) => item.issue === task.issue).state;
-    if (task.state !== was && ["waiting", "failed"].includes(task.state)) await tell(`#${task.issue} te necesita`, `${task.title}. ${task.reason}`, task.reason);
+    if (task.state !== was && ["waiting", "failed"].includes(task.state)) tell(batch, `#${task.issue} te necesita`, `${task.title}. ${task.reason}`, task.silent && `#${task.issue} te necesita. ${task.reason}`);
   }
   if (batch.finishedAt && !before.finishedAt) {
-    await tell("Cola terminada", `${countOf(batch, "merged")} fusionadas, ${countOf(batch, "waiting")} te esperan, ${countOf(batch, "failed")} fallidas`);
+    const totals = `${countOf(batch, "merged")} fusionadas, ${countOf(batch, "waiting")} te esperan, ${countOf(batch, "failed")} fallidas`;
+    tell(batch, "Cola terminada", totals, `cola terminada. ${totals}`);
     try {
       recordEvent(db, {
         type: "next.finished",
@@ -369,22 +385,12 @@ async function watch(id) {
     if (batch.finishedAt) break;
     if (slept || sinceLastLook(id) < 2 * WATCH_MS) continue;
     if (batch.stopped !== "user" || countOf(batch, "running") > 0) {
-      const what = "Nadie vigila sus tareas ni empieza otras. Para seguir: /factory:next resume";
-      await tell("La cola se ha parado", `${batch.repo.split("/")[1]}. ${what}`, what);
+      const what = "Para seguir: /factory:next resume";
+      tell(batch, "La cola se ha parado", `${batch.repo.split("/")[1]}. ${what}`, `la cola se ha parado. ${what}`);
     }
     break;
   }
   release();
-}
-
-async function phone(off) {
-  if (off) {
-    turnOff();
-    return "Phone off";
-  }
-  const topic = turnOn();
-  await sendToPhone("Avisos de la cola", "Así te llegarán los avisos.");
-  return `Phone on. Topic: ${topic}`;
 }
 
 try {
@@ -403,14 +409,12 @@ try {
     console.log(resume(id));
   } else if (command === "watch") {
     await watch(id);
-  } else if (command === "phone") {
-    console.log(await phone(id === "off"));
   } else if (command === "view") {
     console.log(JSON.stringify(await view()));
   } else if (command === "stop") {
     console.log(stop(id));
   } else {
-    throw new Error("Usage: next.mjs <start|run|tick|status|stop|resume|watch|phone|view>");
+    throw new Error("Usage: next.mjs <start|run|tick|status|stop|resume|watch|view>");
   }
 } catch (error) {
   console.error(`Next error: ${error.message}`);
