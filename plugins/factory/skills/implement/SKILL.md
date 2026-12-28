@@ -38,6 +38,7 @@ allowed-tools:
   - Bash(cat "${CLAUDE_SKILL_DIR}/types.md")
   - Bash(cat "${CLAUDE_SKILL_DIR}/plan-format.md")
   - Bash(cat "${CLAUDE_SKILL_DIR}/run-format.md")
+  - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/implement/run-app.md")
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/create-task/types.md")
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md")
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/review/judgement.md")
@@ -132,7 +133,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" set --session "${CLAUDE_SESSION_I
 EOF
 ```
 
-- `links`: los que traiga la tarea o pida `## Panel` del proyecto. Quítalo si no hay.
+- `links`: los que traiga la tarea o pida `## Panel` del proyecto. Quítalo si no hay. La versión de prueba de la PR sale sola si GitHub la conoce.
 - `plan`, `decisions` y `needs` se mandan igual, cuando los haya. Cada lista sustituye a la anterior.
 - Frases cortas, de una línea. Sin claves ni datos personales.
 
@@ -213,7 +214,11 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/implement.mjs" finish --file "<RUN_DIR>/run.
 
 **Con `--pr` o `--persistent`**, sigue con la fase 7.
 
-**Si no, no hagas push ni abras la PR.** Pon en `needs` del panel lo mismo que en "Míralo tú", más "Di «abre la PR» cuando lo hayas probado". Enseña esto y termina el turno:
+**Si no, no hagas push ni abras la PR.** Pon en `needs` del panel lo mismo que en "Míralo tú", más "Di «abre la PR» cuando lo hayas probado".
+
+**Si el cambio se ve en la app**, añade `"runnable": true` al panel. No la dejes levantada: varias tareas esperando a la vez agotan la memoria. Si la has arrancado para tus comprobaciones, párala.
+
+Enseña esto y termina el turno:
 
 ```
 ## Hecho: #<ISSUE> <título>
@@ -221,6 +226,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/implement.mjs" finish --file "<RUN_DIR>/run.
 <qué cambia, en una o dos frases>
 
 **Rama:** <rama>, en local · **Camino:** <camino> · **Rondas:** <n>
+**Pruébala:** di «levántala» y te doy la dirección <quita la línea si no se ve en la app>
 
 ### Míralo tú
 - [ ] <solo lo que no tiene prueba, o lo que es cuestión de gusto: dónde y qué>
@@ -233,6 +239,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/implement.mjs" finish --file "<RUN_DIR>/run.
 
 Dime "abre la PR" cuando lo hayas probado.
 ```
+
+**Si dice "levántala"**, sigue `${CLAUDE_PLUGIN_ROOT}/skills/implement/run-app.md`.
 
 **Si pide cambios**, aplícalos en la misma rama con los mismos checks, en un commit nuevo. Regístralo: es lo que más enseña al retro.
 

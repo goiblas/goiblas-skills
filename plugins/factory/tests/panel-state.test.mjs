@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -105,4 +107,73 @@ test("a panel that cannot be written does not lose the event", () => {
   assert.equal(broken.status, 0);
   record("implement.finished", { stop: "clean" });
   assert.match(run("event.mjs", ["list"]).stdout, /implement\.finished/);
+});
+
+/** Runs `panel.mjs links` with a GitHub that answers this. Not run(): its own server has to keep answering. */
+function links({ deployments = [], statuses = {}, isOffline = false } = {}) {
+  const bin = join(home, "bin");
+  mkdirSync(bin, { recursive: true });
+  const body = `const path = process.argv[3];
+    if (${isOffline}) process.exit(1);
+    const statuses = ${JSON.stringify(statuses)};
+    const id = path.match(/deployments\\/(\\d+)\\/statuses/)?.[1];
+    console.log(JSON.stringify(id ? statuses[id] ?? [] : path.includes("/pulls/7") ? { head: { sha: "abc" } } : path.includes("sha=abc") ? ${JSON.stringify(deployments)} : []));`;
+  writeFileSync(join(bin, "gh"), `#!${process.execPath}\n${body}`, { mode: 0o755 });
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [join(scripts, "panel.mjs"), "links", "--session", SESSION], {
+      env: { ...process.env, FACTORY_HOME: home, PATH: bin + delimiter + process.env.PATH, NODE_NO_WARNINGS: "1" },
+    });
+    child.on("close", resolve);
+  });
+}
+const deployment = (id, environment, minute) => ({ id, environment, production_environment: false, created_at: `2026-01-01T10:0${minute}:00Z` });
+const success = (url) => ({ state: "success", environment_url: url });
+
+test("finds the preview of the PR, and only the newest that worked", async () => {
+  record("review.started", { pr: 7 }, "--project", "acme/app", "--task", "42");
+  const deployments = [deployment(1, "Preview", 1), deployment(2, "Preview", 2), deployment(3, "Preview", 3), deployment(4, "Production", 4)];
+  const statuses = {
+    1: [success("https://old.example.com")],
+    2: [{ state: "inactive", environment_url: "https://new.example.com" }, success("https://new.example.com")],
+    3: [{ state: "pending" }],
+    4: [success("https://example.com")],
+  };
+  assert.equal(await links({ deployments, statuses }), 0);
+  assert.deepEqual(panel().previews, [{ label: "Versión de prueba", url: "https://new.example.com" }]);
+
+  await links({ isOffline: true });
+  assert.equal(panel().previews.length, 1);
+
+  await links({ deployments: [deployment(5, "Preview – web", 1), deployment(6, "Preview – docs", 2)], statuses: { 5: [success("https://web.example.com")], 6: [success("https://docs.example.com")] } });
+  assert.deepEqual(panel().previews.map((link) => link.label), ["Versión de prueba (Preview – docs)", "Versión de prueba (Preview – web)"]);
+
+  await links(); // a new commit, still without a deployment
+  assert.deepEqual(panel().previews, []);
+});
+
+test("the local link is there only while the app answers, and goes with the PR", async () => {
+  const server = createServer().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const url = `http://localhost:${server.address().port}/cart`;
+  record("implement.started", {}, "--project", "acme/app", "--task", "42");
+  assert.equal(set({ local: url }).status, 0);
+  assert.equal(panel().isLocalUp, true);
+  await links();
+  assert.equal(panel().isLocalUp, true);
+
+  server.close();
+  await once(server, "close");
+  await links();
+  assert.equal(panel().isLocalUp, false);
+  assert.equal(panel().local, url); // it comes back if the app does
+
+  record("review.started", { pr: 7 }, "--project", "acme/app", "--task", "42");
+  assert.equal(panel().local, url);
+  set({ runnable: true });
+  record("review.merged", { pr: 7 });
+  assert.equal(panel().local, "");
+  assert.equal(panel().pr, null);
+  assert.equal(panel().runnable, false);
+  assert.match(set({ runnable: "yes" }).stderr, /true or false/);
+  assert.match(set({ local: "localhost:3000" }).stderr, /http url/);
 });

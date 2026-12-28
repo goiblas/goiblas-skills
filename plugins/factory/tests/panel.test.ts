@@ -238,3 +238,39 @@ test('a finished task does not open the panel, and /clear empties it', async ($,
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /no tiene ninguna tarea/ })).toBeDefined()
 })
+
+test('says where to try the app, asks again while it is open and shows nothing without links', async ($, on) => {
+  const files = { state: { ...STATE, pr: 7, local: 'http://localhost:3001', isLocalUp: true, previews: [] } as unknown, version: 1 }
+  const seen = stub(on, files)
+  let runs = 0
+  on('process.run', ($, e) => {
+    if (!e.argv.includes('links')) return { value: { exitCode: 1, stdout: '', stderr: '' } }
+    runs += 1
+    files.state = { ...STATE, pr: 7, local: 'http://localhost:3001', isLocalUp: false, previews: [{ label: 'Versión de prueba', url: 'https://pr-7.example.com' }] }
+    files.version = 2
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: 'En tu ordenador' })).toBeDefined()
+  await seen.clock.advance(62000)
+  expect(runs > 0).toBe(true)
+  expect(await ui.find({ type: 'Text', text: 'En tu ordenador' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: 'Versión de prueba' })).toBeDefined()
+  expect(JSON.stringify(await ui.drawn())).toMatch(/pr-7\.example\.com/)
+
+  seen.isShown = false
+  const before = runs
+  await seen.clock.advance(120000)
+  expect(runs).toBe(before)
+
+  files.state = { ...STATE, runnable: true }
+  files.version = 3
+  await seen.clock.advance(2000)
+  expect(await ui.find({ type: 'Text', text: /levántala/ })).toBeDefined()
+
+  files.state = STATE
+  files.version = 4
+  await seen.clock.advance(2000)
+  expect(await ui.find({ type: 'Text', text: 'Pruébala' })).toBeUndefined()
+})

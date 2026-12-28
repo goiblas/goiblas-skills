@@ -10,6 +10,7 @@ const PADDING = 2
 const COMMAND = 'factory-panel'
 const EVERY_MS = 2000
 const QUEUE_EVERY_MS = 15000
+const LINKS_EVERY_MS = 60000
 
 let session = ''
 let version // of the file last read
@@ -19,6 +20,7 @@ let isWaiting = false // Claude Code only lets a panel open by itself in a wide 
 let tab = 'summary'
 let queue = null // the tab of the project's queue: its label and its lines
 let queueReadAt = 0
+let linksReadAt = 0
 let unsaved = null // the answer to a plan, until it is written
 
 async function panelFile($) {
@@ -35,6 +37,7 @@ async function refresh($) {
     version = undefined
     state = null
     isWaiting = false
+    linksReadAt = 0
     tab = 'summary'
     $.ui.invalidate('ui.render')
   }
@@ -94,6 +97,18 @@ async function refreshQueue($) {
   }
 }
 
+/** Whether the app can be tried is asked to GitHub and to this machine: only with the panel open. */
+async function refreshTryLinks($) {
+  linksReadAt = await $.clock.now()
+  if (!state || state.done || !(state.pr || state.local)) return
+  try {
+    await $.process.run(['node', $.plugin.root + '/scripts/panel.mjs', 'links', '--session', session])
+    await refresh($)
+  } catch {
+    // they stay as they were
+  }
+}
+
 /** At the user's request it opens at any width. */
 async function openPanel($) {
   opened = session
@@ -107,6 +122,18 @@ const planOf = ({ plan = [], at = 1 }) => {
   return { plan, current, done: current - 1 }
 }
 
+const PREVIEW = 'Versión de prueba'
+
+/** Only what can be opened now. A project can also give its preview by hand, among the links. */
+function tryLinksOf(s) {
+  const previews = s.previews ?? []
+  return [
+    ...(s.local && s.isLocalUp ? [{ label: 'En tu ordenador', url: s.local }] : []),
+    ...(previews.length > 0 ? previews : (s.links ?? []).filter((link) => link.label === PREVIEW)),
+  ]
+}
+
+const linkLine = (link) => ['link', '↗ ' + link.label, link.url]
 const nameOf = (s) => [s.task ? '#' + s.task : '', s.title ?? ''].filter(Boolean).join(' ')
 const stepOf = (s) =>
   [s.phase, s.step].filter(Boolean).join(': ') + (s.round > 0 ? ' · ronda ' + s.round + (s.maxRounds ? ' de ' + s.maxRounds : '') : '')
@@ -124,6 +151,11 @@ function summary(s) {
   lines.push(['blank', ' '], ['title', nameOf(s) || 'Sin título'], ['text', stepOf(s)])
   if (s.last) lines.push(['dim', s.last.at + ' · ' + s.last.text])
 
+  // The app is not left running: with several tasks waiting, it would use up the memory.
+  const tryLinks = tryLinksOf(s)
+  const canAsk = tryLinks.length === 0 && s.runnable
+  section('Pruébala', canAsk ? [['item', 'Di «levántala» y te la abro en tu ordenador']] : tryLinks.map(linkLine))
+
   const { plan, current, done } = planOf(s)
   if (plan.length > 0) {
     section('Plan', [
@@ -140,7 +172,7 @@ function summary(s) {
     ...sure.map((item) => ['item', '• ' + item.text]),
   ])
   section('Enlaces', [
-    ...(s.links ?? []).map((link) => ['link', '↗ ' + link.label, link.url]),
+    ...(s.links ?? []).filter((link) => link.label !== PREVIEW).map(linkLine),
     ...(s.worktree ? [['dim', 'Carpeta: ' + s.worktree.split('/').at(-1)]] : []),
   ])
   return lines
@@ -200,7 +232,9 @@ export function register(on) {
     $.clock.every(EVERY_MS, async () => {
       await saveAnswer($)
       await refresh($)
-      if ((await $.clock.now()) - queueReadAt >= QUEUE_EVERY_MS && (await isDrawn($))) await refreshQueue($)
+      const now = await $.clock.now()
+      if (now - queueReadAt >= QUEUE_EVERY_MS && (await isDrawn($))) await refreshQueue($)
+      if (now - linksReadAt >= LINKS_EVERY_MS && (await isDrawn($))) await refreshTryLinks($)
     })
     try {
       await $.command.register({ name: COMMAND, description: 'Abre el panel de factory de esta sesión', immediate: true })
