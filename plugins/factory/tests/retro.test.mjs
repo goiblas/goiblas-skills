@@ -113,6 +113,28 @@ test("the time from a restart of the machine until the session goes on is not wo
   assert.equal(await minutesWaited(answered, { agent, env }), 60, "it is not counted twice");
 });
 
+test("in persistent mode a cut between the implementation and its review is recorded", async () => {
+  const { run, record, events } = setup();
+  const hook = () => run("hook.mjs", ["server-error"], JSON.stringify({ session_id: "s1" }));
+  record("implement.started", { taskType: "bug" }, "--project", "acme/app", "--task", "3", "--mode", "persistent");
+  record("implement.finished");
+  hook();
+  record("review.started", { pr: 9 });
+  record("review.closed", { pr: 9 });
+  hook();
+  const found = (await events()).filter((row) => row.type === "run.interrupted");
+  assert.deepEqual(found.map((row) => [row.phase, row.task]), [["implement", 3]]);
+});
+
+test("a permission check that fails by itself is not a denial", async () => {
+  const { run, record, events } = setup();
+  record("implement.started");
+  const deny = (reason) => run("hook.mjs", ["denied"], JSON.stringify({ session_id: "s1", tool_name: "Bash", reason }));
+  deny("The server-side auto mode classifier gave no verdict (the response ended before its verdict arrived)");
+  deny("[Irreversible Local Destruction]");
+  assert.equal((await events()).filter((row) => row.type === "run.interrupted").length, 1);
+});
+
 test("writes down each subagent once, even if it is resumed", async () => {
   const { transcripts, record, events } = setup();
   record("review.started", { pr: 1 });
