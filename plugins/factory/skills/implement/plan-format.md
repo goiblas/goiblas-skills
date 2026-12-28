@@ -31,8 +31,11 @@
   "persistent": false,
   "maxRounds": 3,
   "model": null,
-  "effort": null
+  "effort": null,
+  "builder": null
 }
 ```
+
+`builder` es quién escribe y arregla el código, si no es el modelo de la sesión. Solo se usa en persistente: sale de un comando, no lo eliges tú.
 
 Pásala como objeto, no como texto. Devuelve `stop`, `reason`, `rounds`, `findings`, `criteria`, `checks`, `decisions`, `dependencies` y `outsidePlan`. Son los mismos nombres que usa `run.json`.

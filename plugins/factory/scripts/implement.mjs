@@ -4,7 +4,11 @@
 // Usage:
 //   implement.mjs body   --file <run.json> --out <pr.md>
 //   implement.mjs finish --file <run.json> --session <id> [--workdir <path> --base <sha>]
+//   implement.mjs builder --session <id>
 //   implement.mjs escaped --session <id> --repo <owner/repo> --task <n> --pr <n> --data '<json>'
+//
+// builder prints the model and effort of who builds and fixes, as JSON, or null for those of the
+// session. It never fails: without an answer, the work goes on as usual.
 //
 // With --workdir and --base, finish also records the size of the change. escaped records which
 // merged PR brought in the bug being fixed; it only reads from GitHub. body also prints how many doubts the PR opens with.
@@ -17,9 +21,11 @@ import { parseArgs } from "node:util";
 
 import { CATCHERS } from "./lib/catalog.mjs";
 import { gh } from "./lib/gh.mjs";
+import { lock } from "./lib/lock.mjs";
 import { updatePanel } from "./lib/panel.mjs";
 import { findDoubts, isDoubt, parseRun, renderBody, runEvents } from "./lib/run.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
+import { assignBuilder } from "./lib/trial.mjs";
 
 /** Files and lines, or nothing if git cannot tell. Includes what is not committed yet. */
 function changeSize(workdir, base) {
@@ -48,6 +54,21 @@ async function escaped({ session, repo, task, pr, data }) {
   });
 }
 
+/** Several tasks can ask at once: one at a time, so both arms of the trial stay even. */
+async function builder(session) {
+  let release;
+  try {
+    const db = await openStore();
+    release = lock("trial", 10_000);
+    return assignBuilder(db, session);
+  } catch (error) {
+    console.error(`Warning: not in the trial: ${error.message}`);
+    return null;
+  } finally {
+    release?.();
+  }
+}
+
 try {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
@@ -64,16 +85,19 @@ try {
     },
   });
   const [command] = positionals;
-  if (!["body", "finish", "escaped"].includes(command)) throw new Error("Usage: implement.mjs <body|finish|escaped>");
-  if (command !== "escaped" && !values.file) throw new Error("--file is required");
+  if (!["body", "finish", "builder", "escaped"].includes(command)) throw new Error("Usage: implement.mjs <body|finish|builder|escaped>");
+  const usesFile = ["body", "finish"].includes(command);
+  if (usesFile && !values.file) throw new Error("--file is required");
   if (command === "body" && !values.out) throw new Error("--out is required");
   if (command !== "body" && !values.session) throw new Error("--session is required");
   if (command === "escaped" && !(values.repo && values.pr)) throw new Error("--repo and --pr are required");
-  const run = command === "escaped" ? null : parseRun(JSON.parse(readFileSync(values.file, "utf8")));
+  const run = usesFile ? parseRun(JSON.parse(readFileSync(values.file, "utf8"))) : null;
 
   if (command === "escaped") {
     await escaped(values);
     console.log("Recorded bug.escaped");
+  } else if (command === "builder") {
+    console.log(JSON.stringify(await builder(values.session)));
   } else if (command === "body") {
     writeFileSync(values.out, renderBody(run));
     console.log(`Doubts: ${findDoubts(run).length}`);

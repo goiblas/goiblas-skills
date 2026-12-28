@@ -78,15 +78,18 @@ const common = [
 ];
 
 // The reviewers never see the plan: they judge what the change does, not what it meant to do.
-const call = (type, title, label, schema, ...inputs) =>
-  agent([...common, ...inputs].join("\n\n"), {
+const call = (type, title, label, schema, ...inputs) => {
+  // `builder` changes who writes the code, never who judges it.
+  const { model, effort } = { model: args.model, effort: args.effort, ...(type !== "reviewer" && args.builder) };
+  return agent([...common, ...inputs].join("\n\n"), {
     agentType: `factory:${type}`,
     schema,
     label,
     phase: title,
-    ...(args.model && { model: args.model }),
-    ...(args.effort && { effort: args.effort }),
+    ...(model && { model }),
+    ...(effort && { effort }),
   });
+};
 
 const state = {
   rounds: [],

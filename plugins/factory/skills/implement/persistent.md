@@ -15,6 +15,14 @@ El usuario no está. No va a contestar nada hasta que termines, así que una pre
 | 6. Entregar | Sin parar: sigue con la fase 7 |
 | 7. PR | Se abre sola, con las dudas arriba, y se revisa |
 
+**Quién construye, en `quick`.** Hay una prueba en marcha: la mitad de estas tareas las construye Sonnet, para saber si el modelo de la sesión sobra. Con `--model`, sáltatela. Si no, justo antes de lanzar `factory:build`:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/implement.mjs" builder --session "${CLAUDE_SESSION_ID}"
+```
+
+Pasa lo que imprima, tal cual, en `builder`. `null` es que la construye el modelo de la sesión. No lo cambies porque la tarea te parezca más o menos difícil: la comparación dejaría de valer. Los revisores no llevan ese modelo, y no les digas quién la ha construido. Sin workflows, pasa ese modelo y ese esfuerzo a `factory:builder` y a `factory:fixer`.
+
 ## Decidir sin preguntar
 
 No uses `AskUserQuestion`. Ante una duda:

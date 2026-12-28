@@ -32,6 +32,8 @@ export const EVENTS = {
   "implement.started": { phase: "implement", keys: ["taskType"] },
   // Again with `changed` when the first choice was wrong. The route itself is a column.
   "implement.routed": { phase: "implement", keys: ["reason", "forced", "changed"] },
+  // Who builds it in the trial of `lib/trial.mjs`: session or sonnet. One per task.
+  "implement.trial": { phase: "implement", keys: ["arm"] },
   "implement.round": { phase: "implement", keys: ["round", "opened", "fixed", "discarded", "stillOpen"] },
   "implement.finding": { phase: "implement", keys: ["severity", "category", "status", "rounds"] },
   // One per check that failed at least once.
