@@ -14,13 +14,13 @@ import { isDue } from "../scripts/lib/schedule.mjs";
 
 const scripts = fileURLToPath(new URL("../scripts", import.meta.url));
 
-function setup() {
+function setup(extra = {}) {
   const home = mkdtempSync(join(tmpdir(), "factory-retro-"));
   const bin = join(home, "bin");
   mkdirSync(bin);
   const transcripts = join(home, "claude", "projects", "-app");
   mkdirSync(join(transcripts, "s1", "subagents", "workflows", "wf1"), { recursive: true });
-  const env = { ...process.env, HOME: home, PATH: bin + delimiter + process.env.PATH, FACTORY_HOME: join(home, "data"), CLAUDE_CONFIG_DIR: join(home, "claude"), NODE_NO_WARNINGS: "1", CLAUDE_EFFORT: "high" };
+  const env = { ...process.env, HOME: home, PATH: bin + delimiter + process.env.PATH, FACTORY_HOME: join(home, "data"), CLAUDE_CONFIG_DIR: join(home, "claude"), NODE_NO_WARNINGS: "1", CLAUDE_EFFORT: "high", ...extra };
   const run = (script, args, input = "") => spawnSync(process.execPath, [join(scripts, script), ...args], { encoding: "utf8", input, env });
   const record = (type, data = {}, ...args) => run("event.mjs", ["record", type, "--session", "s1", "--data", JSON.stringify(data), ...args]);
   const gh = (answers) => {
@@ -65,6 +65,74 @@ test("tells the time waiting for the user from the time of background tasks", as
   assert.equal(Math.round(round.waiting_ms / 1000), 90);
   assert.equal(round.claude_version, "2.1.358");
   assert.equal(round.effort, "high");
+});
+
+const minutesWaited = async (entries, { agent = [], env = {} } = {}) => {
+  const { transcripts, record, events } = setup(env);
+  record("review.started", { pr: 1 });
+  writeFileSync(join(transcripts, "s1.jsonl"), lines(entries));
+  if (agent.length > 0) writeFileSync(join(transcripts, "s1", "subagents", "agent-abc.jsonl"), lines(agent));
+  record("review.round", { pr: 1 });
+  return Math.round((await events())[1].waiting_ms / 60_000);
+};
+const MINUTE = 60;
+const ended = (id) => `<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>${id}</tool-use-id>\n</task-notification>`;
+
+test("waiting in the PR for the user counts as waiting, and other background commands do not", async () => {
+  const wait = (command) =>
+    minutesWaited([
+      said("a", 1, 10, [{ type: "tool_use", id: "t1", name: "Bash", input: { command } }]),
+      typed(2, [{ type: "tool_result", tool_use_id: "t1" }]),
+      said("b", 3),
+      typed(115 * MINUTE, ended("t1")),
+      said("c", 116 * MINUTE),
+      typed(216 * MINUTE, "fusiona"),
+    ]);
+  assert.equal(await wait('node "/x/scripts/review.mjs" watch --file /y/review.json --minutes 115'), 215);
+  assert.equal(await wait("pnpm test"), 100);
+});
+
+test("a summary of the conversation does not end the wait", async () => {
+  const entries = [said("a", 1), { ...typed(55 * MINUTE, "This session is being continued"), isCompactSummary: true }];
+  assert.equal(await minutesWaited([...entries, typed(100 * MINUTE, "sigue")]), 100);
+  assert.equal(await minutesWaited([...entries, typed(100 * MINUTE, ended("t9"))]), 0, "it was waiting for a task");
+});
+
+test("while an agent works, the user is not keeping it waiting", async () => {
+  const main = [said("a", 1), typed(60 * MINUTE, "no veo el panel")];
+  assert.equal(await minutesWaited(main, { agent: [said("x", 2), said("y", 50 * MINUTE)] }), 10);
+  assert.equal(await minutesWaited(main, { agent: [{ ...main[1], isMeta: true }, said("x", 61 * MINUTE)] }), 60, "its copy of the message is not work");
+});
+
+test("the time from a restart of the machine until the session goes on is not work", async () => {
+  const env = { FACTORY_BOOTED_AT: String(Date.now() + 40 * MINUTE * 1000) };
+  const agent = [said("x", 2), said("y", 30 * MINUTE)];
+  const back = [said("a", 1), typed(90 * MINUTE, ended("t9")), typed(90 * MINUTE + 1, "El Mac se reinició")];
+  assert.equal(await minutesWaited(back, { agent, env }), 60);
+  const answered = [said("a", 1), typed(90 * MINUTE, "El Mac se reinició")];
+  assert.equal(await minutesWaited(answered, { agent, env }), 60, "it is not counted twice");
+});
+
+test("in persistent mode a cut between the implementation and its review is recorded", async () => {
+  const { run, record, events } = setup();
+  const hook = () => run("hook.mjs", ["server-error"], JSON.stringify({ session_id: "s1" }));
+  record("implement.started", { taskType: "bug" }, "--project", "acme/app", "--task", "3", "--mode", "persistent");
+  record("implement.finished");
+  hook();
+  record("review.started", { pr: 9 });
+  record("review.closed", { pr: 9 });
+  hook();
+  const found = (await events()).filter((row) => row.type === "run.interrupted");
+  assert.deepEqual(found.map((row) => [row.phase, row.task]), [["implement", 3]]);
+});
+
+test("a permission check that fails by itself is not a denial", async () => {
+  const { run, record, events } = setup();
+  record("implement.started");
+  const deny = (reason) => run("hook.mjs", ["denied"], JSON.stringify({ session_id: "s1", tool_name: "Bash", reason }));
+  deny("The server-side auto mode classifier gave no verdict (the response ended before its verdict arrived)");
+  deny("[Irreversible Local Destruction]");
+  assert.equal((await events()).filter((row) => row.type === "run.interrupted").length, 1);
 });
 
 test("writes down each subagent once, even if it is resumed", async () => {

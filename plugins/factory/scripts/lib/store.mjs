@@ -54,13 +54,17 @@ function insert(db, row) {
   db.prepare(`INSERT INTO events (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`).run(...Object.values(row));
 }
 
-/** The run a session has open, or null if it has none or the last one ended. */
+/**
+ * The run a session has open, or null if it has none or the last one ended. In persistent mode the
+ * review comes right after the implementation, so until it starts that run is still the open one.
+ */
 export function openRun(db, session) {
   const run = db
     .prepare("SELECT run_id, phase FROM events WHERE session_id = ? AND type LIKE '%.started' ORDER BY id DESC LIMIT 1")
     .get(session);
   if (!run) return null;
-  const events = db.prepare("SELECT type, data ->> 'dryRun' AS dryRun FROM events WHERE run_id = ? AND phase = ?").all(run.run_id, run.phase);
+  const events = db.prepare("SELECT type, mode, data ->> 'dryRun' AS dryRun FROM events WHERE run_id = ? AND phase = ?").all(run.run_id, run.phase);
+  if (run.phase === "implement" && events.some(({ mode }) => mode === "persistent")) return run;
   return events.some(({ type, dryRun }) => CLOSING[run.phase]?.includes(type) || dryRun) ? null : run;
 }
 
