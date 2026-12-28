@@ -38,6 +38,7 @@ allowed-tools:
   - Bash(cat "${CLAUDE_SKILL_DIR}/types.md")
   - Bash(cat "${CLAUDE_SKILL_DIR}/plan-format.md")
   - Bash(cat "${CLAUDE_SKILL_DIR}/run-format.md")
+  - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/implement/run-app.md")
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/create-task/types.md")
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md")
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/review/judgement.md")
@@ -215,15 +216,9 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/implement.mjs" finish --file "<RUN_DIR>/run.
 
 **Si no, no hagas push ni abras la PR.** Pon en `needs` del panel lo mismo que en "Míralo tú", más "Di «abre la PR» cuando lo hayas probado".
 
-**Si el cambio se ve en la app, déjala levantada** para que la pruebe: desde `WORKDIR`, en segundo plano, como digan las reglas del proyecto y en un puerto libre. No le des la de un servidor que ya estuviera en marcha: puede ser otra rama. Comprueba que responde y pon la dirección en el panel:
+**Si el cambio se ve en la app**, añade `"runnable": true` al panel. No la dejes levantada: varias tareas esperando a la vez agotan la memoria. Si la has arrancado para tus comprobaciones, párala.
 
-```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" set --session "${CLAUDE_SESSION_ID}" <<'EOF'
-{ "local": "http://localhost:<puerto>/<pantalla del cambio>" }
-EOF
-```
-
-Si no arranca, no pongas dirección: di por qué y con qué comando se levanta. Después enseña esto y termina el turno:
+Enseña esto y termina el turno:
 
 ```
 ## Hecho: #<ISSUE> <título>
@@ -231,7 +226,7 @@ Si no arranca, no pongas dirección: di por qué y con qué comando se levanta. 
 <qué cambia, en una o dos frases>
 
 **Rama:** <rama>, en local · **Camino:** <camino> · **Rondas:** <n>
-**Pruébala:** <dirección local, o quita la línea>
+**Pruébala:** di «levántala» y te doy la dirección <quita la línea si no se ve en la app>
 
 ### Míralo tú
 - [ ] <solo lo que no tiene prueba, o lo que es cuestión de gusto: dónde y qué>
@@ -244,6 +239,8 @@ Si no arranca, no pongas dirección: di por qué y con qué comando se levanta. 
 
 Dime "abre la PR" cuando lo hayas probado.
 ```
+
+**Si dice "levántala"**, sigue `${CLAUDE_PLUGIN_ROOT}/skills/implement/run-app.md`.
 
 **Si pide cambios**, aplícalos en la misma rama con los mismos checks, en un commit nuevo. Regístralo: es lo que más enseña al retro.
 

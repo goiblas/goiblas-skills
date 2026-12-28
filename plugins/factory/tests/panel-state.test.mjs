@@ -169,8 +169,11 @@ test("the local link is there only while the app answers, and goes with the PR",
 
   record("review.started", { pr: 7 }, "--project", "acme/app", "--task", "42");
   assert.equal(panel().local, url);
+  set({ runnable: true });
   record("review.merged", { pr: 7 });
   assert.equal(panel().local, "");
   assert.equal(panel().pr, null);
+  assert.equal(panel().runnable, false);
+  assert.match(set({ runnable: "yes" }).stderr, /true or false/);
   assert.match(set({ local: "localhost:3000" }).stderr, /http url/);
 });

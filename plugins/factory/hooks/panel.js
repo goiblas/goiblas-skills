@@ -151,7 +151,10 @@ function summary(s) {
   lines.push(['blank', ' '], ['title', nameOf(s) || 'Sin título'], ['text', stepOf(s)])
   if (s.last) lines.push(['dim', s.last.at + ' · ' + s.last.text])
 
-  section('Pruébala', tryLinksOf(s).map(linkLine))
+  // The app is not left running: with several tasks waiting, it would use up the memory.
+  const tryLinks = tryLinksOf(s)
+  const canAsk = tryLinks.length === 0 && s.runnable
+  section('Pruébala', canAsk ? [['item', 'Di «levántala» y te la abro en tu ordenador']] : tryLinks.map(linkLine))
 
   const { plan, current, done } = planOf(s)
   if (plan.length > 0) {

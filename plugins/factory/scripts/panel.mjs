@@ -8,9 +8,10 @@
 //   panel.mjs links --session <id>              looks for where the app can be tried: hooks/panel.js runs it
 //
 // Keys of the data, all optional: title, step, round, maxRounds, worktree, local (where the app runs
-// on this machine), last, needs, plan (its steps), planText (the whole plan, in Markdown;
-// hooks/panel.js sends the one the user approves), decisions [{text, doubtful}] and links
-// [{label, url}]. Lists replace the ones there were, but links are added.
+// on this machine), runnable (the change can be tried in the app, although it is not running), last,
+// needs, plan (its steps), planText (the whole plan, in Markdown; hooks/panel.js sends the one the
+// user approves), decisions [{text, doubtful}] and links [{label, url}]. Lists replace the ones
+// there were, but links are added.
 //
 // Exit codes: 0 done, 1 error. A caller must never stop its work because this failed.
 

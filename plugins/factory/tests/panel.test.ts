@@ -264,8 +264,13 @@ test('says where to try the app, asks again while it is open and shows nothing w
   await seen.clock.advance(120000)
   expect(runs).toBe(before)
 
-  files.state = STATE
+  files.state = { ...STATE, runnable: true }
   files.version = 3
+  await seen.clock.advance(2000)
+  expect(await ui.find({ type: 'Text', text: /levántala/ })).toBeDefined()
+
+  files.state = STATE
+  files.version = 4
   await seen.clock.advance(2000)
   expect(await ui.find({ type: 'Text', text: 'Pruébala' })).toBeUndefined()
 })

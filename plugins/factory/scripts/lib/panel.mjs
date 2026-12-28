@@ -11,7 +11,7 @@ import { dataDir } from "./paths.mjs";
 const KEEP_MS = 30 * 86_400_000;
 const LIMITS = { needs: 5, plan: 12, decisions: 12, links: 8 };
 const MAX_PLAN_TEXT = 20_000;
-export const PANEL_KEYS = ["title", "planText", "step", "round", "maxRounds", "at", "worktree", "local", "last", ...Object.keys(LIMITS)];
+export const PANEL_KEYS = ["title", "planText", "step", "round", "maxRounds", "at", "worktree", "local", "runnable", "last", ...Object.keys(LIMITS)];
 
 const INTERRUPTIONS = {
   "rate-limit": "Parada: límite de uso",
@@ -84,6 +84,9 @@ export function parsePatch(input) {
       // Whoever sends it has just started the app. Empty takes it away.
       if (value !== "" && !(/^https?:\/\//.test(value) && URL.canParse(value))) throw new Error("local must be an http url, or empty");
       Object.assign(patch, { local: value, isLocalUp: value !== "" });
+    } else if (key === "runnable") {
+      if (typeof value !== "boolean") throw new Error("runnable must be true or false");
+      patch[key] = value;
     } else if (key === "planText") patch[key] = cleanMarkdown(value);
     else patch[key] = key === "last" ? { text: clean(value), at: now() } : clean(value);
   }
@@ -128,7 +131,7 @@ function changes(type, data, row, before) {
   const last = (text) => ({ text, at: now() });
   const issue = row.project && row.task ? [{ label: `Issue #${row.task}`, url: `https://github.com/${row.project}/issues/${row.task}` }] : [];
   const pull = row.project && data.pr ? [{ label: `PR #${data.pr}`, url: `https://github.com/${row.project}/pull/${data.pr}` }] : [];
-  const noTryLinks = { pr: null, local: "", isLocalUp: false, previews: [] };
+  const noTryLinks = { pr: null, local: "", isLocalUp: false, runnable: false, previews: [] };
   const start = (phase, step) => ({ project: row.project, task: row.task, pr: data.pr ?? null, phase, step, round: 0, done: false, needs: [], last: last("Empieza"), links: [...issue, ...pull] });
 
   switch (type) {

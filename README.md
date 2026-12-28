@@ -552,7 +552,7 @@ Se abre solo al empezar una implementación o una revisión, y también al volve
 
 **Dónde probarla.** El apartado "Pruébala" sale solo cuando hay algo que abrir:
 
-- **En tu ordenador:** la app levantada desde la carpeta de la tarea, cuando te la entrega o te pide que la mires. Desaparece si se para.
+- **En tu ordenador:** la app levantada desde la carpeta de la tarea. No se queda en marcha mientras te espera, porque con varias tareas a la vez agota la memoria: di «levántala» en esa sesión y sale el enlace. Se para cuando terminas.
 - **Versión de prueba:** la del último commit de la PR, si Vercel, Railway o GitHub Actions (con `environment`) la publican y avisan a GitHub. Si la tuya no pasa por GitHub, di en `## Panel` cuál es. Tarda hasta un minuto en salir.
 
 Al fusionar o cerrar la PR se quitan las dos.
@@ -953,6 +953,7 @@ plugins/factory/
   skills/implement/types.md         qué cambia según el tipo de tarea
   skills/implement/plan-format.md   formato del plan y entrada de los workflows
   skills/implement/run-format.md    formato del resultado, del que sale la PR
+  skills/implement/run-app.md       cómo levanta la app cuando dices «levántala»
   skills/review/SKILL.md            revisa una PR y decide si fusionar
   skills/review/judgement.md        con qué criterio te avisa
   skills/review/review-format.md    formato del resultado de una revisión

@@ -30,6 +30,7 @@ allowed-tools:
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/review/judgement.md")
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/review/review-format.md")
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/review/closing.md")
+  - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/implement/run-app.md")
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" dir *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" *)
@@ -224,13 +225,9 @@ El script vuelve a comprobarlo todo, fusiona solo el commit revisado y deja un r
 node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" publish --file "<REVIEW_DIR>/review.json" --session "${CLAUDE_SESSION_ID}"
 ```
 
-Comenta en la PR los puntos con sus capturas. En un repo público las ve cualquiera: repásalas antes. No cierres nada. Enseña los mismos puntos en el chat con el enlace y, si hay interfaz, deja la app levantada desde `WORKDIR` y da la dirección, en el chat y en el panel:
+Comenta en la PR los puntos con sus capturas. En un repo público las ve cualquiera: repásalas antes. No cierres nada. Enseña los mismos puntos en el chat con el enlace.
 
-```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" set --session "${CLAUDE_SESSION_ID}" <<'EOF'
-{ "local": "http://localhost:<puerto>/<pantalla del cambio>" }
-EOF
-```
+**Si hay interfaz**, pon `{ "runnable": true }` en el panel y di que con «levántala» se la abres en su ordenador. No la dejes levantada mientras espera: varias tareas a la vez agotan la memoria.
 
 Después espera la respuesta en segundo plano, con 2 horas de límite para el comando:
 
@@ -247,6 +244,7 @@ En el chat o en la PR, vale igual. `watch` solo devuelve comentarios de su cuent
 - **Dice claramente que se fusione** → `merge` con `--confirmed`. Eso vale para las preguntas, no para un CI en rojo, un conflicto o commits sin revisar.
 - **Pide un cambio** → es un fallo `important`, con `foundBy` `user`. Fase 3.
 - **La ha fusionado o cerrado él** → "Cerrar".
+- **"Levántala"** → sigue `${CLAUDE_PLUGIN_ROOT}/skills/implement/run-app.md`. No contesta a los puntos: sigue esperando su respuesta.
 - **"Ok" o "gracias"** sin decir que se fusione → pregunta.
 
 Registra qué dice su respuesta de tu decisión. Es lo que más ayuda al retro:
