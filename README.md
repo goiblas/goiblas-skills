@@ -546,9 +546,16 @@ Todas valen en cualquiera de los dos archivos.
 
 Se abre solo al empezar una implementación o una revisión, y también al volver a una sesión que se quedó a medias. Está para que sepas dónde está todo en unos segundos. Tiene tres pestañas:
 
-- **Resumen:** qué necesita de ti, tarea, fase y ronda, por dónde va el plan, lo último que ha pasado, las decisiones con las dudosas primero, y los enlaces a la issue, la PR y la versión de prueba.
+- **Resumen:** qué necesita de ti, tarea, fase y ronda, por dónde va el plan, lo último que ha pasado, dónde probar la app, las decisiones con las dudosas primero, y los enlaces a la issue y la PR.
 - **Plan:** los pasos, con lo hecho y lo que falta, y debajo el plan entero. Sale desde que te pide que lo apruebes.
 - **Cola:** las tareas de `/factory:next` de este proyecto: las que te necesitan, en marcha, fusionadas y pendientes. Cada una con su PR, cuánto ha tardado sin contar lo que te ha esperado, y los modelos que ha usado. Sale en cualquier sesión del proyecto, también con `/factory-panel` en una sin tarea. Si no hay cola en marcha, enseña la última.
+
+**Dónde probarla.** El apartado "Pruébala" sale solo cuando hay algo que abrir:
+
+- **En tu ordenador:** la app levantada desde la carpeta de la tarea, cuando te la entrega o te pide que la mires. Desaparece si se para.
+- **Versión de prueba:** la del último commit de la PR, si Vercel, Railway o GitHub Actions (con `environment`) la publican y avisan a GitHub. Si la tuya no pasa por GitHub, di en `## Panel` cuál es. Tarda hasta un minuto en salir.
+
+Al fusionar o cerrar la PR se quitan las dos.
 
 Si lo cierras no vuelve a abrirse solo: `/factory-panel` lo abre. Con el panel cerrado, un aviso te dice cuándo te necesita.
 
@@ -977,6 +984,7 @@ plugins/factory/
   scripts/lock.mjs                  un comando cada vez en la carpeta principal
   scripts/event.mjs                 registra y lista eventos
   scripts/lib/panel.mjs             qué enseña el panel en cada momento
+  scripts/lib/try-links.mjs         dónde se puede probar la app
   scripts/lib/queue-view.mjs        qué enseña su pestaña Cola
   scripts/lib/run.mjs               qué cuenta como duda
   scripts/lib/queue.mjs             cuándo empieza, espera o se para cada tarea

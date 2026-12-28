@@ -67,7 +67,7 @@ Mira lo que exista, no una lista fija. Con un argumento, solo lo que toque a eso
 | `## Tareas` | Las etiquetas del repo y el idioma de sus últimas issues |
 | `## Revisión` | Las reglas actuales, los flujos principales de la app y las últimas PR con comentarios del usuario |
 | `## Cola` | Cuántas tareas a la vez, solo si el usuario no quiere las 3 de siempre. La etiqueta con la que marca lo que está listo |
-| `## Panel` | Qué enlaces le sirven siempre: la versión de prueba de cada PR, el tablero, los logs, Figma |
+| `## Panel` | Qué enlaces le sirven siempre: el tablero, los logs, Figma. La versión de prueba de cada PR, solo si GitHub no ve ese despliegue |
 
 **Al leer scripts, sigue la cadena hasta el final.** `pnpm run setup` puede esconder un comando que recrea la base de datos. Un comando que puede borrar datos no va en `## Al fusionar`: dilo aparte.
 
@@ -125,7 +125,6 @@ Después, en la carpeta principal:
 
 ## Panel
 
-- Versión de prueba: la dirección que publica Vercel en cada PR.
 - Figma: https://www.figma.com/design/…
 ```
 
@@ -133,7 +132,7 @@ Después, en la carpeta principal:
 - Frases cortas, con las palabras del usuario en `## Revisión`.
 - En `## Al fusionar`, di siempre en qué carpeta va cada comando y qué va antes de limpiar: después, el worktree y su `.env` ya no existen.
 - Sin claves ni direcciones privadas si el repo es público.
-- En `## Panel` no pongas la fase, el plan, la issue ni la PR: salen solos.
+- En `## Panel` no pongas la fase, el plan, la issue, la PR ni las versiones de prueba que GitHub conoce: salen solos.
 - Si una regla ya está en el archivo con otro nombre, no la repitas.
 
 Enséñalo así y termina el turno:

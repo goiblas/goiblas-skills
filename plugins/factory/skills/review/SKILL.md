@@ -117,7 +117,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" set --session "${CLAUDE_SESSION_I
 EOF
 ```
 
-Con `--rounds`, añade `"maxRounds": <n>`. Si `## Panel` del proyecto pide otros enlaces, van en `links`: `[{ "label": "Versión de prueba", "url": "https://…" }]`.
+Con `--rounds`, añade `"maxRounds": <n>`. Si `## Panel` del proyecto pide otros enlaces, van en `links`: `[{ "label": "Logs", "url": "https://…" }]`. La versión de prueba sale sola si GitHub conoce el despliegue. Si no, y el proyecto dice cuál es, va ahí con la etiqueta `Versión de prueba`.
 
 ## Fase 2 — Revisar
 
@@ -224,7 +224,13 @@ El script vuelve a comprobarlo todo, fusiona solo el commit revisado y deja un r
 node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" publish --file "<REVIEW_DIR>/review.json" --session "${CLAUDE_SESSION_ID}"
 ```
 
-Comenta en la PR los puntos con sus capturas. En un repo público las ve cualquiera: repásalas antes. No cierres nada. Enseña los mismos puntos en el chat con el enlace y, si hay interfaz, deja la app levantada desde `WORKDIR` y da la dirección.
+Comenta en la PR los puntos con sus capturas. En un repo público las ve cualquiera: repásalas antes. No cierres nada. Enseña los mismos puntos en el chat con el enlace y, si hay interfaz, deja la app levantada desde `WORKDIR` y da la dirección, en el chat y en el panel:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" set --session "${CLAUDE_SESSION_ID}" <<'EOF'
+{ "local": "http://localhost:<puerto>/<pantalla del cambio>" }
+EOF
+```
 
 Después espera la respuesta en segundo plano, con 2 horas de límite para el comando:
 

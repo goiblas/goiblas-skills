@@ -132,7 +132,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" set --session "${CLAUDE_SESSION_I
 EOF
 ```
 
-- `links`: los que traiga la tarea o pida `## Panel` del proyecto. Quítalo si no hay.
+- `links`: los que traiga la tarea o pida `## Panel` del proyecto. Quítalo si no hay. La versión de prueba de la PR sale sola si GitHub la conoce.
 - `plan`, `decisions` y `needs` se mandan igual, cuando los haya. Cada lista sustituye a la anterior.
 - Frases cortas, de una línea. Sin claves ni datos personales.
 
@@ -213,7 +213,17 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/implement.mjs" finish --file "<RUN_DIR>/run.
 
 **Con `--pr` o `--persistent`**, sigue con la fase 7.
 
-**Si no, no hagas push ni abras la PR.** Pon en `needs` del panel lo mismo que en "Míralo tú", más "Di «abre la PR» cuando lo hayas probado". Enseña esto y termina el turno:
+**Si no, no hagas push ni abras la PR.** Pon en `needs` del panel lo mismo que en "Míralo tú", más "Di «abre la PR» cuando lo hayas probado".
+
+**Si el cambio se ve en la app, déjala levantada** para que la pruebe: desde `WORKDIR`, en segundo plano, como digan las reglas del proyecto y en un puerto libre. No le des la de un servidor que ya estuviera en marcha: puede ser otra rama. Comprueba que responde y pon la dirección en el panel:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" set --session "${CLAUDE_SESSION_ID}" <<'EOF'
+{ "local": "http://localhost:<puerto>/<pantalla del cambio>" }
+EOF
+```
+
+Si no arranca, no pongas dirección: di por qué y con qué comando se levanta. Después enseña esto y termina el turno:
 
 ```
 ## Hecho: #<ISSUE> <título>
@@ -221,6 +231,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/implement.mjs" finish --file "<RUN_DIR>/run.
 <qué cambia, en una o dos frases>
 
 **Rama:** <rama>, en local · **Camino:** <camino> · **Rondas:** <n>
+**Pruébala:** <dirección local, o quita la línea>
 
 ### Míralo tú
 - [ ] <solo lo que no tiene prueba, o lo que es cuestión de gusto: dónde y qué>
