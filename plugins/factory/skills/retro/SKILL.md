@@ -61,6 +61,11 @@ Se miran los cuatro **juntos**, porque mejorar uno puede empeorar otro. Menos ro
 - **Compara lo comparable:** el mismo tipo de tarea y el mismo camino. Están en `byTaskType` y `byRoute`, dentro de cada periodo. Una semana de tareas grandes siempre sale más cara.
 - **Descarta lo de fuera.** Un cambio de versión de Claude Code, de modelo o de esfuerzo mueve los números sin que el flujo tenga culpa.
 - **¿Modelo demasiado potente?** Mira `tasks`: tiempo, líneas, rondas, esfuerzo y tokens de salida por modelo de cada tarea, y `byModel`. Es candidato el modelo más caro en tareas del mismo tipo y camino que salen pequeñas, con pocas rondas y sin correcciones. Que salgan bien no demuestra que sobre: propón probar uno más barato en ese tipo de tarea o en un agente, solo un cambio cada vez, y mide después las rondas, las correcciones y los bugs escapados. Con otro esfuerzo, no son comparables.
+- **La prueba de Sonnet** está en `trial`, desde que empezó. En las tareas `quick` sin nadie delante, `arms.sonnet` son las que construyó Sonnet y `arms.session` las del modelo de la sesión. Enseña los dos grupos en una tabla en el informe mientras haya datos.
+  - Comprueba antes que vale: `builtBy` con un solo modelo por grupo y `lines` parecidas.
+  - Con menos de `tasksPerArm` revisadas en cada uno, di cuántas van y no propongas nada. Un bug escapado o una PR revertida sí se miran ya.
+  - Completa: si Sonnet tarda menos (`buildMinutes` y `workMinutes`) y no deja más fallos (`reviewFindingsPerTask`, `corrected`, `escapedBugs`), propón que construya siempre las `quick`. Si no, propón quitar la prueba. Con tan pocas tareas solo se ven diferencias grandes: si es pequeña, dilo.
+  - En `byModel`, estas tareas salen con el modelo que más escribe, que suele ser el de la sesión y sus revisores: no uses ese número para juzgar a Sonnet.
 - **`null` es que no se sabe**, no cero. Las paradas por permisos en sesiones `claude -p` no se apuntan: cero interrupciones no las incluye.
 - **Para comparar periodos de distinta duración, tasas y no recuentos:** `escapedBugsPerMergedTask`, no `escapedBugs`. Vale también para el `baseline` de una propuesta.
 

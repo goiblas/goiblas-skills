@@ -145,6 +145,16 @@ test("never shows the plan to a reviewer", async () => {
   assert.ok(calls.filter((call) => call.type === "reviewer").every((call) => !call.prompt.includes("PLAN-SECRETO")));
 });
 
+test("another builder writes and fixes, but never reviews", async () => {
+  const review = (nth) => reviewed(nth === 1 ? [bug("Roto")] : []);
+  const { calls } = await runWorkflow("build", input({ effort: "low", builder: { model: "sonnet", effort: "high" } }), team({ review }));
+  for (const { type, model, effort } of calls) {
+    assert.deepEqual([model, effort], type === "reviewer" ? [undefined, "low"] : ["sonnet", "high"], type);
+  }
+  const usual = await runWorkflow("build", input({ builder: null }), team({ review }));
+  assert.ok(usual.calls.every((call) => !("model" in call) && !("effort" in call)));
+});
+
 test("plan-options chooses between the plans that arrive", async () => {
   const args = { workdir: "/w", task: "t", model: "opus" };
   const all = await runWorkflow("plan-options", args, (call) =>

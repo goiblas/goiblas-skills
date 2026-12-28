@@ -19,11 +19,12 @@ import { parseArgs } from "node:util";
 
 import { CLOSING } from "./lib/catalog.mjs";
 import { gh } from "./lib/gh.mjs";
-import { buildRuns, costOf, measure, split, TOKEN_KINDS } from "./lib/metrics.mjs";
+import { buildRuns, costOf, measure, split, TOKEN_KINDS, trialOf } from "./lib/metrics.mjs";
 import { pricesPath, readPrices } from "./lib/prices.mjs";
 import { removeSchedule, saveSchedule } from "./lib/schedule.mjs";
 import { openStore, replacePrEvent } from "./lib/store.mjs";
 import { isInstalled } from "./lib/timer.mjs";
+import { TASKS_PER_ARM } from "./lib/trial.mjs";
 
 const DAY = 86_400_000;
 const WATCHED_DAYS = 60; // a PR older than this is no longer followed
@@ -103,6 +104,7 @@ function report(db, weeks, before) {
     pricesFrom: prices?.savedAt ?? null,
     current: measure(runs, rows, { from: start, to: now }),
     before: { weeks: before, ...measure(runs, rows, { from: ago((weeks + before) * 7), to: start }) },
+    trial: { tasksPerArm: TASKS_PER_ARM, arms: trialOf(runs, rows) },
     byFlowVersion: split(runs, "flow"),
     flowVersions: flows.slice(-10),
     claudeVersions: [...new Set(rows.slice(-500).map((row) => row.claude_version).filter(Boolean))],

@@ -641,6 +641,8 @@ Pedir la PR, o usar `--pr` o `--persistent`, es el permiso para hacer push de su
 
 Los bucles son dos workflows, `/factory:plan-options` y `/factory:build`. Los lanza la skill: no hace falta usarlos a mano.
 
+**Prueba de modelo, temporal.** En las tareas `quick` con `--persistent`, si la sesión va con Opus, una de cada dos la construye y arregla Sonnet, con el mismo esfuerzo. Las revisiones siguen con el modelo de la sesión. Termina sola con 10 tareas de cada, y `/factory:retro` las compara. Para dejar una fuera, `--model opus`. Para pararla, `TASKS_PER_ARM = 0` en `scripts/lib/trial.mjs`.
+
 **Adaptarla a un proyecto.** Una sección `## Implementación` en su `CLAUDE.md`:
 
 ```markdown
@@ -845,6 +847,7 @@ Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQ
 | `task.failed` | GitHub devuelve un error |
 | `implement.started` | Empieza la implementación |
 | `implement.routed` | Se elige camino, con el motivo. Otra vez si hubo que cambiarlo |
+| `implement.trial` | Quién construye una tarea de la prueba de modelo: Sonnet o el modelo de la sesión |
 | `implement.round` | Cada ronda: fallos nuevos, arreglados, descartados y abiertos |
 | `implement.finding` | Uno por fallo: gravedad, categoría y si era real |
 | `implement.check` | Un check que falló alguna vez: causa e intentos |
@@ -988,6 +991,7 @@ plugins/factory/
   scripts/lib/try-links.mjs         dónde se puede probar la app
   scripts/lib/queue-view.mjs        qué enseña su pestaña Cola
   scripts/lib/run.mjs               qué cuenta como duda
+  scripts/lib/trial.mjs             prueba de modelo en las tareas rápidas
   scripts/lib/queue.mjs             cuándo empieza, espera o se para cada tarea
   scripts/lib/decision.mjs          reglas para fusionar
   scripts/lib/comment.mjs           comentario de la PR

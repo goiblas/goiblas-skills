@@ -109,6 +109,64 @@ function tasksOf(started, runs) {
   });
 }
 
+/**
+ * The two arms of the trial of `trial.mjs`, since it began: in a single week there are too few tasks.
+ * `builtBy` is the model that really wrote the code. `buildMinutes` is building and fixing, without
+ * the reviews, and `workMinutes` is everything. Findings are the serious ones that were real.
+ */
+export function trialOf(runs, rows) {
+  const assigned = rows.filter((row) => row.type === "implement.trial");
+  const real = ({ data }) => data.severity !== "minor" && data.status !== "discarded";
+  const minutes = (value) => (value === null ? null : round(value / 60_000, 1));
+  const tasks = assigned.map(({ project, task, data }) => {
+    const mine = runs.filter((run) => run.project === project && run.task === task && ["implement", "review"].includes(run.phase));
+    const events = mine.flatMap((run) => run.events);
+    const of = (type) => events.filter((row) => row.type === type);
+    const writers = of("agent.finished").filter((row) => row.phase === "implement" && ["factory:builder", "factory:fixer"].includes(row.data.kind));
+    const prs = mine.map((run) => run.pr).filter(Boolean);
+    const finished = of("implement.finished").at(-1)?.data;
+    return {
+      arm: data.arm,
+      done: of("review.decided").some((row) => !row.data.dryRun),
+      builtBy: writers.flatMap((row) => Object.entries(row.usage ?? {}).sort(([, a], [, b]) => b.responses - a.responses).slice(0, 1).map(([model]) => model)),
+      buildMs: writers.length > 0 ? writers.reduce((sum, row) => sum + row.duration_ms, 0) : null,
+      workMs: mine.every((run) => run.workMs !== null) ? mine.reduce((sum, run) => sum + run.workMs, 0) : null,
+      lines: finished?.additions === undefined ? null : finished.additions + finished.deletions,
+      implementFindings: of("implement.finding").filter(real).length,
+      reviewFindings: of("review.finding").filter(real).length,
+      notClean: finished?.stop !== "clean",
+      corrected: of("implement.corrected").some((row) => row.data.correction !== "new-request"),
+      escapedBugs: rows.filter((row) => row.type === "bug.escaped" && row.project === project && prs.includes(row.data.causePr)).length,
+      reverted: rows.some((row) => row.type === "pr.outcome" && row.project === project && prs.includes(row.data.pr) && row.data.reverted),
+    };
+  });
+  return Object.fromEntries(
+    [...groupBy(tasks, (task) => task.arm)].map(([arm, all]) => {
+      const list = all.filter((task) => task.done); // one halfway has not had time to fail
+      const mean = (field) => (list.length > 0 ? round(list.reduce((sum, task) => sum + task[field], 0) / list.length) : null);
+      const count = (field) => list.filter((task) => task[field]).length;
+      return [
+        arm,
+        {
+          assigned: all.length,
+          reviewed: list.length,
+          builtBy: countBy(list.flatMap((task) => [...new Set(task.builtBy)]), (model) => model),
+          lines: median(list.map((task) => task.lines)),
+          buildMinutes: minutes(median(list.map((task) => task.buildMs))),
+          workMinutes: minutes(median(list.map((task) => task.workMs))),
+          implementFindingsPerTask: mean("implementFindings"),
+          reviewFindingsPerTask: mean("reviewFindings"),
+          withReviewFindings: count("reviewFindings"),
+          notClean: count("notClean"),
+          corrected: count("corrected"),
+          escapedBugs: list.reduce((sum, task) => sum + task.escapedBugs, 0),
+          reverted: count("reverted"),
+        },
+      ];
+    }),
+  );
+}
+
 /** The numbers of a period. Every rate goes with the count behind it. */
 export function measure(runs, rows, { from, to }) {
   const inside = (ts) => ts >= from && ts < to;
