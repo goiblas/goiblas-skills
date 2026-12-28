@@ -5,7 +5,7 @@
 // What cannot be read is null, never zero: "unknown" must not look like "free".
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, uptime } from "node:os";
 import { basename, join } from "node:path";
 
 const ASKS_THE_USER = ["AskUserQuestion", "ExitPlanMode"];
@@ -125,29 +125,65 @@ export function isAsking(session) {
     .some((part) => part.type === "tool_use" && ASKS_THE_USER.includes(part.name) && !answered.includes(part.id));
 }
 
-/** From the end of a turn, or a question, until the user answers. */
-function sumWaiting(entries) {
-  let waiting = 0;
-  let turnEnd = null;
+// What the review leaves in the background until the user answers in the PR.
+const WAITS_FOR_THE_USER = /review\.mjs["']?\s+watch\b/;
+
+const bootedAt = () => Number(process.env.FACTORY_BOOTED_AT ?? Date.now() - uptime() * 1000);
+
+/** Joins the spans that overlap, so no minute counts twice. */
+function lengthOf(spans) {
+  let total = 0;
+  let end = -Infinity;
+  for (const [from, to] of spans.toSorted((a, b) => a[0] - b[0])) {
+    total += Math.max(0, to - Math.max(from, end));
+    end = Math.max(end, to);
+  }
+  return total;
+}
+
+/**
+ * Time in which nothing moved until the user did something: from the end of a turn, or a question,
+ * until they answer in the session or in the PR, and from a restart of the machine until the
+ * session goes on. While an agent works, it is not waiting.
+ */
+function sumWaiting(main, agents) {
+  const spans = [];
+  // Only what they answer: their first entry copies the message of the user, with its time.
+  const agentTimes = agents.filter((entry) => entry.type === "assistant").map((entry) => Date.parse(entry.timestamp));
+  const watches = new Set();
   const questions = new Map();
-  for (const entry of entries) {
+  let turnEnd = null;
+  for (const entry of main) {
     const at = Date.parse(entry.timestamp);
     if (entry.type === "assistant") {
       turnEnd = at;
       for (const part of parts(entry)) {
-        if (part.type === "tool_use" && ASKS_THE_USER.includes(part.name)) questions.set(part.id, at);
+        if (part.type !== "tool_use") continue;
+        if (ASKS_THE_USER.includes(part.name)) questions.set(part.id, at);
+        if (WAITS_FOR_THE_USER.test(part.input?.command ?? "")) watches.add(part.id);
       }
-    } else if (entry.type === "user") {
-      const results = parts(entry).filter((part) => part.type === "tool_result");
-      for (const { tool_use_id: id } of results) {
-        if (questions.has(id)) waiting += at - questions.get(id);
+    } else if (entry.type === "user" && !entry.isCompactSummary && !entry.isMeta) {
+      // Those two are written by Claude Code itself and do not end the wait.
+      for (const { tool_use_id: id } of parts(entry).filter((part) => part.type === "tool_result")) {
+        if (questions.has(id)) spans.push([questions.get(id), at]);
         questions.delete(id);
       }
-      if (isPerson(entry) && turnEnd !== null) waiting += at - turnEnd;
+      const watch = textOf(entry).match(/^<task-notification>[\s\S]*?<tool-use-id>(.*?)<\/tool-use-id>/)?.[1];
+      if (turnEnd !== null && (isPerson(entry) || watches.has(watch))) {
+        spans.push([agentTimes.reduce((last, time) => (time <= at ? Math.max(last, time) : last), turnEnd), at]);
+      }
       turnEnd = null;
     }
   }
-  return waiting;
+
+  const boot = bootedAt();
+  const times = [...main.map((entry) => Date.parse(entry.timestamp)), ...agentTimes];
+  const before = times.filter((time) => time < boot);
+  const after = times.filter((time) => time >= boot);
+  if (before.length > 0 && after.length > 0) {
+    spans.push([before.reduce((a, b) => Math.max(a, b)), after.reduce((a, b) => Math.min(a, b))]);
+  }
+  return lengthOf(spans);
 }
 
 function agentKind(path) {
@@ -185,11 +221,12 @@ function read(session, since, previous) {
     const files = transcripts.map((file) => ({ ...file, entries: file.entries.filter((entry) => Date.parse(entry.timestamp) >= from) }));
     const all = files.flatMap((file) => file.entries);
     const main = files.filter((file) => file.agent === null).flatMap((file) => file.entries);
+    const ofAgents = files.filter((file) => file.agent !== null).flatMap((file) => file.entries);
     if (all.length === 0) return null;
     return {
       startedAt: from,
       usage: sumUsage(all),
-      waitingMs: main.length > 0 ? sumWaiting(main) : null,
+      waitingMs: main.length > 0 ? sumWaiting(main, ofAgents) : null,
       version: all.findLast((entry) => entry.version)?.version ?? null,
       agents: files
         .filter((file) => file.agent !== null && file.entries.length > 0)
