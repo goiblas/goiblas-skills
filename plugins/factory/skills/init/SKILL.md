@@ -65,11 +65,21 @@ Mira lo que exista, no una lista fija. Con un argumento, solo lo que toque a eso
 | `## Al fusionar` | Cómo crea sus worktrees: base de datos propia, contenedores, puertos. Los scripts que los paran, los limpian y ponen al día la carpeta principal. Las migraciones |
 | `## Despliegue` | `vercel.json`, `railway.*`, los workflows que despliegan. Y lo que ve GitHub: `gh api --method GET "repos/<REPO>/deployments?per_page=20" --jq '.[].environment'` |
 | `## Tareas` | Las etiquetas del repo y el idioma de sus últimas issues |
-| `## Revisión` | Las reglas actuales, los flujos principales de la app y las últimas PR con comentarios del usuario |
+| `## Revisión` | Las reglas actuales, los flujos principales de la app y las últimas PR con comentarios del usuario. En qué tamaños se usa cada parte, como se explica abajo |
 | `## Cola` | Cuántas tareas a la vez, solo si el usuario no quiere las 3 de siempre. La etiqueta con la que marca lo que está listo |
 | `## Panel` | Qué enlaces le sirven siempre: el tablero, los logs, Figma. La versión de prueba de cada PR, solo si GitHub no ve ese despliegue |
 
 **Al leer scripts, sigue la cadena hasta el final.** `pnpm run setup` puede esconder un comando que recrea la base de datos. Un comando que puede borrar datos no va en `## Al fusionar`: dilo aparte.
+
+**Tamaños de pantalla.** Sin una línea que lo diga, cada cambio de interfaz se mira en móvil, tableta y escritorio, y si falta uno la PR no se fusiona sola. Propón tú la línea, en vez de esperar a que el usuario se acuerde:
+
+- Separa el proyecto por partes: la web pública, la app, el editor, el panel interno, las demos, y lo que no tiene pantalla.
+- **Se usa en móvil o tableta** si hay estilos propios para esos anchos (`@media`, `@container`, `sm:`, `md:`), tests a esos anchos o un documento que lo diga. La etiqueta `viewport` sola no demuestra nada: viene en todas las plantillas.
+- **Pinta a solo escritorio** si no hay nada de eso, si el código avisa de que hace falta una pantalla más grande, o si las revisiones se han parado ahí por «Interfaz sin mirar en…».
+- Todo se usa en los tres, o no hay interfaz → no escribas la línea.
+- Que falten estilos también puede ser un descuido. Si no está claro, esa parte se queda en los tres y lo preguntas en la fase 3.
+
+En el borrador, di en "De dónde sale" qué has visto en cada parte.
 
 No abras `.env` ni otros archivos con claves. Para saber qué variables hay, el `.env.example`.
 
@@ -81,7 +91,7 @@ Lo que casi siempre hay que preguntar es **qué le importa en la revisión**, po
 
 Las otras que suelen valer la pena:
 
-- Si hay partes que no se usan en móvil o en tableta, como un editor o un panel interno. Por defecto, cada cambio de interfaz se mira en móvil, tableta y escritorio, y si falta uno la PR no se fusiona sola. Pregúntalo solo si has visto en el código una parte así, y nómbrala.
+- En qué tamaños se usa una parte, si el código no lo deja claro. Nómbrala.
 - Si la revisión fusiona sola cuando no hay dudas (por defecto, sí) o fusiona él.
 - Si la PR se abre sola al terminar o espera a que la pida (por defecto, espera).
 

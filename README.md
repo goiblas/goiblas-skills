@@ -524,9 +524,10 @@ Flujo de trabajo por tareas, común a todos los proyectos. Crea tareas, las impl
 ```text
 /factory:init
 /factory:init cómo se limpia al fusionar
+/factory:init tamaños de pantalla
 ```
 
-Prepara un proyecto. Lee el repo, deduce los checks, la limpieza y el despliegue, y te pregunta lo que no puede saber, sobre todo qué te importa en la revisión. Enseña el texto y lo escribe en el `CLAUDE.md`, o en el `AGENTS.md` si es ahí donde tienes las reglas, solo si le dices que sí. No hace commit.
+Prepara un proyecto. Lee el repo, deduce los checks, la limpieza y el despliegue, y te pregunta lo que no puede saber, sobre todo qué te importa en la revisión. También propone en qué tamaños de pantalla mirar cada parte, según lo que ve en el código. Enseña el texto y lo escribe en el `CLAUDE.md`, o en el `AGENTS.md` si es ahí donde tienes las reglas, solo si le dices que sí. No hace commit.
 
 Es opcional: sin configurar, el flujo usa valores por defecto. Se puede repetir para ponerlo al día.
 
