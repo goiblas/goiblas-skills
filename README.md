@@ -820,7 +820,14 @@ Elige qué hacer ahora y lo trabaja solo. Mira las tareas abiertas con la etique
 
 **En el móvil:** las tareas se abren con [Remote Control](https://code.claude.com/docs/en/remote-control), así que te avisan en la app de Claude y puedes contestar desde ahí. Si la sesión está colgada o la cola se ha caído, el aviso lo manda una sesión corta con Haiku, que se cierra sola. Una vez: ejecuta `claude --remote-control`, acepta, y activa en `/config` los dos ajustes «Push when…».
 
-**En el Mac:** una notificación avisa cuando una te necesita y cuando acaba la cola. Instala [terminal-notifier](https://github.com/julienXX/terminal-notifier) con `brew install terminal-notifier` y dale permiso la primera vez: al pulsarla, Herdr pasa delante con la sesión de esa tarea o, si acaba la cola, con la que la lanzó. Sin él, las notificaciones salen a nombre de «Editor de Scripts» y pulsarlas no te lleva a la sesión.
+**En el Mac:** una notificación avisa cuando una te necesita y cuando acaba la cola. Con [terminal-notifier](https://github.com/julienXX/terminal-notifier), al pulsarla Herdr pasa delante con la sesión de esa tarea o, si acaba la cola, con la que la lanzó. Sin él, las notificaciones salen a nombre de «Editor de Scripts» y pulsarlas no te lleva a la sesión.
+
+Se instala una vez. El segundo comando lo abre para que macOS te pida el permiso, porque puede no pedirlo por sí solo. `terminal-notifier -diagnose` dice si lo tiene.
+
+```bash
+brew install terminal-notifier
+open -n "$(brew --prefix terminal-notifier)/terminal-notifier.app" --args -title "Prueba" -message "Acepta las notificaciones"
+```
 
 En el panel de la sesión que la lanzó salen todas las que te esperan, y en la pestaña Cola de cualquier sesión del proyecto, la lista entera.
 
