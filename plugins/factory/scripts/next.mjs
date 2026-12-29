@@ -8,7 +8,8 @@
 //   next.mjs status [<batch>]                      without one, the queue of this project and every other going
 //   next.mjs stop   [<batch>]                      starts no more, of this project if none is given. What is running goes on
 //   next.mjs resume [<batch>]                      opens again a queue whose space was closed
-//   next.mjs watch  <batch>                        warns if the queue dies. Started by run, outside Herdr
+//   next.mjs watch  <batch>                        warns if the queue dies and, once it is over, follows its tasks. Started by run, outside Herdr
+//   next.mjs follow <batch>                        one look at the tasks of a queue that is over
 //   next.mjs view                                  the queue of the current project, as JSON for the side panel
 //
 // Keys of batch.json: repo, cwd (main folder), parallel, maxWaiting, permissionMode,
@@ -28,13 +29,13 @@ import { fileURLToPath } from "node:url";
 
 import { CLOSING } from "./lib/catalog.mjs";
 import { gh } from "./lib/gh.mjs";
-import { openForAMoment, openInHerdr, outsideEnv, paneState, sendToPane } from "./lib/herdr.mjs";
+import { markSpaces, openForAMoment, openInHerdr, outsideEnv, paneState, pin, sendToPane } from "./lib/herdr.mjs";
 import { lock } from "./lib/lock.mjs";
 import { buildRuns } from "./lib/metrics.mjs";
 import { notify } from "./lib/notify.mjs";
 import { updatePanel } from "./lib/panel.mjs";
 import { dataDir } from "./lib/paths.mjs";
-import { awakeSince, createBatch, isFinished, stateOf, toLaunch, update } from "./lib/queue.mjs";
+import { awakeSince, canStillMove, createBatch, isFinished, isReviewing, markOf, MARKS, needsUser, stateOf, toLaunch, update } from "./lib/queue.mjs";
 import { queueOf, queuesToShow, queueView, STOPS } from "./lib/queue-view.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
 import { isAsking, lastActivity, nudgeText } from "./lib/usage.mjs";
@@ -42,6 +43,8 @@ import { isAsking, lastActivity, nudgeText } from "./lib/usage.mjs";
 const MINUTE = 60_000;
 const TICK_LIMIT = 5 * MINUTE; // a call that never comes back must not hold the queue
 const WATCH_MS = Number(process.env.FACTORY_WATCH_MS ?? 5 * MINUTE);
+const POLL_MS = Number(process.env.FACTORY_POLL_MS ?? MINUTE);
+const FOLLOW_LIMIT = 7 * 24 * 60 * MINUTE;
 const PUSH_SECONDS = Number(process.env.FACTORY_PUSH_SECONDS ?? 180); // for Claude to start and send one notification
 // The session tells the user by itself, so the notification opens the place to answer.
 const TELL_THE_USER =
@@ -123,10 +126,10 @@ function launch(batch, task) {
   // Only the number of the task: its text never goes through a shell.
   const pane = openInHerdr({
     cwd: batch.cwd,
-    label: `#${task.issue} ${task.title}`.slice(0, 60),
+    label: `${MARKS.running} #${task.issue} ${task.title}`.slice(0, 60),
     command: `claude ${flags} '/factory:implement ${task.issue} --persistent --worktree'`,
   });
-  return { ...task, state: "running", session, pane, launchedAt: now() };
+  return { ...task, state: "running", session, pane, launchedAt: now(), mark: MARKS.running };
 }
 
 /** What is known right now of a launched task. */
@@ -153,6 +156,8 @@ function look(batch, task, db) {
       nudgedMinutes: task.nudgedAt ? minutesSince(Date.parse(task.nudgedAt)) : null,
       ...(awake && { awakeMinutes: minutesSince(Date.parse(awake)) }),
     }),
+    reviewing: isReviewing(events),
+    gone: pane === "gone",
     ...(pr && { pr }),
   };
 }
@@ -235,7 +240,7 @@ async function view() {
 
 /** The panel of the session that started the batch, so the user sees from one place who waits for them. */
 function showInPanel(batch) {
-  const waiting = batch.tasks.filter((task) => ["waiting", "failed"].includes(task.state));
+  const waiting = batch.tasks.filter(needsUser);
   updatePanel(batch.session, {
     title: `Cola de ${batch.repo.split("/")[1]}`,
     step: `${countOf(batch, "running")} en marcha, ${countOf(batch, "queued")} en cola, ${countOf(batch, "merged")} fusionadas`,
@@ -243,6 +248,26 @@ function showInPanel(batch) {
     links: waiting.filter((task) => task.pr).map((task) => ({ label: `PR #${task.pr}`, url: `https://github.com/${batch.repo}/pull/${task.pr}` })),
     ...(batch.stopped && { last: `No empieza más: ${STOPS[batch.stopped]}` }),
   });
+}
+
+/** Shows in Herdr the state each task has now, and pins the ones that wait for the user. */
+function showMarks(batch) {
+  const moved = batch.tasks.filter((task) => task.pane && markOf(task) !== null && markOf(task) !== task.mark);
+  if (moved.length === 0) return batch;
+  try {
+    markSpaces(Object.fromEntries(moved.map((task) => [task.pane, markOf(task)])), Object.values(MARKS));
+    const tasks = batch.tasks.map((task) => {
+      if (!moved.includes(task)) return task;
+      const pinned = needsUser(task);
+      // Only what the queue pinned is let go: the rest are the user's.
+      if (pinned !== Boolean(task.pinned)) pin(task.pane, pinned);
+      return { ...task, mark: markOf(task), pinned };
+    });
+    return { ...batch, tasks };
+  } catch (error) {
+    warn("colors not changed in Herdr", error); // the next look tries again
+    return batch;
+  }
 }
 
 const warn = (what, error) => console.error(`Warning: ${what}: ${error.message}`);
@@ -287,20 +312,35 @@ function nudge(batch, seen) {
   return { ...batch, tasks };
 }
 
+function lookAll(batch, tasks, db) {
+  const seen = {};
+  for (const task of tasks) {
+    try {
+      seen[task.issue] = look(batch, task, db);
+    } catch (error) {
+      warn(`#${task.issue} not looked at`, error); // GitHub down is not a failed task
+    }
+  }
+  return seen;
+}
+
+/** A queue that is over starts and nudges nothing, but its tasks go on when the user answers. */
+async function follow(id) {
+  const db = await openStore();
+  change(id, (current) => {
+    if (!current.finishedAt) return current;
+    const seen = lookAll(current, current.tasks.filter(canStillMove), db);
+    return showMarks({ ...update(current, seen, now()), stopped: current.stopped });
+  });
+}
+
 async function tick(id) {
   const db = await openStore();
   let before;
   const batch = change(id, (current) => {
     before = current;
     if (current.finishedAt) return current;
-    const seen = {};
-    for (const task of current.tasks.filter((item) => ["running", "waiting", "failed"].includes(item.state))) {
-      try {
-        seen[task.issue] = look(current, task, db);
-      } catch (error) {
-        warn(`#${task.issue} not looked at`, error); // GitHub down is not a failed task
-      }
-    }
+    const seen = lookAll(current, current.tasks.filter((item) => item.state === "running" || needsUser(item)), db);
     let next = nudge(update(current, seen, now()), seen);
     save(next); // a nudge is never sent twice, whatever happens next
     for (const task of toLaunch(next)) {
@@ -312,6 +352,7 @@ async function tick(id) {
       }
       save(next); // a launched session is never forgotten, whatever happens next
     }
+    next = showMarks(next);
     return isFinished(next) ? { ...next, finishedAt: now() } : next;
   });
 
@@ -322,7 +363,7 @@ async function tick(id) {
   }
   for (const task of batch.tasks) {
     const was = before.tasks.find((item) => item.issue === task.issue).state;
-    if (task.state !== was && ["waiting", "failed"].includes(task.state)) {
+    if (task.state !== was && needsUser(task)) {
       const title = `#${task.issue} te necesita`;
       tell(batch, { title, body: `${task.title}. ${task.reason}`, push: task.silent && `${title}. ${task.reason}`, terminal: task.pane });
     }
@@ -374,12 +415,15 @@ async function run(id) {
     if (process.platform === "darwin" && countOf(batch, "running") > 0) {
       spawn("caffeinate", ["-i", "-t", "120"], { stdio: "ignore" }).on("error", () => {});
     }
-    await sleep(Number(process.env.FACTORY_POLL_MS ?? MINUTE));
+    await sleep(POLL_MS);
   }
   release();
 }
 
-/** A dead queue tells nobody. This looks from outside if it still saves the batch, as it does every minute. */
+/**
+ * A dead queue tells nobody. This looks from outside if it still saves the batch, as it does every
+ * minute. Once the queue is over, it keeps up to date the tasks that were left waiting for the user.
+ */
 async function watch(id) {
   const release = lock(`watch-${id}`, 0);
   let last = Date.now();
@@ -396,6 +440,12 @@ async function watch(id) {
     }
     break;
   }
+  for (;;) {
+    const batch = read(id);
+    if (!batch.finishedAt || !batch.tasks.some(canStillMove) || Date.now() - Date.parse(batch.finishedAt) > FOLLOW_LIMIT) break;
+    spawnSync(process.execPath, [fileURLToPath(import.meta.url), "follow", id], { stdio: "ignore", timeout: TICK_LIMIT });
+    await sleep(POLL_MS);
+  }
   release();
 }
 
@@ -409,6 +459,8 @@ try {
     await run(id);
   } else if (command === "tick") {
     await tick(id);
+  } else if (command === "follow") {
+    await follow(id);
   } else if (command === "status") {
     console.log(status(id));
   } else if (command === "resume") {

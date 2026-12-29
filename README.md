@@ -891,6 +891,16 @@ brew install terminal-notifier
 open -n "$(brew --prefix terminal-notifier)/terminal-notifier.app" --args -title "Prueba" -message "Acepta las notificaciones"
 ```
 
+**En la barra lateral de Herdr**, el nombre de cada espacio empieza por su color, y las que te necesitan quedan fijadas arriba en la lista de agentes:
+
+- 🔵 en marcha
+- 🟣 revisando la PR
+- 🔴 te espera
+- ⚫ fallida
+- 🟢 fusionada y ⚪ cerrada, si la sesión sigue abierta
+
+Los colores siguen al día después de acabar la cola, mientras quede alguna esperándote y hasta 7 días. Si reinicias el Mac, dejan de actualizarse. Puedes cambiar el resto del nombre.
+
 En el panel de la sesión que la lanzó salen todas las que te esperan, y en la pestaña Cola de cualquier sesión del proyecto, la lista entera.
 
 **Adaptarla a un proyecto:**
