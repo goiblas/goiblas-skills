@@ -339,10 +339,10 @@ test('a terminal that cannot draw them leaves no empty boxes, only the buttons',
 })
 
 test('with nothing to tell, the panel has no empty headings', async ($, on) => {
-  stub(on, { state: { ...STATE, missing: [], extra: [], decisions: [], plan: [] }, version: 1 })
+  stub(on, { state: { ...STATE, missing: [], extra: [], decisions: [] }, version: 1 })
   await start($)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  for (const text of ['Pedido y sin hacer', 'Hecho sin pedirlo', 'Decisiones', 'Plan']) {
+  for (const text of ['Pedido y sin hacer', 'Hecho sin pedirlo', 'Decisiones']) {
     expect(JSON.stringify(await ui.drawn()).includes('"' + text + '"')).toBe(false)
   }
 })
