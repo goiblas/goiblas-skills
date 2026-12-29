@@ -224,8 +224,8 @@ function setup() {
     join(bin, "hc"),
     readFileSync(join(bin, "hc"), "utf8") + '\nif (args[0] === "send" && world.refuses) { console.error("t1 is blocked"); process.exit(9); }',
   );
-  fake("osascript", "");
-  const env = { ...process.env, HOME: home, PATH: bin + delimiter + process.env.PATH, FACTORY_HOME: join(home, "data"), CLAUDE_CONFIG_DIR: join(home, "claude"), NODE_NO_WARNINGS: "1", FACTORY_POLL_MS: "50", FACTORY_WATCH_MS: "200", FACTORY_PUSH_SECONDS: "0" };
+  fake("terminal-notifier", "");
+  const env = { ...process.env, HOME: home, PATH: bin + delimiter + process.env.PATH, FACTORY_HOME: join(home, "data"), CLAUDE_CONFIG_DIR: join(home, "claude"), NODE_NO_WARNINGS: "1", HC_TERMINAL_ID: "t-main", FACTORY_POLL_MS: "50", FACTORY_WATCH_MS: "200", FACTORY_PUSH_SECONDS: "0" };
   const run = (script, args, text = "") => spawnSync(process.execPath, [join(scripts, script), ...args], { encoding: "utf8", input: text, env });
   const log = (name) => (existsSync(join(home, `${name}.log`)) ? readFileSync(join(home, `${name}.log`), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
   const batch = (id) => JSON.parse(readFileSync(join(home, "data", "batches", id, "batch.json"), "utf8"));
@@ -269,10 +269,13 @@ test("a batch from the first task to the summary", () => {
   const panel = JSON.parse(readFileSync(join(home, "data", "panels", "main.json"), "utf8"));
   assert.match(panel.needs[0], /^#2 .*necesita tu respuesta/);
   assert.match(panel.links[0].url, /pull\/12$/);
-  assert.equal(log("osascript").length, 1);
+  assert.equal(log("terminal-notifier").length, 1);
+  const click = () => log("terminal-notifier").at(-1).at(-1);
+  assert.match(click(), new RegExp(`agent\\.focus' '{"terminal":"${second.pane}"}'$`), "a click shows the task that waits");
 
   set({ prs: { 12: "MERGED" }, gone: ["t4"] }); // the user merges one and the session of the other dies
   assert.deepEqual(tick().map((task) => task.state), ["merged", "merged", "failed"]);
+  assert.match(click(), /"terminal":"t-main"/, "and when it ends, the session that launched it");
   assert.match(run("next.mjs", ["status"]).stdout, /^acme\/app \(.+\)\nTerminada · fusionada: 2 · fallida: 1\n/);
   assert.match(run("event.mjs", ["list"]).stdout, /next\.finished.*"merged":2/);
 });
@@ -319,7 +322,7 @@ test("the nudge is sent once, and it does not count as work", () => {
   write({ type: "user", message: { content: text } });
   run("next.mjs", ["tick", id]);
   assert.deepEqual([sent().length, task().state, task().nudges, task().nudge], [1, "running", 1, undefined]);
-  assert.equal(log("osascript").length, 0);
+  assert.equal(log("terminal-notifier").length, 0);
 });
 
 test("a question is never answered with a nudge, and one that cannot be sent is tried again", () => {
@@ -342,7 +345,7 @@ test("the phone is told by the session if it can, and by the queue if not", () =
 
   const stuck = quietBatch(50);
   stuck.run("next.mjs", ["tick", stuck.id]);
-  assert.equal(stuck.log("osascript").length, 2);
+  assert.equal(stuck.log("terminal-notifier").length, 2);
   const [needs, over] = notices(stuck);
   assert.match(needs, /^CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK=1 claude --remote-control 'Aviso · app' .*: app: #1 te necesita\. Lleva más de 45 minutos sin avanzar'$/);
   assert.match(over, /app: cola terminada\. 0 fusionadas, 1 te esperan, 0 fallidas'$/);
@@ -360,9 +363,9 @@ test("a queue that dies is noticed from outside, and can go on", async () => {
   const queue = spawn(process.execPath, [join(scripts, "next.mjs"), "run", id], { env: { ...env, FACTORY_WATCH_MS: "1500" }, stdio: "ignore" });
   await new Promise((done) => setTimeout(done, 2500)); // it has looked at least once
   queue.kill("SIGKILL"); // before any assertion: a queue left alive would never let the tests end
-  assert.equal(log("osascript").length, 0);
-  for (let i = 0; i < 100 && log("osascript").length === 0; i += 1) await new Promise((done) => setTimeout(done, 100));
-  assert.match(log("osascript")[0].join(" "), /La cola se ha parado/);
+  assert.equal(log("terminal-notifier").length, 0);
+  for (let i = 0; i < 100 && log("terminal-notifier").length === 0; i += 1) await new Promise((done) => setTimeout(done, 100));
+  assert.match(log("terminal-notifier")[0].join(" "), /La cola se ha parado/);
   assert.match(run("next.mjs", ["resume", id]).stderr, /still going/);
   const file = join(home, "data", "batches", id, "batch.json");
   utimesSync(file, new Date(), new Date(Date.now() - 10 * 60_000));

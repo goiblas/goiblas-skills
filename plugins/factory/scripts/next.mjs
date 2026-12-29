@@ -31,12 +31,12 @@ import { gh } from "./lib/gh.mjs";
 import { openForAMoment, openInHerdr, outsideEnv, paneState, sendToPane } from "./lib/herdr.mjs";
 import { lock } from "./lib/lock.mjs";
 import { buildRuns } from "./lib/metrics.mjs";
+import { notify } from "./lib/notify.mjs";
 import { updatePanel } from "./lib/panel.mjs";
 import { dataDir } from "./lib/paths.mjs";
 import { awakeSince, createBatch, isFinished, stateOf, toLaunch, update } from "./lib/queue.mjs";
 import { queueOf, queuesToShow, queueView, STOPS } from "./lib/queue-view.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
-import { notify } from "./lib/timer.mjs";
 import { isAsking, lastActivity, nudgeText } from "./lib/usage.mjs";
 
 const MINUTE = 60_000;
@@ -89,7 +89,8 @@ function openQueue(batch) {
 function start(input, session) {
   if (!session) throw new Error("--session is required");
   const id = `${now().slice(0, 16).replace(/[-:]/g, "").replace("T", "-")}-${randomUUID().slice(0, 4)}`;
-  const batch = createBatch(input, { id, session, now: now() });
+  // Where the user launched it, to take them back when it ends.
+  const batch = { ...createBatch(input, { id, session, now: now() }), terminal: process.env.HC_TERMINAL_ID };
   const busy = all().find((item) => item.repo === batch.repo && !item.finishedAt);
   if (busy) throw new Error(`${busy.repo} already has a queue going: ${busy.id}`);
   save(batch);
@@ -251,9 +252,10 @@ const sinceLastLook = (id) => Date.now() - statSync(pathOf(id)).mtimeMs;
 /**
  * On the Mac and, with `push`, on the phone. Only Claude can write to its own app, so that opens a
  * session that does nothing else. `push` ends up in a command line: never the text of a task.
+ * A click on the Mac shows `terminal`.
  */
-function tell(batch, title, body, push) {
-  notify(title, body);
+function tell(batch, { title, body, push, terminal = batch.terminal }) {
+  notify(title, body, { terminal });
   if (!push) return;
   const project = batch.repo.split("/")[1];
   const message = `${project}: ${push}`.replaceAll("'", "");
@@ -320,11 +322,14 @@ async function tick(id) {
   }
   for (const task of batch.tasks) {
     const was = before.tasks.find((item) => item.issue === task.issue).state;
-    if (task.state !== was && ["waiting", "failed"].includes(task.state)) tell(batch, `#${task.issue} te necesita`, `${task.title}. ${task.reason}`, task.silent && `#${task.issue} te necesita. ${task.reason}`);
+    if (task.state !== was && ["waiting", "failed"].includes(task.state)) {
+      const title = `#${task.issue} te necesita`;
+      tell(batch, { title, body: `${task.title}. ${task.reason}`, push: task.silent && `${title}. ${task.reason}`, terminal: task.pane });
+    }
   }
   if (batch.finishedAt && !before.finishedAt) {
     const totals = `${countOf(batch, "merged")} fusionadas, ${countOf(batch, "waiting")} te esperan, ${countOf(batch, "failed")} fallidas`;
-    tell(batch, "Cola terminada", totals, `cola terminada. ${totals}`);
+    tell(batch, { title: "Cola terminada", body: totals, push: `cola terminada. ${totals}` });
     try {
       recordEvent(db, {
         type: "next.finished",
@@ -387,7 +392,7 @@ async function watch(id) {
     if (slept || sinceLastLook(id) < 2 * WATCH_MS) continue;
     if (batch.stopped !== "user" || countOf(batch, "running") > 0) {
       const what = "Para seguir: /factory:next resume";
-      tell(batch, "La cola se ha parado", `${batch.repo.split("/")[1]}. ${what}`, `la cola se ha parado. ${what}`);
+      tell(batch, { title: "La cola se ha parado", body: `${batch.repo.split("/")[1]}. ${what}`, push: `la cola se ha parado. ${what}` });
     }
     break;
   }
