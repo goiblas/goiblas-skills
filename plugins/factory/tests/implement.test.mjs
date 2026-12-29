@@ -94,6 +94,7 @@ test("what was not done and what was added are told apart, once each", () => {
   for (const { text } of found.undeclared) assert.equal(body.split(text).length, 2, text);
   assert.doesNotMatch(body, /plan|src\/money/i);
   assert.equal(runEvents(found).at(-1).data.undeclared, 3);
+  assert.equal(runEvents(found).at(-1).data.missing, 1);
 
   const panel = panelOf(found);
   assert.deepEqual([panel.missing, panel.extra], [["Reintentar el envío"], ["Botón de exportar"]]);

@@ -55,6 +55,7 @@ export const EVENTS = {
       "doubts",
       "dependencies",
       "outsidePlan",
+      "missing", // asked for and not done. If it is not almost always 0, the tasks are too big
       "undeclared", // found by plan-checker. Always 0: the check is not worth its time
       "files",
       "additions",

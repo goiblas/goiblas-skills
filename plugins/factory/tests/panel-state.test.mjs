@@ -42,6 +42,8 @@ test("the notices about what is missing or was added do not outlive the review",
   };
   const missing = { kind: "missing", text: "Reintentar el envío" };
   const extra = { kind: "extra", text: "Botón de exportar" };
+  record("implement.finished", { stop: "clean", missing: 1 });
+  assert.match(panel().last.text, /pendientes/); // never "it does what was asked" over a list of what is missing
   body([missing, extra]);
   assert.deepEqual([panel().missing, panel().extra], [["Reintentar el envío"], ["Botón de exportar"]]);
 

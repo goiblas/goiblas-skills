@@ -145,7 +145,7 @@ function changes(type, data, row, before) {
     case "implement.routed":
       return { step: "planificando", last: last(`Camino ${{ quick: "rápido", normal: "normal", deep: "profundo" }[row.route] ?? "elegido"}`) };
     case "implement.finished":
-      return { step: "terminada", at: Number.MAX_SAFE_INTEGER, last: last(data.stop === "clean" ? "Comprobada: cumple la tarea" : "Acaba con cosas pendientes") };
+      return { step: "terminada", at: Number.MAX_SAFE_INTEGER, last: last(data.stop === "clean" && !data.missing ? "Comprobada: cumple la tarea" : "Acaba con cosas pendientes") };
     case "implement.corrected":
       return { step: "aplicando tus cambios", needs: [], last: last("Has pedido cambios") };
     case "review.started": {

@@ -167,6 +167,7 @@ export function runEvents(run) {
         doubts: findDoubts(run).length,
         dependencies: run.dependencies.length,
         outsidePlan: run.outsidePlan.length,
+        missing: undeclared(run, "missing").length,
         undeclared: run.undeclared.length,
       },
     },
