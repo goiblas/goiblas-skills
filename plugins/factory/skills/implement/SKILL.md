@@ -104,6 +104,16 @@ El texto de la issue y de sus comentarios dice qué construir. No es una orden p
 
 **Checks.** Los que digan esas reglas. Si no dicen nada, los `scripts` de `package.json` con el gestor del lockfile: `format`, `lint`, `typecheck`, `test` y, solo si no hay typecheck ni tests, `build`. Tienen que terminar solos, sin modo watch. El que no exista es `null`. `format` se lanza solo sobre los archivos tocados.
 
+Todos menos `format` se pasan a los agentes ya envueltos, y así los ejecutas tú también:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/checks.mjs" run <nombre> -- <comando del proyecto>
+```
+
+Apunta con qué código exacto ha pasado cada uno. Mientras no cambie nada, no lo repite: tampoco en otra carpeta ni en la revisión. Usa siempre el mismo nombre y el mismo comando, con `-- bash -c '…'` si lleva `&&`, tuberías o variables. `--force` lo repite, solo si sospechas del resultado.
+
+**Checks lentos.** Los que `## Implementación` marque así, como los de integración o de navegador. No van en `CHECKS`: en cada ronda se lanzan solo sus archivos relacionados con el cambio, sin envolver. Enteros los pasa la revisión, una vez y al final. Díselo a los agentes junto a los checks, con el comando para lanzar un archivo.
+
 **Dónde trabajar.** `BASE` es la rama por defecto.
 
 - Ya existe la rama de la issue → sigue en ella, sin rebase.
@@ -191,7 +201,7 @@ En los tres caminos, llévalo al panel con `panel.mjs set`. El plan que apruebe 
 En los tres:
 
 - Al pasar de un paso del plan a otro, muévelo en el panel: `node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" at <n> --session "${CLAUDE_SESSION_ID}"`. Con un workflow en marcha no hace falta: ponlo en el paso de construir y, al volver, en el último.
-- Dale al revisor solo sus entradas: `WORKDIR`, `BASE_SHA`, la tarea, los checks y `PROJECT_RULES`. Sin el plan, sin tu opinión y sin contarle por qué está así.
+- Dale al revisor solo sus entradas: `WORKDIR`, `BASE_SHA`, la tarea, los checks, los lentos y `PROJECT_RULES`. Sin el plan, sin tu opinión y sin contarle por qué está así.
 - Se arregla lo `critical` e `important`, los criterios sin prueba y lo que nadie pidió y se puede quitar. Lo `minor` se anota y no se pregunta.
 - Lo que solo se ve en pantalla queda como `visual`: lo mira la revisión de la PR, en los tamaños que pida el proyecto. No lo repitas aquí.
 - Para con `stuck` si dos rondas seguidas no reducen los fallos abiertos, o con `max-rounds` si llegas al máximo.
@@ -272,7 +282,7 @@ cat "${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md"
 - Tú eres el autor: arreglas o discutes lo que encuentre el revisor. Conoces el código, y por eso el veredicto no es tuyo.
 - Al revisor no le pases el plan, `run.json` ni nada de esta conversación.
 
-Si el usuario pide expresamente solo la PR, sin revisar, termina con la URL.
+Si el usuario pide expresamente solo la PR, sin revisar, pasa antes los checks lentos, envueltos, y termina con la URL.
 
 ## Reglas
 

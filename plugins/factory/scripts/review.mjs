@@ -18,6 +18,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
+import { passedOn, prepare } from "./lib/checks.mjs";
 import { MARKER, mediaPaths, renderComment } from "./lib/comment.mjs";
 import { canMergeWithConfirmation, decide, validateReview } from "./lib/decision.mjs";
 import { gh, runGh } from "./lib/gh.mjs";
@@ -36,15 +37,23 @@ function readChecks({ pr, repo }) {
   throw new Error(`cannot read the CI checks: ${stderr}`);
 }
 
-function readPullRequest(review) {
+/** The local checks that `checks.mjs` saw pass on the files of that commit. */
+async function readPassedChecks({ repo }, sha) {
+  const tree = gh(["api", `repos/${repo}/git/commits/${sha}`, "--jq", ".tree.sha"]);
+  return passedOn(prepare(await openStore()), tree);
+}
+
+async function readPullRequest(review) {
   const pr = JSON.parse(gh(["pr", "view", String(review.pr), "-R", review.repo, "--json", PR_FIELDS]));
   const range = `${encodeURIComponent(pr.baseRefName)}...${pr.headRefOid}`;
+  const checks = readChecks(review);
   return {
     ...pr,
     headSha: pr.headRefOid,
     isExternal: pr.isCrossRepository || pr.author.login !== gh(["api", "user", "--jq", ".login"]),
     behindBy: Number(gh(["api", `repos/${review.repo}/compare/${range}`, "--jq", ".behind_by"])),
-    checks: readChecks(review),
+    checks,
+    passedChecks: checks.length === 0 && !review.hasCi ? await readPassedChecks(review, pr.headRefOid) : [],
   };
 }
 
@@ -186,7 +195,7 @@ try {
   if (command === "merge") release = lock(`${review.repo}-merge`, 5 * 60_000);
 
   step = "read";
-  const pr = command === "watch" ? null : readPullRequest(review);
+  const pr = command === "watch" ? null : await readPullRequest(review);
   const decision = pr && decide(review, pr);
 
   if (command === "watch") {

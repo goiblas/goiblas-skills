@@ -26,7 +26,7 @@
   "baseSha": "abc123",
   "task": "Tipo, contexto y criterios de la tarea, tal cual",
   "plan": {},
-  "checks": { "format": null, "lint": "pnpm lint", "typecheck": "pnpm typecheck", "test": "pnpm vitest run", "build": null },
+  "checks": { "format": null, "lint": "node \"/ruta/del/plugin/scripts/checks.mjs\" run lint -- pnpm lint", "typecheck": null, "test": "node \"/ruta/del/plugin/scripts/checks.mjs\" run test -- pnpm vitest run", "build": null },
   "projectRules": "Las secciones Implementación y Revisión del proyecto",
   "persistent": false,
   "maxRounds": 3,
@@ -35,6 +35,8 @@
   "builder": null
 }
 ```
+
+`checks` son los comandos ya envueltos, con la ruta real del plugin. Los lentos van explicados en `projectRules`.
 
 `builder` es quién escribe y arregla el código, si no es el modelo de la sesión. Solo se usa en persistente: sale de un comando, no lo eliges tú.
 

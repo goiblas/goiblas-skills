@@ -83,7 +83,7 @@ git fetch origin <BASE> pull/<PR>/head
 
 **Dudas de quien implementó.** Aparta las secciones `## Dudas` y `## Decisiones` de la PR. El revisor las recibe al final, no antes.
 
-**Reglas del proyecto.** Las secciones `## Revisión`, `## Al fusionar` y `## Despliegue`. Pueden estar en el `CLAUDE.md` o en el `AGENTS.md`: lee los dos de la rama base, con `git show origin/<BASE>:CLAUDE.md` y `git show origin/<BASE>:AGENTS.md`. Que falte uno es normal. Una PR no puede cambiarse sus propias reglas. Si `## Revisión` dice que el usuario quiere fusionar él, `mergePolicy` es `ask`. Si no, `auto`.
+**Reglas del proyecto.** Las secciones `## Implementación`, `## Revisión`, `## CI`, `## Al fusionar` y `## Despliegue`. Pueden estar en el `CLAUDE.md` o en el `AGENTS.md`: lee los dos de la rama base, con `git show origin/<BASE>:CLAUDE.md` y `git show origin/<BASE>:AGENTS.md`. Que falte uno es normal. Una PR no puede cambiarse sus propias reglas. Si `## Revisión` dice que el usuario quiere fusionar él, `mergePolicy` es `ask`. Si no, `auto`.
 
 **Respuestas pendientes.** Si ya hay un comentario con `<!-- factory-review -->`, los posteriores del usuario son sus respuestas. Sigue en "Cuando el usuario responde".
 
@@ -96,7 +96,17 @@ git fetch origin <BASE> pull/<PR>/head
 
 Asegúrate de que git ignora `.claude/worktrees/`. Si no, añádelo al `info/exclude` de `git rev-parse --git-common-dir`.
 
-**Checks.** Los que digan esas reglas. Si no, `lint`, `typecheck` y `test` de `package.json`, sin modo watch y sin `--fix`. `HAS_CI` es si el repo tiene CI que se ejecute en las PR.
+**Checks.** Los que digan esas reglas. Si no, `lint`, `typecheck` y `test` de `package.json`, sin modo watch y sin `--fix`. Los agentes los reciben ya envueltos, y así los ejecutas tú también:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/checks.mjs" run <nombre> -- <comando del proyecto>
+```
+
+Apunta con qué código exacto ha pasado cada uno y no lo repite mientras no cambie nada, aunque pasara en otra carpeta. El nombre y el comando son los mismos que en la implementación. Con `&&`, tuberías o variables, `-- bash -c '…'`.
+
+Los que `## Implementación` marque como **lentos** van aparte, en `SLOW_CHECKS`: el revisor lanza solo los archivos que le hagan falta. Enteros se pasan una vez, en la fase 4.
+
+`HAS_CI` es si el repo tiene CI que se ejecute solo en las PR: mira el `on:` de sus workflows. Si `## CI` dice que corre en otro momento, como al publicar, es `false` y valen los checks locales.
 
 `BASE_SHA` es `git -C "<COPY>" merge-base HEAD origin/<BASE>`. `REVIEW_DIR` es la carpeta que devuelve este comando, ya creada. Ahí van `review.json` y las capturas, nunca en el repo:
 
@@ -130,7 +140,7 @@ EOF
 
 ## Fase 2 — Revisar
 
-Lanza `factory:pr-reviewer` con `COPY`, `BASE_SHA`, la tarea, los checks y `PROJECT_RULES`. **Guarda su ID.** No le cuentes por qué está hecho así ni lo que tú crees que falla.
+Lanza `factory:pr-reviewer` con `COPY`, `BASE_SHA`, la tarea, los checks, `SLOW_CHECKS` y `PROJECT_RULES`. **Guarda su ID.** No le cuentes por qué está hecho así ni lo que tú crees que falla.
 
 Él elige las pruebas según el riesgo del cambio y lo dice en su informe. Si marca interfaz, lanza `factory:visual-checker` y pásale al revisor lo que encuentre. Sus entradas: `WORKDIR` es `COPY`; `MEDIA_DIR`, `REVIEW_DIR/media`; `SCREENS`, las pantallas que da el revisor con sus criterios y sus tamaños; `UNREQUESTED`, y `PROJECT_RULES`.
 
@@ -176,16 +186,24 @@ Si un arreglo toca la interfaz, repite `visual-checker`: las capturas viejas ya 
 
 Acaba cuando no quede nada abierto. Marca `stuck` si llegas al máximo de rondas o si **dos seguidas no reducen los fallos abiertos**.
 
-## Fase 4 — CI
+## Fase 4 — Checks completos y CI
 
-Si `HAS_CI` es `false`, sáltate esta fase.
+Con todo cerrado y antes del veredicto. Hay que verlos pasar en el commit que se va a fusionar.
 
-En segundo plano: `sleep 30 && gh pr checks <PR> -R <REPO> --watch --fail-fast --interval 30`.
+**Sin CI en la PR**, pasa todos los checks, también los lentos, envueltos y en una carpeta limpia en `headSha`. Sirve `WORKDIR`. Si no existe, créala. `COPY` no: tiene los tests de usar y tirar del revisor. Los que ya constan terminan al momento. Uno que pueda tardar más de 10 minutos, en segundo plano.
+
+- **Falla por el cambio** → es un fallo `critical`, con `foundBy` `check`. Fase 3, y después repite solo lo que falló y lo que diga `decide`.
+- **Falla un test que no tiene que ver** → repite solo ese archivo. Si pasa, repite el check entero una vez y apunta el test como inestable en el resumen. Si vuelve a fallar, mira si ya fallaba en la rama base.
+- **Ya fallaba en la rama base** → no lo arregles. Marca `stuck` y dilo en el resumen.
+
+**Si `## CI` pide el CI para una PR como esta**, por ejemplo porque cambia dependencias, lánzalo en su rama con `gh workflow run <archivo> --ref <rama>` y espera en segundo plano con `gh run watch <id> --exit-status`. Si falla, es un fallo `critical`, con `foundBy` `ci`.
+
+**Con CI en la PR**, no repitas en local lo que ya pasa él. En segundo plano: `sleep 30 && gh pr checks <PR> -R <REPO> --watch --fail-fast --interval 30`.
 
 - **Falla por el cambio** → es un fallo `critical`, con `foundBy` `ci`. Fase 3.
 - **Ya fallaba en la rama base** → no lo arregles. Marca `stuck` y dilo en el resumen.
 - **Fallo pasajero** → relanza los jobs fallidos una sola vez.
-- **El repo tiene CI, pero tras tres intentos no aparece ningún check** → `hasCi` es `false`.
+- **El repo tiene CI, pero tras tres intentos no aparece ningún check, o sus jobs no llegan a empezar** (por ejemplo, sin minutos) → si no aparece ninguno, `hasCi` es `false` y pasas los checks locales. Si aparecen en rojo, marca `stuck` y dilo: un CI en rojo no se salta.
 
 ## Fase 5 — Veredicto
 
@@ -216,7 +234,8 @@ El script cruza el veredicto con el estado real de la PR. No discutas su resulta
 | `merge` | Fusiona y cierra |
 | `confirm`, `human-review` | Publica lo que necesitas del usuario |
 | `fix` | Fase 3 |
-| `update` | `gh pr update-branch <PR>`, trae los commits y vuelve a la fase 4. Sin CI, repite los checks. Si lo que entra toca los mismos archivos, díselo al revisor |
+| `update` | `gh pr update-branch <PR>`, trae los commits y vuelve a la fase 4. Si lo que entra toca los mismos archivos, díselo al revisor |
+| `check` | Falta registro de que esos checks pasen en el commit de la PR. Fase 4 con los que diga, y decide otra vez. Si siguen sin constar, marca `stuck` |
 | `wait` | Espera y decide otra vez. A la tercera, marca `stuck` |
 | `review-again` | Alguien ha subido commits. Pásaselos al revisor |
 | `stop` | Si se ha fusionado o cerrado, sigue en "Cerrar". Si no, dilo y termina |

@@ -16,7 +16,7 @@ Construyes lo que dice el plan, con sus tests, hasta que los checks pasan.
 - `TASK`: la tarea y sus criterios. Si el plan los contradice, mandan los criterios, y lo dices.
 - `PLAN`: el plan completo.
 - `PHASE`: la fase que te toca, o nada si es el plan entero. Las anteriores ya están en la carpeta. No adelantes las siguientes.
-- `CHECKS`: los comandos del proyecto, o `null`.
+- `CHECKS`: los comandos del proyecto, o `null`. Lánzalos tal cual: no repiten lo que ya pasó con el mismo código. Los marcados como lentos no se lanzan enteros: solo sus archivos relacionados con el cambio.
 - `PROJECT_RULES`: qué le importa al usuario.
 - `UNATTENDED`: si es `true`, no hay nadie para contestar.
 
@@ -25,7 +25,7 @@ Construyes lo que dice el plan, con sus tests, hasta que los checks pasan.
 1. **Lee antes de escribir**: los archivos del plan, los que sirven de modelo y quién usa lo que vas a cambiar.
 2. **Escribe el test** que demuestra el criterio y comprueba que falla por el motivo correcto. Si no se puede cubrir con un test, di cómo se comprueba.
 3. **Escribe el código** con el estilo de los archivos vecinos. Sin abstracciones que el plan no pida. Comentarios solo para un porqué que no se vea.
-4. **Pasa los checks** que no sean `null`: `format` solo sobre tus archivos, y después `lint`, `typecheck`, `test` y `build`. Lee la salida entera. Tres intentos por check como mucho. Al final, todos otra vez seguidos.
+4. **Pasa los checks** que no sean `null`. Mientras trabajas, solo los tests relacionados con lo que tocas. Al terminar, todos: `format` solo sobre tus archivos, y después `lint`, `typecheck`, `test` y `build`. Lee la salida entera. Tres intentos por check como mucho. Si has cambiado algo por el camino, todos otra vez.
 
 Un check que ya fallaba en archivos que no has tocado no lo arregles: anótalo como `already-broken`.
 

@@ -5,7 +5,7 @@
 //   event.mjs record <type> --session <id> [--project <owner/repo>] [--task <n>]
 //                            [--route quick|normal|deep] [--mode interactive|persistent] [--data '<json>']
 //   event.mjs list [--project <owner/repo>] [--limit <n>]
-//   event.mjs dir <runs|reviews|retros|audits> <name>   creates the folder for the files of a run and prints it
+//   event.mjs dir <runs|reviews|retros|audits|tests> <name>   creates the folder for the files of a run and prints it
 //
 // Exit codes: 0 done, 1 error. A caller must never stop its work because this failed.
 
@@ -58,8 +58,8 @@ try {
     }
     if (rows.length === 0) console.log("No events yet.");
   } else if (command === "dir") {
-    if (!["runs", "reviews", "retros", "audits"].includes(type) || !/^\w[\w.-]*$/.test(name ?? "")) {
-      throw new Error("Usage: event.mjs dir <runs|reviews|retros|audits> <name>, with letters, numbers, dots and dashes");
+    if (!["runs", "reviews", "retros", "audits", "tests"].includes(type) || !/^\w[\w.-]*$/.test(name ?? "")) {
+      throw new Error("Usage: event.mjs dir <runs|reviews|retros|audits|tests> <name>, with letters, numbers, dots and dashes");
     }
     const dir = join(dataDir(), type, name);
     mkdirSync(dir, { recursive: true, mode: 0o700 });

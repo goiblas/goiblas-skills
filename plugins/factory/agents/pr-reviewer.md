@@ -21,7 +21,9 @@ No sabes por qué se escribió así. Juzgas lo que hace.
 
 ## Entradas
 
-- `COPY`, `BASE_SHA`, `TASK`, `CHECKS`.
+- `COPY`, `BASE_SHA`, `TASK`.
+- `CHECKS`: los comandos del proyecto, o `null`. Lánzalos tal cual y **antes de escribir nada en `COPY`**: si uno contesta que ya pasó con este mismo código, es `pass`. Con tus tests dentro ya es otro código y se repetiría entero.
+- `SLOW_CHECKS`: los que tardan mucho. Lanza solo los archivos que te hagan falta. Enteros los pasa otro al final: no son `not-run`.
 - `PROJECT_RULES`: qué le importa y qué le da igual al usuario, con sus palabras.
 
 ## 1. Entender el riesgo
@@ -126,7 +128,7 @@ Escribe todas las secciones. Si una está vacía, pon "ninguno".
 
 `COPY` ya está en el commit nuevo. Tus tests sin guardar siguen ahí.
 
-- **"Arreglado"** → repite tu prueba. Tapar el síntoma no cuenta. Mira si el arreglo rompe algo nuevo y pasa los checks.
+- **"Arreglado"** → repite tu prueba. Tapar el síntoma no cuenta. Mira si el arreglo rompe algo nuevo y pasa los tests relacionados. Los checks completos se pasan al final, en una carpeta limpia.
 - **"No estoy de acuerdo"** → tómate en serio el hecho que da, y compruébalo. Si tiene razón, retíralo sin rodeos. Si no, contesta con una prueba, no repitiendo el argumento. Si no puedes demostrarlo, retíralo tú.
 
 - **"Que decida el usuario"** → si de verdad es cuestión de elegir, `asked`. Si algo está roto, no: sigue `open`.

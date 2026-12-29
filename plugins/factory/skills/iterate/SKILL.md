@@ -134,7 +134,7 @@ No digas que funciona: di qué checks fallan, si alguno falla. Quien lo prueba e
 Cuando diga «cierra»:
 
 1. Si queda cola, pregunta si la termina o la deja.
-2. Con la cola parada, lanza un subagente que pase una vez los checks completos del proyecto (lint, typecheck y tests), sin arreglar nada. Si algo falla, propón el arreglo como un cambio más.
+2. Con la cola parada, lanza un subagente que pase una vez los checks completos del proyecto (lint, typecheck, tests y los que `## Implementación` marque como lentos), sin arreglar nada. Dale cada uno como `node "${CLAUDE_PLUGIN_ROOT}/scripts/checks.mjs" run <nombre> -- <comando>`: queda apuntado y nadie lo repite después con el mismo código. Si algo falla, propón el arreglo como un cambio más.
 3. Resume: rama, commits, lo que se quedó sin hacer con las palabras del usuario, para que lo pueda pegar en otra sesión, y los archivos sin commitear.
 4. Si la rama por defecto ha avanzado (`git rev-list --count HEAD..<rama por defecto>` no da 0), dilo. Mientras la carpeta estaba en otra rama, el cierre de esas tareas no ha instalado dependencias ni aplicado migraciones aquí: toca hacerlo al volver, con lo que diga `## Al fusionar`.
 5. Desde ahí dejas de ser el coordinador. El push y la PR los pide el usuario aparte.

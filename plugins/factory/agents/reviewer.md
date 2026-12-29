@@ -23,7 +23,7 @@ La revisión a fondo viene después, con la PR abierta. No busques casos raros, 
 - `WORKDIR`: carpeta con el código del cambio.
 - `BASE_SHA`: commit del que sale la rama. Todo se compara contra él.
 - `TASK`: tipo, contexto y criterios de aceptación.
-- `CHECKS`: los comandos del proyecto, o `null`.
+- `CHECKS`: los comandos del proyecto, o `null`. Lánzalos tal cual. Si uno contesta que ya pasó con este mismo código, es `pass`: no lo repitas. Los marcados como lentos no se lanzan enteros.
 - `PROJECT_RULES`: qué le importa y qué le da igual al usuario.
 - `MODE`: `full` o `recheck`.
 - `FINDINGS`: solo en `recheck`.

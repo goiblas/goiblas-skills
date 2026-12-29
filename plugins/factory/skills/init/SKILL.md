@@ -1,7 +1,7 @@
 ---
 name: init
 description: >-
-  Prepara un proyecto para el flujo de factory: lee el repo, deduce los checks, cómo limpiar tras fusionar, cómo se despliega y qué enseñar en el panel lateral, y pregunta solo lo que no se puede deducir. Enseña el borrador y no escribe nada en el CLAUDE.md o AGENTS.md del proyecto sin tu confirmación. Nunca hace commit ni push. Se puede repetir para ponerlo al día.
+  Prepara un proyecto para el flujo de factory: lee el repo, deduce los checks, cuándo tiene que correr el CI, cómo limpiar tras fusionar, cómo se despliega y qué enseñar en el panel lateral, y pregunta solo lo que no se puede deducir. Enseña el borrador y no escribe nada en el CLAUDE.md o AGENTS.md del proyecto sin tu confirmación. Nunca hace commit ni push. Se puede repetir para ponerlo al día.
 argument-hint: "[qué quieres ajustar | vacío para todo]"
 disable-model-invocation: true
 allowed-tools:
@@ -17,6 +17,7 @@ allowed-tools:
   - Bash(gh pr list *)
   - Bash(gh pr view *)
   - Bash(gh run list *)
+  - Bash(gh run view *)
   - Bash(gh api --method GET repos/*)
   - Bash(gh api --method GET "repos/*)
 ---
@@ -61,7 +62,8 @@ Mira lo que exista, no una lista fija. Con un argumento, solo lo que toque a eso
 
 | Sección | De dónde sale |
 |---------|---------------|
-| `## Implementación` | Los `scripts` del `package.json` o su equivalente, el lockfile y la CI: qué comandos comprueban el proyecto y terminan solos. Avisos de las reglas sobre comandos que no hay que lanzar |
+| `## Implementación` | Los `scripts` del `package.json` o su equivalente, el lockfile y la CI: qué comandos comprueban el proyecto y terminan solos. Avisos de las reglas sobre comandos que no hay que lanzar. Cuáles son lentos, como se explica abajo |
+| `## CI` | Los workflows, su `on:` y lo que gastan. Cómo se publica o se despliega. Se explica abajo |
 | `## Al fusionar` | Cómo crea sus worktrees: base de datos propia, contenedores, puertos. Los scripts que los paran, los limpian y ponen al día la carpeta principal. Las migraciones |
 | `## Despliegue` | `vercel.json`, `railway.*`, los workflows que despliegan. Y lo que ve GitHub: `gh api --method GET "repos/<REPO>/deployments?per_page=20" --jq '.[].environment'` |
 | `## Tareas` | Las etiquetas del repo y el idioma de sus últimas issues |
@@ -70,6 +72,17 @@ Mira lo que exista, no una lista fija. Con un argumento, solo lo que toque a eso
 | `## Panel` | Qué enlaces le sirven siempre: el tablero, los logs, Figma. La versión de prueba de cada PR, solo si GitHub no ve ese despliegue |
 
 **Al leer scripts, sigue la cadena hasta el final.** `pnpm run setup` puede esconder un comando que recrea la base de datos. Un comando que puede borrar datos no va en `## Al fusionar`: dilo aparte.
+
+**Checks lentos.** Una suite entera que tarda varios minutos, casi siempre la de integración o la de navegador, no se lanza en cada ronda: se pasan solo los tests relacionados, y entera una vez al final. Propón cuáles, con el comando completo y el que lanza un solo archivo. Los tiempos salen del CI o de lo que digan sus reglas: no la lances para medirla. Si nada tarda, no escribas la línea.
+
+**Cuándo corre el CI.** Los checks ya pasan en local antes de fusionar, y queda apuntado con qué código. Repetirlos en GitHub en cada push gasta minutos y rara vez encuentra algo. Donde sí hace falta es antes de que el código llegue a alguien: otra máquina, instalación limpia, todos los navegadores.
+
+- Mira los `on:` de `.github/workflows/` y qué job publica o despliega.
+- Mira lo que gasta: `gh api --method GET "repos/<REPO>/actions/runs?per_page=100"` y, de unas pocas ejecuciones, sus `jobs`. GitHub redondea cada job al minuto. En un repo público es gratis: no propongas recortar por dinero.
+- Propón **una regla para este proyecto**: en qué momento corre el CI completo. Al sacar versión en una librería, antes de publicar en producción en una app. Tiene que **frenar la publicación si falla**, y poder lanzarse a mano.
+- Si se despliega solo al llegar a la rama principal, el momento es ese, o antes: no propongas quitarlo de ahí sin otra cosa que frene el despliegue.
+- Si en las PR trabaja más gente, o llegan de forks, el CI en cada PR se queda. Los checks locales solo valen para lo que pasa por `factory`.
+- Si `on:` no cumple ya la regla, prepara el cambio exacto del workflow para la fase 4.
 
 **Tamaños de pantalla.** Sin una línea que lo diga, cada cambio de interfaz se mira en móvil, tableta y escritorio, y si falta uno la PR no se fusiona sola. Propón tú la línea, en vez de esperar a que el usuario se acuerde:
 
@@ -91,6 +104,7 @@ Lo que casi siempre hay que preguntar es **qué le importa en la revisión**, po
 
 Las otras que suelen valer la pena:
 
+- Cuándo corre el CI completo, si hoy gasta en cada PR y hay más de un momento razonable.
 - En qué tamaños se usa una parte, si el código no lo deja claro. Nómbrala.
 - Si la revisión fusiona sola cuando no hay dudas (por defecto, sí) o fusiona él.
 - Si la PR se abre sola al terminar o espera a que la pida (por defecto, espera).
@@ -109,6 +123,7 @@ Escribe solo las secciones que aporten algo, en este orden y con estos nombres e
 ## Implementación
 
 - Checks: `pnpm lint`, `pnpm typecheck` y `pnpm vitest run`. Nunca `pnpm test`: se queda en modo watch.
+- Checks lentos, una vez al final: `pnpm test:integration`. Un archivo: `pnpm test:integration <ruta>`.
 - Todo lo que toque pagos va por el camino profundo.
 
 ## Revisión
@@ -116,6 +131,12 @@ Escribe solo las secciones que aporten algo, en este orden y con estos nombres e
 - El proceso de donación no se toca sin avisarme.
 - El móvil es lo primero.
 - Tamaños: la tienda, en los tres. El panel de administración, solo en escritorio.
+
+## CI
+
+- No corre en las PR: valen los checks locales.
+- Completo antes de publicar en producción (`deploy.yml`). Si falla, no se publica.
+- A mano: `gh workflow run ci.yml --ref <rama>`. También en una PR que cambie dependencias.
 
 ## Al fusionar
 
@@ -158,16 +179,17 @@ Enséñalo así y termina el turno:
 
 **De dónde sale:** <una línea por sección: el archivo o el dato>
 **Se queda por defecto:** <lo que no has escrito y cómo se comportará>
+**Cambio en el CI, aparte:** <el diff del workflow que cumple `## CI`, y cuántos minutos ahorra, o quita la línea>
 **No he podido saber:** <o quita la línea>
 
-¿Lo escribo? Dime "sí" o qué cambio.
+¿Lo escribo? Dime "sí" o qué cambio. <con cambio en el CI: "Para tocar también el workflow, dímelo expresamente.">
 ````
 
 No uses `AskUserQuestion` aquí: su diálogo tapa el borrador.
 
 ## Fase 5 — Escribir
 
-Solo con un sí claro. Añade las secciones al final del archivo, o cambia las que ya había en su sitio, sin tocar nada más. Enseña `git diff --stat` y termina con:
+Solo con un sí claro. Añade las secciones al final del archivo, o cambia las que ya había en su sitio, sin tocar nada más. El workflow, solo si ha dicho que sí a ese cambio. Si no, no escribas en `## CI` algo que el workflow no cumple. Enseña `git diff --stat` y termina con:
 
 ```
 Escrito en <archivo>, sin commit. La revisión lo lee de la rama principal: cuenta desde que esté allí.
@@ -177,5 +199,5 @@ Si pide el commit, hazlo solo con ese archivo. El push, solo si también lo pide
 
 ## Reglas
 
-- **No crees etiquetas, archivos de CI ni hooks.** Si falta algo que ayudaría mucho, como una CI que lance los tests, dilo en una línea al final.
+- **No crees etiquetas, archivos de CI ni hooks.** Del CI que ya existe, solo cuándo se lanza, y con su sí. Si falta algo que ayudaría mucho, como una CI que lance los tests, dilo en una línea al final.
 - **Sin nada que escribir, dilo.** "Este proyecto no necesita configuración" es un buen resultado.
