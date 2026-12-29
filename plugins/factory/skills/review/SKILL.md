@@ -1,7 +1,7 @@
 ---
 name: review
 description: >-
-  Revisa a fondo una PR abierta: intenta romperla, comprueba los criterios, usa la app y busca cómo simplificarla. Arregla lo que falla y decide si la fusiona o si te necesita, y entonces dice exactamente qué mirar. Tras fusionar, limpia y cierra la sesión de Herdr. La lanza factory:implement al abrir la PR, o tú a mano. Lanzarla es el permiso para hacer push a la rama de la PR, comentar, crear tareas de bugs ajenos a la PR y fusionar. Con --dry-run no sale nada de tu máquina.
+  Revisa a fondo una PR abierta: intenta romperla, comprueba los criterios, usa la app y busca cómo simplificarla. Arregla lo que falla y decide si la fusiona o si te necesita, y entonces dice exactamente qué mirar. Tras fusionar, limpia y cierra la sesión de Herdr. La lanza factory:implement al abrir la PR, o tú a mano. Lanzarla es el permiso para hacer push a la rama de la PR, poner al día su descripción, comentar, crear tareas de bugs ajenos a la PR y fusionar. Con --dry-run no sale nada de tu máquina.
 argument-hint: "[nº o URL de PR | vacío para la rama actual] [--dry-run] [--rounds <n>] [--model <modelo>] [--effort <nivel>]"
 disable-model-invocation: true
 allowed-tools:
@@ -82,7 +82,7 @@ git fetch origin <BASE> pull/<PR>/head
 
 **Tarea.** Lee la issue que cierra la PR. Su etiqueta `type:*`, o la que diga `## Tareas` del proyecto, es el tipo y sus criterios son la verdad. Sin issue, saca los criterios de la descripción de la PR y dilo en el resumen.
 
-**Dudas de quien implementó.** Aparta las secciones `## Dudas`, `## Decisiones` y `## Fuera del plan` de la PR. El revisor las recibe al final, no antes.
+**Dudas de quien implementó.** Aparta las secciones `## Pedido y sin hacer`, `## Dudas`, `## Hecho sin pedirlo` y `## Decisiones` de la PR, las que haya. El revisor las recibe al final, no antes.
 
 **Reglas del proyecto.** Las secciones `## Implementación`, `## Revisión`, `## CI`, `## Al fusionar` y `## Despliegue`. Pueden estar en el `CLAUDE.md` o en el `AGENTS.md`: lee los dos de la rama base, con `git show origin/<BASE>:CLAUDE.md` y `git show origin/<BASE>:AGENTS.md`. Que falte uno es normal. Una PR no puede cambiarse sus propias reglas. Si `## Revisión` dice que el usuario quiere fusionar él, `mergePolicy` es `ask`. Si no, `auto`.
 
@@ -211,6 +211,17 @@ Con todo cerrado y antes del veredicto. Hay que verlos pasar en el commit que se
 Pide al mismo revisor el veredicto con `MODE: verdict`. Pásale ahora las dudas y decisiones de la implementación, el contenido de `${CLAUDE_PLUGIN_ROOT}/skills/review/judgement.md`, lo que vio `visual-checker` y los desacuerdos.
 
 Escribe con ello `REVIEW_DIR/review.json`, como dice `${CLAUDE_PLUGIN_ROOT}/skills/review/review-format.md`. Puedes aclarar un texto. No puedes quitar un punto, un fallo ni bajar su gravedad.
+
+**Que la PR cuente lo que hay ahora.** Si la revisión ha resuelto algo que la descripción da por pendiente, o ha quitado o cambiado algo que da por hecho, actualízala antes de decidir. Lo resuelto se borra, no se tacha ni se comenta. Lo que siga igual no se toca. Con `--dry-run`, no.
+
+- **La implementaste en esta sesión** → corrige `RUN_DIR/run.json` (`undeclared`, `decisions`, `criteria`, `unchecked`, `changes`) y saca el texto otra vez, que también pone al día el panel. Si el repo tiene plantilla de PR, pásalo a sus secciones como al abrirla:
+
+  ```bash
+  node "${CLAUDE_PLUGIN_ROOT}/scripts/implement.mjs" body --file "<RUN_DIR>/run.json" --out "<RUN_DIR>/pr.md" --session "${CLAUDE_SESSION_ID}"
+  gh pr edit <PR> -R <REPO> --body-file "<RUN_DIR>/pr.md"
+  ```
+
+- **Si no** → cambia solo esas líneas de la descripción que ya tiene.
 
 **Bugs que ya estaban antes de la PR.** Los que el revisor ha demostrado se registran como tarea, 3 como mucho. Busca primero si ya existe con `gh issue list -R <REPO> --state open --search "<1 o 2 palabras>"`. El cuerpo lleva qué falla, los pasos y un criterio, y dice que salió al revisar esta PR:
 

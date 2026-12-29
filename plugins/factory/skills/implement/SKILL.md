@@ -217,10 +217,10 @@ Commits atómicos, en inglés y con Conventional Commits, salvo que el historial
 
 ## Fase 6 — Entregar
 
-**Lo que se decidió sin decirlo.** Con todo en commits, lanza una vez `factory:plan-checker`, en cualquier camino. Va con `sonnet`, o con el modelo de `--model`. Sus entradas: `WORKDIR`, `BASE_SHA`, `TASK`, `PLAN` (el aprobado, o "ninguno"), `USER_SAID` (lo que el usuario ha elegido, contestado o corregido, con sus palabras) y `DECLARED` (`decisions`, `dependencies` y `outsidePlan`).
+**Lo que el usuario no sabe.** Con todo en commits, lanza una vez `factory:plan-checker`, en cualquier camino. Va con `sonnet`, o con el modelo de `--model`. Sus entradas: `WORKDIR`, `BASE_SHA`, `TASK`, `PLAN` (el que aprobó el usuario o, en persistente, el que escribiste; en `quick`, "ninguno"), `USER_SAID` (lo que el usuario ha elegido, contestado o corregido, con sus palabras) y `DECLARED` (`decisions`, `dependencies`, los criterios sin prueba, los fallos abiertos y `unchecked`).
 
-- **Falta un paso del plan y no hay motivo** → hazlo ahora, pasa los checks y otro `factory:reviewer` en `full`, y haz su commit. Quita esa línea.
-- **Lo demás no se discute ni se arregla aquí**: va entero a `undeclared` de `run.json`. Al usuario le llega en el panel y en la PR, y la revisión decide qué se quita y qué se le pregunta.
+- **Un `missing` sin motivo, o un `extra` que se puede quitar** → hazlo o quítalo ahora, pasa los checks y otro `factory:reviewer` en `full`, y haz su commit. Ya no hay nada que contar: no lo apuntes. No lances otro `plan-checker`.
+- **Lo que quede** va a `undeclared` de `run.json`. En un `missing`, añade al texto por qué no se ha hecho.
 - Si no contesta, sigue sin él y apúntalo en `unchecked`.
 
 Escribe `RUN_DIR/run.json` como dice `${CLAUDE_SKILL_DIR}/run-format.md` y registra cómo ha ido:
@@ -251,18 +251,23 @@ Enseña esto y termina el turno:
 ### Ya comprobado
 - <criterio> — <prueba>
 
-### Fuera del plan
-- <lo de `undeclared` con `kind` `plan` y lo de `outsidePlan`, o quita la sección>
+### Pedido y sin hacer
+- <los `missing` de `undeclared`, o quita la sección>
+
+### Hecho sin pedirlo
+- <los `extra` de `undeclared`, o quita la sección>
 
 ### Decisiones mías
-- <decisión y motivo, también las `choice` de `undeclared`, o quita la sección>
+- <decisión y motivo, primero las `choice` de `undeclared`, o quita la sección>
 
 Dime "abre la PR" cuando lo hayas probado.
 ```
 
+Cada cosa sale una sola vez, en la primera sección que le toque. Una sección vacía no se pone.
+
 **Si dice "levántala"**, sigue `${CLAUDE_PLUGIN_ROOT}/skills/implement/run-app.md`.
 
-**Si pide cambios**, aplícalos en la misma rama con los mismos checks, en un commit nuevo. Regístralo: es lo que más enseña al retro.
+**Si pide cambios**, aplícalos en la misma rama con los mismos checks, en un commit nuevo. Pon al día `run.json`, también `undeclared`, y lanza el `body` de la fase 7: el panel no puede seguir avisando de algo ya resuelto. Regístralo: es lo que más enseña al retro.
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record implement.corrected --session "${CLAUDE_SESSION_ID}" --data '{"correction":"decision","topic":"empty-state"}'
@@ -275,7 +280,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record implement.corrected --sess
 Sin `--pr` ni `--persistent`, solo con una petición clara: "abre la PR", "súbelo". "Ok" o "funciona" no lo son: pregunta.
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/implement.mjs" body --file "<RUN_DIR>/run.json" --out "<RUN_DIR>/pr.md"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/implement.mjs" body --file "<RUN_DIR>/run.json" --out "<RUN_DIR>/pr.md" --session "${CLAUDE_SESSION_ID}"
 git -C "<WORKDIR>" push -u origin <rama>
 gh pr create --base <BASE> --head <rama> --title "<título en español>" --body-file "<RUN_DIR>/pr.md"
 ```

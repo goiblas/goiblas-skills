@@ -2,7 +2,7 @@
 // Turns the run.json written by the implement skill into the PR body and the events.
 //
 // Usage:
-//   implement.mjs body   --file <run.json> --out <pr.md>
+//   implement.mjs body   --file <run.json> --out <pr.md> [--session <id>]
 //   implement.mjs finish --file <run.json> --session <id> [--workdir <path> --base <sha>]
 //   implement.mjs builder --session <id>
 //   implement.mjs escaped --session <id> --repo <owner/repo> --task <n> --pr <n> --data '<json>'
@@ -11,7 +11,8 @@
 // session. It never fails: without an answer, the work goes on as usual.
 //
 // With --workdir and --base, finish also records the size of the change. escaped records which
-// merged PR brought in the bug being fixed; it only reads from GitHub. body also prints how many doubts the PR opens with.
+// merged PR brought in the bug being fixed; it only reads from GitHub. body also prints how many doubts the PR opens with,
+// and with --session it brings the panel up to date.
 //
 // Exit codes: 0 done, 1 error. An event that cannot be saved is a warning.
 
@@ -52,6 +53,14 @@ async function escaped({ session, repo, task, pr, data }) {
     task: task ? Number(task) : null,
     data: { ...extra, causePr: Number(pr), days: Math.floor((Date.now() - Date.parse(mergedAt)) / 86_400_000), reviewed: Boolean(reviewed) },
   });
+}
+
+function showInPanel(session, run) {
+  try {
+    updatePanel(session, panelOf(run));
+  } catch (error) {
+    console.error(`Warning: panel not updated: ${error.message}`);
+  }
 }
 
 /** Several tasks can ask at once: one at a time, so both arms of the trial stay even. */
@@ -100,6 +109,7 @@ try {
     console.log(JSON.stringify(await builder(values.session)));
   } else if (command === "body") {
     writeFileSync(values.out, renderBody(run));
+    if (values.session) showInPanel(values.session, run);
     console.log(`Doubts: ${findDoubts(run).length}`);
   } else {
     let saved = 0;
@@ -121,11 +131,7 @@ try {
     } catch (error) {
       console.error(`Warning: some events were not recorded: ${error.message}`);
     }
-    try {
-      updatePanel(values.session, panelOf(run));
-    } catch (error) {
-      console.error(`Warning: panel not updated: ${error.message}`);
-    }
+    showInPanel(values.session, run);
     console.log(`Recorded ${saved} events`);
   }
 } catch (error) {

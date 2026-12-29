@@ -31,6 +31,31 @@ const record = (type, data = {}, ...args) => {
 };
 const labels = () => panel().links.map((link) => link.label);
 
+test("the notices about what is missing or was added do not outlive the review", () => {
+  record("implement.started", {}, "--project", "acme/app", "--task", "42");
+  const path = join(home, "run.json");
+  const base = { repo: "acme/app", task: 42, title: "Cupones", route: "quick", mode: "interactive", stop: "clean", summary: "Listo", criteria: [{ text: "Se aplica", evidence: "none" }] };
+  const body = (undeclared) => {
+    writeFileSync(path, JSON.stringify({ ...base, undeclared }));
+    const result = run("implement.mjs", ["body", "--file", path, "--out", join(home, "pr.md"), "--session", SESSION]);
+    assert.equal(result.status, 0, result.stderr);
+  };
+  const missing = { kind: "missing", text: "Reintentar el envío" };
+  const extra = { kind: "extra", text: "Botón de exportar" };
+  body([missing, extra]);
+  assert.deepEqual([panel().missing, panel().extra], [["Reintentar el envío"], ["Botón de exportar"]]);
+
+  // The review takes the button away: writing the description again is enough.
+  body([missing]);
+  assert.deepEqual([panel().missing, panel().extra], [["Reintentar el envío"], []]);
+  assert.doesNotMatch(readFileSync(join(home, "pr.md"), "utf8"), /exportar|Hecho sin pedirlo/);
+
+  record("review.decided", { pr: 7, outcome: "confirm", dryRun: true }, "--project", "acme/app");
+  assert.equal(panel().missing.length, 1);
+  record("review.decided", { pr: 7, outcome: "confirm" }, "--project", "acme/app");
+  assert.deepEqual(panel().missing, []);
+});
+
 test("the events alone say where the task is, from the start to the closing", () => {
   record("implement.started", {}, "--project", "acme/app", "--task", "42");
   assert.equal(panel().phase, "Implementando");

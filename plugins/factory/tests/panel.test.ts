@@ -21,7 +21,8 @@ const STATE = {
   at: 2,
   needs: [],
   decisions: [{ text: 'Reutilizo el servicio', doubtful: false }, { text: 'Redondeo por línea', doubtful: true }],
-  offPlan: ['No se reintenta el envío'],
+  missing: ['Reintentar el envío'],
+  extra: ['Botón de exportar'],
   links: [{ label: 'PR #7', url: 'https://github.com/acme/app/pull/7' }],
   last: { text: 'Ronda 2', at: '26/12 14:32' },
 }
@@ -62,8 +63,9 @@ test('shows what matters first and the plan in its own tab', async ($, on) => {
     expect(await ui.find({ type: 'Text', text: '▰▱▱ 1 de 3' })).toBeDefined()
     expect(await ui.find({ type: 'Link' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'Tests' })).toBeUndefined()
-    expect(await ui.find({ type: 'Text', text: 'Fuera del plan' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: 'No se reintenta el envío' })).toBeDefined()
+    for (const text of ['Pedido y sin hacer', 'Reintentar el envío', 'Hecho sin pedirlo', 'Botón de exportar']) {
+      expect(await ui.find({ type: 'Text', text })).toBeDefined()
+    }
     // The doubtful decision goes before the other one.
     const drawn = JSON.stringify(await ui.drawn())
     expect(drawn.indexOf('Redondeo') < drawn.indexOf('Reutilizo')).toBe(true)
@@ -334,4 +336,13 @@ test('a terminal that cannot draw them leaves no empty boxes, only the buttons',
   await seen.clock.advance(4000)
   expect(await ui.find({ type: 'Image' })).toBeUndefined()
   expect(await ui.find({ key: 'open-shot-/r/cart-mobile.png-1' })).toBeDefined()
+})
+
+test('with nothing to tell, the panel has no empty headings', async ($, on) => {
+  stub(on, { state: { ...STATE, missing: [], extra: [], decisions: [], plan: [] }, version: 1 })
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  for (const text of ['Pedido y sin hacer', 'Hecho sin pedirlo', 'Decisiones', 'Plan']) {
+    expect(JSON.stringify(await ui.drawn()).includes('"' + text + '"')).toBe(false)
+  }
 })

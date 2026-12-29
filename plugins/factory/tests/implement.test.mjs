@@ -78,30 +78,35 @@ test("what the user already decided is not a doubt", () => {
   assert.equal(findDoubts(run({ decisions: [decision({ confidence: "low", reversible: false, asked: true })] })).length, 0);
 });
 
-test("what nobody declared reaches the PR and the panel, and only the doubtful goes on top", () => {
+test("what was not done and what was added are told apart, once each", () => {
   const found = run({
     outsidePlan: ["src/money.ts"],
     decisions: [decision()],
     undeclared: [
-      { kind: "plan", topic: "retry", text: "No se reintenta el envío", doubtful: true },
-      { kind: "plan", topic: "export", text: "Añade un botón de exportar", doubtful: false },
-      { kind: "choice", topic: "limit", text: "Un cupón por pedido", doubtful: false },
+      { kind: "missing", topic: "retry", text: "Reintentar el envío" },
+      { kind: "extra", topic: "export", text: "Botón de exportar" },
+      { kind: "choice", topic: "limit", text: "Un cupón por pedido" },
     ],
   });
   const body = renderBody(found);
-  assert.match(body, /## Dudas\n\n1\. \*\*Se sale del plan:\*\* No se reintenta el envío\n\n/);
-  assert.match(body, /## Fuera del plan\n\n- Añade un botón de exportar\n- src\/money\.ts\n/);
-  assert.match(body, /## Decisiones\n\n[^#]*- Un cupón por pedido\n/);
-  assert.equal(body.match(/No se reintenta/g).length, 1);
+  assert.match(body, /## Pedido y sin hacer\n\n- Reintentar el envío\n\n## Dudas\n\n1\. \*\*Decidido sin preguntarte:\*\* Un cupón por pedido\n\n/);
+  assert.match(body, /## Hecho sin pedirlo\n\n- Botón de exportar\n\n/);
+  for (const { text } of found.undeclared) assert.equal(body.split(text).length, 2, text);
+  assert.doesNotMatch(body, /plan|src\/money/i);
   assert.equal(runEvents(found).at(-1).data.undeclared, 3);
 
   const panel = panelOf(found);
-  assert.deepEqual(panel.offPlan, ["No se reintenta el envío", "Añade un botón de exportar", "src/money.ts"]);
-  assert.deepEqual(panel.decisions.map((item) => item.text), ["Un cupón por pedido", "¿Por línea o por total? Por línea"]);
+  assert.deepEqual([panel.missing, panel.extra], [["Reintentar el envío"], ["Botón de exportar"]]);
+  assert.deepEqual(panel.decisions[0], { text: "Un cupón por pedido", doubtful: true });
   assert.doesNotThrow(() => parsePatch(panel));
 
-  assert.throws(() => run({ undeclared: [{ kind: "review", text: "x", doubtful: true }] }), /kind of/);
-  assert.throws(() => run({ undeclared: [{ kind: "plan", text: "x" }] }), /doubtful of/);
+  assert.throws(() => run({ undeclared: [{ kind: "plan", text: "x" }] }), /kind of/);
+  assert.throws(() => run({ undeclared: [{ kind: "extra", text: " " }] }), /needs text/);
+});
+
+test("with nothing to tell, no section is left empty", () => {
+  assert.deepEqual(renderBody(run()).match(/^## .*/gm), ["## Resumen", "## Comprobado"]);
+  assert.deepEqual([panelOf(run()).missing, panelOf(run()).extra, panelOf(run()).decisions], [[], [], []]);
 });
 
 test("rejects a run that hides something", () => {

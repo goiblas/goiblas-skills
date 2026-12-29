@@ -10,7 +10,7 @@ import { dataDir } from "./paths.mjs";
 import { parseShot } from "./shots.mjs";
 
 const KEEP_MS = 30 * 86_400_000;
-const LIMITS = { needs: 5, plan: 12, decisions: 12, offPlan: 8, links: 8, shots: 12 };
+const LIMITS = { needs: 5, plan: 12, decisions: 12, missing: 6, extra: 6, links: 8, shots: 12 };
 const MAX_PLAN_TEXT = 20_000;
 export const PANEL_KEYS = ["title", "planText", "step", "round", "maxRounds", "at", "worktree", "local", "runnable", "last", ...Object.keys(LIMITS)];
 
@@ -156,7 +156,8 @@ function changes(type, data, row, before) {
     case "review.round":
       return { step: "arreglando y comprobando", round: data.round, needs: [], last: last(`Ronda ${data.round}: ${data.fixed ?? 0} arreglados, ${data.stillOpen ?? 0} abiertos`) };
     case "review.decided":
-      return { step: data.outcome === "merge" ? "fusionando" : "esperándote", ...(data.dryRun && { step: "terminada, sin tocar la PR", done: true }), last: last(OUTCOMES[data.outcome] ?? "Decisión tomada"), links: pull };
+      // By now each one is solved or is among what it needs from the user. A dry run solves nothing.
+      return { ...(!data.dryRun && { missing: [], extra: [] }), step: data.outcome === "merge" ? "fusionando" : "esperándote", ...(data.dryRun && { step: "terminada, sin tocar la PR", done: true }), last: last(OUTCOMES[data.outcome] ?? "Decisión tomada"), links: pull };
     case "review.corrected":
       return { step: "aplicando tu respuesta", needs: [], last: last("Has contestado") };
     case "review.merged":
