@@ -62,7 +62,7 @@ Mira lo que exista, no una lista fija. Con un argumento, solo lo que toque a eso
 
 | Sección | De dónde sale |
 |---------|---------------|
-| `## Implementación` | Los `scripts` del `package.json` o su equivalente, el lockfile y la CI: qué comandos comprueban el proyecto y terminan solos. Avisos de las reglas sobre comandos que no hay que lanzar. Cuáles son lentos, como se explica abajo |
+| `## Implementación` | Cómo se levanta la app en un worktree y cómo se para sin perder sus datos, si tiene comando propio. Los `scripts` del `package.json` o su equivalente, el lockfile y la CI: qué comandos comprueban el proyecto y terminan solos. Avisos de las reglas sobre comandos que no hay que lanzar. Cuáles son lentos, como se explica abajo |
 | `## CI` | Los workflows, su `on:` y lo que gastan. Cómo se publica o se despliega. Se explica abajo |
 | `## Al fusionar` | Cómo crea sus worktrees: base de datos propia, contenedores, puertos. Los scripts que los paran, los limpian y ponen al día la carpeta principal. Las migraciones |
 | `## Despliegue` | `vercel.json`, `railway.*`, los workflows que despliegan. Y lo que ve GitHub: `gh api --method GET "repos/<REPO>/deployments?per_page=20" --jq '.[].environment'` |
@@ -124,6 +124,7 @@ Escribe solo las secciones que aporten algo, en este orden y con estos nombres e
 
 - Checks: `pnpm lint`, `pnpm typecheck` y `pnpm vitest run`. Nunca `pnpm test`: se queda en modo watch.
 - Checks lentos, una vez al final: `pnpm test:integration`. Un archivo: `pnpm test:integration <ruta>`.
+- La app en un worktree: `pnpm stack:up`. Se para con `pnpm stack:down`, que conserva la base de datos.
 - Todo lo que toque pagos va por el camino profundo.
 
 ## Revisión

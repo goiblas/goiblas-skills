@@ -7,8 +7,10 @@
 //   review.mjs watch   --file <review.json> --minutes <n>
 //   review.mjs merge   --file <review.json> --session <id> [--method squash|merge|rebase] [--confirmed]
 //
-// decide only reads. With --dry-run it is the end of the review, so it records the events. publish comments what the user has to look at. merge decides again with the
-// live state, merges only if nothing blocks it, and comments the summary.
+// decide only reads. With --dry-run it is the end of the review, so it records the events.
+// publish comments what the user has to look at and stops the apps the session has left running,
+// because the answer can take hours.
+// merge decides again with the live state, merges only if nothing blocks it, and comments the summary.
 // watch waits until the user answers in the PR, merges it or closes it, and prints which.
 // --confirmed is for an explicit yes from the user: it waives questions, never broken checks.
 //
@@ -18,6 +20,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
+import { stopApps } from "./lib/apps.mjs";
 import { passedOn, prepare } from "./lib/checks.mjs";
 import { MARKER, mediaPaths, renderComment } from "./lib/comment.mjs";
 import { canMergeWithConfirmation, decide, validateReview } from "./lib/decision.mjs";
@@ -138,6 +141,15 @@ function showPoints(review, session) {
   }
 }
 
+/** The app of the task and the one of the reviewer's copy: several tasks waiting use up the memory. */
+async function freeMemory(session) {
+  try {
+    console.log((await stopApps(session)).message);
+  } catch (error) {
+    console.error(`Warning: apps not stopped: ${error.message}`);
+  }
+}
+
 /** Resolves when the user has done something with the PR since the last review comment. */
 async function watch({ pr, repo }, minutes) {
   const me = gh(["api", "user", "--jq", ".login"]);
@@ -211,6 +223,7 @@ try {
     console.log(comment(review, decision));
     await record(review, values.session, decisionEvents(review, decision));
     showPoints(review, values.session);
+    await freeMemory(values.session);
   } else {
     const allowed = decision.outcome === "merge" || (values.confirmed && canMergeWithConfirmation(decision));
     if (!allowed) {

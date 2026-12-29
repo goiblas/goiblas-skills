@@ -34,6 +34,7 @@ allowed-tools:
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" dir *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/apps.mjs" stop *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/followup.mjs" add *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" decide *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" watch *)
@@ -252,15 +253,15 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" merge --file "<REVIEW_DIR>/revie
 
 El script vuelve a comprobarlo todo, fusiona solo el commit revisado y deja un resumen en la PR. Nunca uses `gh pr merge` directamente. Después, "Cerrar".
 
-**Pedir ayuda:**
+**Pedir ayuda.** La respuesta puede tardar horas, así que no se queda nada levantado: ni la app de `WORKDIR` ni la de `COPY`. Primero, si el proyecto tiene su comando para parar el entorno, lánzalo en las dos carpetas, como dice "Pararla" de `${CLAUDE_PLUGIN_ROOT}/skills/implement/run-app.md`. Los procesos que queden de esta sesión los para `publish`:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" publish --file "<REVIEW_DIR>/review.json" --session "${CLAUDE_SESSION_ID}"
 ```
 
-Comenta en la PR los puntos con sus capturas. En un repo público las ve cualquiera: repásalas antes. No cierres nada. Enseña los mismos puntos en el chat con el enlace.
+Comenta en la PR los puntos con sus capturas. En un repo público las ve cualquiera: repásalas antes. No borres las carpetas, sus `.env` ni sus bases de datos: hacen falta si pide cambios. Enseña los mismos puntos en el chat con el enlace.
 
-**Si hay interfaz**, pon `{ "runnable": true }` en el panel y di que con «levántala» se la abres en su ordenador. No la dejes levantada mientras espera: varias tareas a la vez agotan la memoria.
+**Si hay interfaz**, pon `{ "runnable": true }` en el panel y di que con «levántala» se la abres en su ordenador.
 
 Después espera la respuesta en segundo plano, con 2 horas de límite para el comando:
 
@@ -275,7 +276,7 @@ Termina cuando el usuario contesta en la PR, la fusiona o la cierra. Si acaba co
 En el chat o en la PR, vale igual. `watch` solo devuelve comentarios de su cuenta.
 
 - **Dice claramente que se fusione** → `merge` con `--confirmed`. Eso vale para las preguntas, no para un CI en rojo, un conflicto o commits sin revisar.
-- **Pide un cambio** → es un fallo `important`, con `foundBy` `user`. Fase 3.
+- **Pide un cambio** → es un fallo `important`, con `foundBy` `user`. Fase 3. La app y los servicios de `WORKDIR` y `COPY` están parados: levanta los que hagan falta antes de seguir, con el mismo comando y el mismo `.env`. Sus datos siguen ahí: no los prepares de cero. Al volver a pedirle algo, se paran otra vez.
 - **La ha fusionado o cerrado él** → "Cerrar".
 - **"Levántala"** → sigue `${CLAUDE_PLUGIN_ROOT}/skills/implement/run-app.md`. No contesta a los puntos: sigue esperando su respuesta.
 - **"Ok" o "gracias"** sin decir que se fusione → pregunta.

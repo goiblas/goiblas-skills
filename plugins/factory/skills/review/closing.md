@@ -2,7 +2,11 @@
 
 La PR está fusionada o cerrada. Queda dejar el ordenador como si no hubiera pasado nada.
 
-**Antes**, para la app y los procesos que hayas arrancado tú en esta sesión.
+**Antes**, para lo que siga en marcha de esta sesión, también lo que levantaran los agentes:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/apps.mjs" stop --session "${CLAUDE_SESSION_ID}"
+```
 
 ## 1. Limpiar
 
