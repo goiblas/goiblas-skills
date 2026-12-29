@@ -152,7 +152,7 @@ La cola corre en su propio espacio de la app de Herdr, "Cola", y no gasta tokens
 ```
 Cola en marcha: <n> tareas, <n> a la vez.
 
-- Cada tarea tiene su espacio en Herdr y su panel. Las que te necesiten salen también en el panel de esta sesión.
+- Cada tarea tiene su espacio en Herdr, con un color según cómo va (🔵 en marcha, 🟣 en revisión, 🔴 te espera, ⚫ fallida), y su panel. Las que te necesiten salen también en el panel de esta sesión.
 - Cómo va: `/factory:next status`. Parar: `/factory:next stop`.
 - El Mac tiene que quedarse abierto y con corriente.
 ```

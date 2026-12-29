@@ -90,6 +90,27 @@ export function paneState(terminal) {
   return found.status?.state === "blocked" ? "blocked" : "open";
 }
 
+/**
+ * Puts a mark at the start of the names of the spaces where these sessions run, in place of the one
+ * they had: Herdr draws a leading emoji instead of its own dot. The rest of the name is the user's.
+ * `wanted` goes from terminal to mark and `known` has every mark in use. One whose space is gone is ignored.
+ */
+export function markSpaces(wanted, known) {
+  const { spaces } = app("ls");
+  for (const [terminal, mark] of Object.entries(wanted)) {
+    const space = spaces.find(({ tabs }) => tabs.some((tab) => tab.terminals.some((other) => other.terminal === terminal)));
+    if (!space) continue;
+    const old = known.find((other) => space.name.startsWith(other));
+    const name = `${mark} ${old ? space.name.slice(old.length).trimStart() : space.name}`;
+    if (name !== space.name) app("do", "space.rename", JSON.stringify({ id: space.id, name }));
+  }
+}
+
+/** Keeps a session at the top of the agents of Herdr, or lets it go. */
+export function pin(terminal, pinned) {
+  if (paneState(terminal) !== "gone") app("do", "terminal.pin", JSON.stringify({ terminal, pinned }));
+}
+
 /** This environment without the variables of hc, so it does not take a process for part of the terminal that starts it. */
 export const outsideEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("HC_")));
 

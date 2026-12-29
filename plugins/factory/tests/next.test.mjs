@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { queueOf, queuesToShow, queueView } from "../scripts/lib/queue-view.mjs";
-import { awakeSince, createBatch, isFinished, stateOf, toLaunch, update } from "../scripts/lib/queue.mjs";
+import { awakeSince, canStillMove, createBatch, isFinished, isReviewing, markOf, stateOf, toLaunch, update } from "../scripts/lib/queue.mjs";
 
 const scripts = fileURLToPath(new URL("../scripts", import.meta.url));
 const NOW = "2026-01-01T10:00:00.000Z";
@@ -196,6 +196,23 @@ test("rejects what would be unsafe or never end", () => {
   }
 });
 
+test("the color of a task tells what it is doing", () => {
+  const started = [{ type: "implement.started" }];
+  const reviewed = [...started, { type: "review.started" }, { type: "review.decided" }];
+  assert.deepEqual([isReviewing([]), isReviewing(started), isReviewing(reviewed), isReviewing([...reviewed, { type: "implement.corrected" }])], [false, false, true, false]);
+  assert.equal(markOf({ state: "running", reviewing: false }), "🔵");
+  assert.equal(markOf({ state: "running", reviewing: true }), "🟣");
+  assert.equal(markOf({ state: "waiting", reviewing: true }), "🔴");
+  assert.equal(markOf({ state: "queued" }), null);
+});
+
+test("after the queue is over, only what can still change is looked at", () => {
+  assert.equal(canStillMove({ state: "waiting" }), true);
+  assert.equal(canStillMove({ state: "waiting", gone: true, pr: 1 }), true, "the user can merge it by hand");
+  assert.equal(canStillMove({ state: "failed", gone: true }), false);
+  assert.equal(canStillMove({ state: "merged" }), false);
+});
+
 function setup() {
   const home = mkdtempSync(join(tmpdir(), "factory-next-"));
   const bin = join(home, "bin");
@@ -213,7 +230,12 @@ function setup() {
   fake("gh", `console.log(JSON.stringify({ state: args[0] === "issue" ? (world.issues[args[2]] ?? "OPEN") : (world.prs[args[2]] ?? "OPEN") }));`);
   fake(
     "herdr-app",
-    `const n = fs.readFileSync(home + "/herdr-app.log", "utf8").trim().split("\\n").length; console.log(JSON.stringify({ space: "s" + n, tab: "b" + n, terminal: "t" + n }));`,
+    `if (args[0] === "ls") {
+       const { spaces } = world;
+       console.log(JSON.stringify({ spaces: (spaces ?? []).map(({ id, name, terminal }) => ({ id, name, tabs: [{ id: "b", terminals: [{ terminal, pane: "p" }] }] })) }));
+       process.exit(0);
+     }
+     const n = fs.readFileSync(home + "/herdr-app.log", "utf8").trim().split("\\n").length; console.log(JSON.stringify({ space: "s" + n, tab: "b" + n, terminal: "t" + n }));`,
   );
   fake(
     "hc",
@@ -371,6 +393,53 @@ test("a queue that dies is noticed from outside, and can go on", async () => {
   utimesSync(file, new Date(), new Date(Date.now() - 10 * 60_000));
   assert.match(run("next.mjs", ["resume", id]).stdout, /^acme\/app/);
   assert.match(log("herdr-app").at(-1).join(" "), new RegExp(`run ${id}`));
+});
+
+test("the space of a task shows its state, also when the queue is over", () => {
+  const { id, run, set, record, task, log, batch } = quietBatch(1);
+  const { session, pane } = task();
+  const done = (command) => log("herdr-app").filter(([, name]) => name === command).map(([, , options]) => JSON.parse(options));
+  const world = (name, more) => set({ spaces: [{ id: "s9", name: "otro", terminal: "t99" }, { id: "s2", name, terminal: pane }], ...more });
+  assert.equal(done("space.new").at(-1).name, "🔵 #1 Secreto");
+
+  world("🔵 #1 Mi nombre");
+  run("next.mjs", ["tick", id]);
+  assert.deepEqual(done("space.rename"), [{ id: "s2", name: "🟣 #1 Mi nombre" }], "the user can rename the rest");
+  assert.deepEqual(done("terminal.pin"), []);
+
+  world("🟣 #1 Mi nombre");
+  record(session, "review.decided", { pr: 11, outcome: "confirm" });
+  run("next.mjs", ["tick", id]);
+  assert.equal(done("space.rename").at(-1).name, "🔴 #1 Mi nombre");
+  assert.deepEqual(done("terminal.pin"), [{ terminal: pane, pinned: true }]);
+  assert.ok(batch(id).finishedAt);
+  const looks = () => log("herdr-app").filter(([command]) => command === "ls").length;
+  const before = looks();
+  run("next.mjs", ["follow", id]);
+  assert.equal(looks(), before, "nothing has changed");
+
+  world("🔴 #1 Mi nombre");
+  record(session, "review.corrected", { pr: 11 });
+  assert.equal(run("next.mjs", ["follow", id]).stderr, "");
+  assert.equal(done("space.rename").at(-1).name, "🟣 #1 Mi nombre");
+  assert.deepEqual(done("terminal.pin").at(-1), { terminal: pane, pinned: false });
+
+  set({ prs: { 11: "MERGED" }, gone: [pane] });
+  run("next.mjs", ["follow", id]);
+  assert.equal(task().state, "merged");
+});
+
+test("the watcher keeps following what the queue left waiting", async () => {
+  const { env, id, run, set, record, task } = quietBatch(1);
+  record(task().session, "review.decided", { pr: 11, outcome: "confirm" });
+  run("next.mjs", ["tick", id]);
+  const watcher = spawn(process.execPath, [join(scripts, "next.mjs"), "watch", id], { env, stdio: "ignore" });
+  const ended = new Promise((done) => watcher.on("exit", done));
+  set({ prs: { 11: "MERGED" }, gone: [task().pane] });
+  const timer = setTimeout(() => watcher.kill("SIGKILL"), 15_000);
+  assert.equal(await ended, 0, "it ends when there is nothing left to follow");
+  clearTimeout(timer);
+  assert.equal(task().state, "merged");
 });
 
 test("the queue is seen from any folder of the project, and from no other", () => {

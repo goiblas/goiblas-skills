@@ -5,6 +5,7 @@
 
 export const STATES = ["queued", "running", "waiting", "merged", "closed", "failed", "skipped"];
 const FINAL = ["merged", "closed", "skipped"];
+export const MARKS = { running: "🔵", reviewing: "🟣", waiting: "🔴", failed: "⚫", merged: "🟢", closed: "⚪" };
 const MAX_FAILURES = 2; // in a row: the cause is probably the same
 const MAX_HOURS = 24;
 const GAP_MS = 5 * 60_000; // it looks every minute: after this long, the Mac was asleep
@@ -108,6 +109,22 @@ export function stateOf({ events, pr, pane, quietMinutes, launchedMinutes, nudge
   const limit = ["server-error", "max-output"].includes(interrupted) ? QUIET_AFTER_ERROR : QUIET;
   return { state: "running", ...(quiet > limit && { nudge: true }) };
 }
+
+/** Whether a session is reviewing its PR, from its events in order. The review follows the implementation in the same session. */
+export const isReviewing = (events) =>
+  events.findLast(({ type }) => ["implement.started", "implement.corrected", "review.started"].includes(type))?.type === "review.started";
+
+/** The color of a task in Herdr, or null if it has none. */
+export function markOf({ state, reviewing }) {
+  if (state === "running") return reviewing ? MARKS.reviewing : MARKS.running;
+  return MARKS[state] ?? null;
+}
+
+/** Someone has to look at it: it goes to the top of the agents of Herdr. */
+export const needsUser = (task) => ["waiting", "failed"].includes(task.state);
+
+/** Whether a task can still change once its queue is over: its session is there, or its PR is open. */
+export const canStillMove = (task) => (task.state === "running" || needsUser(task)) && (!task.gone || Boolean(task.pr));
 
 /** Since when the queue has been looking without a break, or null if it always has. */
 export function awakeSince(batch, now) {
