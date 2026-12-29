@@ -28,7 +28,7 @@ export default class FactoryWaiting extends View {
     this.read(cx);
     if (checking()) return;
     cx.timer.every(READ_MS, (cx) => this.read(cx));
-    cx.timer.every(FIT_MS, () => this.fit());
+    cx.timer.every(FIT_MS, (cx) => this.fit(cx));
   }
 
   rows() {
@@ -66,14 +66,16 @@ export default class FactoryWaiting extends View {
   }
 
   /** The block takes only the room it needs, and the Dock shows how many there are. */
-  fit() {
+  fit(cx) {
     const count = this.rows().length;
     if (count !== this.count) setBadge(count > 0 ? String(count) : null);
     this.count = count;
     // With the sidebar folded there is only the number.
     const px = this.width < NARROW || count === 0 ? HEADER : HEADER + Math.min(count, MAX_ROWS) * ROW + 6;
-    if (px !== this.px) run("layout.resize", { id: BLOCK, px });
+    if (px === this.px) return;
     this.px = px;
+    run("layout.resize", { id: BLOCK, px });
+    cx.notify(); // without it, Herdr shows the new size only when something else draws the window
   }
 
   async close() {
@@ -118,6 +120,7 @@ export default class FactoryWaiting extends View {
       .on_size_change((size, cx) => {
         if ((size.width < NARROW) === (this.width < NARROW)) return;
         this.width = size.width;
+        if (!checking()) this.fit(cx);
         cx.notify();
       });
     const color = rows.length > 0 ? t.blocked : t.dim;
