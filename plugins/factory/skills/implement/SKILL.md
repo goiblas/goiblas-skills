@@ -193,7 +193,7 @@ En los tres:
 - Al pasar de un paso del plan a otro, muévelo en el panel: `node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" at <n> --session "${CLAUDE_SESSION_ID}"`. Con un workflow en marcha no hace falta: ponlo en el paso de construir y, al volver, en el último.
 - Dale al revisor solo sus entradas: `WORKDIR`, `BASE_SHA`, la tarea, los checks y `PROJECT_RULES`. Sin el plan, sin tu opinión y sin contarle por qué está así.
 - Se arregla lo `critical` e `important`, los criterios sin prueba y lo que nadie pidió y se puede quitar. Lo `minor` se anota y no se pregunta.
-- Lo que solo se ve en pantalla queda como `visual`: lo mira la revisión de la PR en tres tamaños. No lo repitas aquí.
+- Lo que solo se ve en pantalla queda como `visual`: lo mira la revisión de la PR, en los tamaños que pida el proyecto. No lo repitas aquí.
 - Para con `stuck` si dos rondas seguidas no reducen los fallos abiertos, o con `max-rounds` si llegas al máximo.
 - Si el builder vuelve bloqueado, enseña el error tal cual y pregunta.
 

@@ -16,6 +16,18 @@ const FOLLOWUPS = ["performance", "errors", "job", "other"];
 const CHECKS = ["pass", "fail", "not-run", "none"];
 const VIEWPORTS = { mobile: "móvil", tablet: "tableta", desktop: "escritorio" };
 
+/** The sizes this PR has to be seen in. All of them, unless a project rule says otherwise. */
+const requiredViewports = (review) => review.ui.required ?? Object.keys(VIEWPORTS);
+
+/** Names of the sizes a project rule leaves out, for the user to read. */
+export function skippedViewports(review) {
+  if (!review.ui.changed) return [];
+  const required = requiredViewports(review);
+  return Object.keys(VIEWPORTS)
+    .filter((name) => !required.includes(name) && !review.ui.viewports.includes(name))
+    .map((name) => VIEWPORTS[name]);
+}
+
 /** Throws with every problem found, so the review can be fixed in one go. */
 export function validateReview(review) {
   const problems = [];
@@ -31,6 +43,14 @@ export function validateReview(review) {
   for (const key of ["reversible", "hasCi", "stuck"]) check(typeof review[key] === "boolean", `${key} must be true or false`);
   check(typeof review.ui?.changed === "boolean", "ui.changed must be true or false");
   for (const name of list(review.ui?.viewports, "ui.viewports")) oneOf(Object.keys(VIEWPORTS), name, "ui.viewports");
+  if (review.ui?.required !== undefined) {
+    const required = list(review.ui.required, "ui.required");
+    for (const name of required) oneOf(Object.keys(VIEWPORTS), name, "ui.required");
+    check(required.length > 0, "ui.required needs at least one size");
+    // Skipping a size is the project's call, so its words have to be there.
+    const skipsSome = Object.keys(VIEWPORTS).some((name) => !required.includes(name));
+    check(!skipsSome || text(review.ui.sizeRule), "ui.sizeRule must quote the project rule when ui.required leaves a size out");
+  }
   for (const [name, value] of Object.entries(review.localChecks ?? {})) oneOf(CHECKS, value, `localChecks.${name}`);
   list(review.criteria, "criteria").forEach((item, i) => {
     check(text(item.text), `criteria[${i}].text is required`);
@@ -124,7 +144,7 @@ export function decide(review, pr) {
     if (criterion.evidence === "none") add("look", "unproven", `Sin comprobar: ${criterion.text}`);
   }
   if (review.ui.changed) {
-    const missing = Object.keys(VIEWPORTS).filter((name) => !review.ui.viewports.includes(name));
+    const missing = requiredViewports(review).filter((name) => !review.ui.viewports.includes(name));
     if (missing.length > 0) {
       add("look", "responsive", `Interfaz sin mirar en ${missing.map((name) => VIEWPORTS[name]).join(", ")}.`);
     }

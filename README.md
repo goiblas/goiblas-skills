@@ -524,9 +524,10 @@ Flujo de trabajo por tareas, común a todos los proyectos. Crea tareas, las impl
 ```text
 /factory:init
 /factory:init cómo se limpia al fusionar
+/factory:init tamaños de pantalla
 ```
 
-Prepara un proyecto. Lee el repo, deduce los checks, la limpieza y el despliegue, y te pregunta lo que no puede saber, sobre todo qué te importa en la revisión. Enseña el texto y lo escribe en el `CLAUDE.md`, o en el `AGENTS.md` si es ahí donde tienes las reglas, solo si le dices que sí. No hace commit.
+Prepara un proyecto. Lee el repo, deduce los checks, la limpieza y el despliegue, y te pregunta lo que no puede saber, sobre todo qué te importa en la revisión. También propone en qué tamaños de pantalla mirar cada parte, según lo que ve en el código. Enseña el texto y lo escribe en el `CLAUDE.md`, o en el `AGENTS.md` si es ahí donde tienes las reglas, solo si le dices que sí. No hace commit.
 
 Es opcional: sin configurar, el flujo usa valores por defecto. Se puede repetir para ponerlo al día.
 
@@ -534,7 +535,7 @@ Es opcional: sin configurar, el flujo usa valores por defecto. Se puede repetir 
 |---------|----------|
 | `## Tareas` | Etiquetas, idioma y secciones extra de las tareas |
 | `## Implementación` | Checks, camino, rondas y si la PR se abre sola |
-| `## Revisión` | Qué te importa y quién fusiona |
+| `## Revisión` | Qué te importa, en qué tamaños se mira y quién fusiona |
 | `## Al fusionar` | Qué ejecutar antes y después de limpiar |
 | `## Despliegue` | Cómo saber si algo está en producción y dónde mirar |
 | `## Cola` | Cuántas tareas a la vez y cuáles están listas |
@@ -675,7 +676,7 @@ preparar → intentar romperla ⇄ arreglar (máx. 10 rondas) → CI → veredic
 
 **Revisor y autor hablan.** El revisor es un agente que no ha visto cómo se hizo, y es el mismo de principio a fin. Demuestra cada fallo. La sesión que implementó lo arregla, o explica con un hecho por qué no está de acuerdo. Si no se ponen de acuerdo en dos intentos, decides tú.
 
-**Elige las pruebas según el riesgo:** checks y criterios siempre. Tests de casos límite, regresiones, mutaciones, medidas, seguridad y uso de la app en tres tamaños, cuando el cambio lo pide. Trabaja en una copia desechable del repo, así que puede romper código sin tocar tu trabajo.
+**Elige las pruebas según el riesgo:** checks y criterios siempre. Tests de casos límite, regresiones, mutaciones, medidas, seguridad y uso de la app en móvil, tableta y escritorio, cuando el cambio lo pide. Trabaja en una copia desechable del repo, así que puede romper código sin tocar tu trabajo.
 
 **También simplifica,** si queda más simple y se comporta igual.
 
@@ -703,6 +704,7 @@ preparar → intentar romperla ⇄ arreglar (máx. 10 rondas) → CI → veredic
 - El proceso de donación no se toca sin avisarme.
 - Las dependencias me dan igual si tienen mantenimiento.
 - El móvil es lo primero: la mitad de los usuarios entra desde ahí.
+- Tamaños: la tienda, en los tres. El panel de administración, solo en escritorio.
 - Fusiono yo siempre.
 
 ## Al fusionar
@@ -719,6 +721,8 @@ Después, en la carpeta principal:
 - Railway. El entorno en GitHub se llama `tienda / production`.
 - Los errores se ven con `railway logs`.
 ```
+
+**En qué tamaños se mira la interfaz.** Si el proyecto no dice nada, en móvil, tableta y escritorio, y sin uno de ellos la PR no se fusiona sola. Con una línea en `## Revisión` eliges los que hacen falta, para todo el proyecto o por partes. Si una PR toca dos partes, cada una se mira en los suyos. Un criterio de la tarea que hable de un tamaño manda sobre la regla. La PR dice qué tamaños no se han mirado y por qué regla.
 
 **Lo que nunca se salta**, ni con tu confirmación: CI en rojo, conflictos, commits sin revisar y reglas de la rama. Además siempre pregunta si revertir la PR no arreglaría lo que hace, si la tarea es iterativa o si la PR es de otra persona.
 
@@ -1025,7 +1029,7 @@ plugins/factory/
   agents/builder.md                 agente que construye
   agents/reviewer.md                agente que comprueba si se cumple la tarea
   agents/pr-reviewer.md             agente que intenta romper la PR y da el veredicto
-  agents/visual-checker.md          agente que mira la app en tres tamaños
+  agents/visual-checker.md          agente que mira la app en los tamaños que tocan
   agents/product-auditor.md         agente que usa la app y busca dónde se tropieza
   agents/fixer.md                   agente que arregla los fallos
   hooks/panel.js                    dibuja el panel lateral
