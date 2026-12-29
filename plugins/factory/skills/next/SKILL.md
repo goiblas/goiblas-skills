@@ -1,8 +1,8 @@
 ---
 name: next
 description: >-
-  Elige qué tareas abiertas hacer ahora y las trabaja solas, varias a la vez, cada una en su sesión de Claude dentro de Herdr. Propone la lista, su orden y sus límites, y no empieza nada sin tu confirmación. Tu sí es el permiso para que cada tarea haga push de su rama, abra su PR, la revise y la fusione si no hay dudas. También enseña cómo va la cola, la para y la reanuda.
-argument-hint: "[--parallel <n>] [--all] [nº de issue…] | status | stop | resume"
+  Elige qué tareas abiertas hacer ahora y las trabaja solas, varias a la vez, cada una en su sesión de Claude dentro de Herdr. Propone la lista, su orden y sus límites, y no empieza nada sin tu confirmación. Tu sí es el permiso para que cada tarea haga push de su rama, abra su PR, la revise y la fusione si no hay dudas. También enseña cómo va la cola, la para y la reanuda, y con `sidebar` añade a la barra lateral de Herdr un bloque con lo que te espera.
+argument-hint: "[--parallel <n>] [--all] [nº de issue…] | status | stop | resume | sidebar [off]"
 disable-model-invocation: true
 allowed-tools:
   - Bash(git rev-parse *)
@@ -20,6 +20,8 @@ allowed-tools:
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" status)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" stop)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" resume)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" sidebar)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" sidebar off)
 ---
 
 # Next
@@ -31,6 +33,7 @@ El usuario decide una vez qué se hace. Después las sesiones trabajan solas y �
 - **`status`** → `node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" status`. Sale la cola de este proyecto y las que estén en marcha en otros. Enseña una tabla corta por proyecto, en ese orden, con las que le esperan primero, y termina.
 - **`stop`** → el mismo script con `stop`. Solo para la de este proyecto: di cuál. Si aquí no hay ninguna en marcha, el error lista las de otros con su identificador: enséñalas, pregunta cuál y, con su respuesta, `stop <id>`. Al pararla no empieza ninguna más; las que están en marcha siguen. Dilo y termina.
 - **`resume`** → el mismo script con `resume`. Vuelve a abrir la cola de este proyecto si su espacio se cerró. Di cuál y termina.
+- **`sidebar`** → el mismo script con `sidebar`, o `sidebar off` para quitarlo. Pone en la app de Herdr el bloque «Te esperan». Lo que imprime dice en qué diseño: si es `factory`, explica que es una copia del principal y que con `sidebar off` vuelve al de antes. Termina.
 - **Lo demás** → sigue aquí. Con números de issue, solo esas. Con `--all`, todas las abiertas y no solo las marcadas.
 
 Tres ideas mandan:

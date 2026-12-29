@@ -21,10 +21,16 @@ function call(program, ...args) {
   return result;
 }
 
-function app(...args) {
+export function app(...args) {
   const { status, stdout, stderr } = call("herdr-app", ...args);
   if (status !== 0) throw new Error(`herdr-app ${args.slice(0, 2).join(" ")}: ${(stderr || stdout).trim()}`);
   return JSON.parse(stdout);
+}
+
+/** Throws if Herdr cannot load the mod of a folder. */
+export function checkMod(folder) {
+  const { status, stdout, stderr } = call("herdr-app", "check", folder);
+  if (status !== 0) throw new Error(`herdr-app check: ${(stderr || stdout).trim()}`);
 }
 
 /** How to close the place this process runs in, or null outside Herdr. */
