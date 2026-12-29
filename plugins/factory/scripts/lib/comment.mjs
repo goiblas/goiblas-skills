@@ -1,5 +1,7 @@
 // Writes the PR comment: what the user has to look at or decide, and nothing they do not.
 
+import { skippedViewports } from "./decision.mjs";
+
 export const MARKER = "<!-- factory-review -->";
 const MAX_POINTS = 5;
 
@@ -51,6 +53,8 @@ export function renderComment(review, decision, { withMedia = true } = {}) {
     out.push("", decision.outcome === "merge" ? "### Comprobado" : "### Ya comprobado, no hace falta que lo mires", "");
     out.push(...proven.map((criterion) => `- ${criterion.text} — ${criterion.proof}`));
   }
+  const skipped = skippedViewports(review);
+  if (skipped.length > 0) out.push("", `Sin mirar en ${skipped.join(" ni ")}, por la regla del proyecto: «${review.ui.sizeRule}»`);
   const simplified = review.findings.filter((finding) => finding.category === "simplify" && finding.status === "fixed");
   const fixed = review.findings.filter((finding) => finding.category !== "simplify" && finding.status === "fixed");
   const section = (title, lines) => lines.length > 0 && out.push("", `### ${title}`, "", ...lines.map((line) => `- ${line}`));

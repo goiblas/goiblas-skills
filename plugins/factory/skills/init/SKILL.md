@@ -81,6 +81,7 @@ Lo que casi siempre hay que preguntar es **qué le importa en la revisión**, po
 
 Las otras que suelen valer la pena:
 
+- Si hay partes que no se usan en móvil o en tableta, como un editor o un panel interno. Por defecto, cada cambio de interfaz se mira en móvil, tableta y escritorio, y si falta uno la PR no se fusiona sola. Pregúntalo solo si has visto en el código una parte así, y nómbrala.
 - Si la revisión fusiona sola cuando no hay dudas (por defecto, sí) o fusiona él.
 - Si la PR se abre sola al terminar o espera a que la pida (por defecto, espera).
 
@@ -104,6 +105,7 @@ Escribe solo las secciones que aporten algo, en este orden y con estos nombres e
 
 - El proceso de donación no se toca sin avisarme.
 - El móvil es lo primero.
+- Tamaños: la tienda, en los tres. El panel de administración, solo en escritorio.
 
 ## Al fusionar
 

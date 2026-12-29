@@ -42,7 +42,7 @@ Después, tres pasadas más cortas:
 
 - **Lo mismo, con el primer error típico:** dejar un campo vacío, equivocarse, cancelar a mitad, volver atrás. ¿Se pierde lo escrito? ¿El mensaje dice qué hacer?
 - **Editar lo que has creado.** ¿Es el mismo sitio y la misma forma que al crearlo?
-- **En móvil** (390 × 844), y una pasada solo con el teclado.
+- **En móvil** (390 × 844), salvo que `PROJECT_RULES` diga que esa parte no se usa ahí, y una pasada solo con el teclado.
 
 ## 2. Hacer inventario
 

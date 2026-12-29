@@ -91,6 +91,22 @@ test("asks a person to look at what is not proven", () => {
   assert.equal(outcome({ criteria: [{ text: "x", evidence: "none" }] }), "human-review");
 });
 
+test("a project rule can leave sizes out, and only a rule", () => {
+  const sizeRule = "El editor, solo en escritorio";
+  const desktop = { changed: true, viewports: ["desktop"], required: ["desktop"], sizeRule };
+  validateReview(review({ ui: desktop }));
+  assert.equal(outcome({ ui: desktop }), "merge");
+  assert.equal(outcome({ ui: { ...desktop, viewports: [] } }), "human-review", "the size it asks for is still needed");
+  const mixed = { ...desktop, required: ["mobile", "tablet", "desktop"] };
+  assert.equal(outcome({ ui: mixed }), "human-review", "another screen of the PR needs the rest");
+  assert.throws(() => validateReview(review({ ui: { ...desktop, sizeRule: "" } })), /ui\.sizeRule/);
+  assert.throws(() => validateReview(review({ ui: { ...desktop, required: [] } })), /at least one size/);
+  assert.throws(() => validateReview(review({ ui: { ...desktop, required: ["watch"] } })), /ui\.required must be/);
+  const comment = (ui) => renderComment(review({ ui }), decide(review({ ui }), pull()));
+  assert.match(comment(desktop), /Sin mirar en móvil ni tableta, por la regla del proyecto: «El editor, solo en escritorio»/);
+  assert.doesNotMatch(comment(review().ui), /Sin mirar/);
+});
+
 test("asks for a decision when everything works but the call is the user's", () => {
   assert.equal(outcome({ points: [point({ needs: "decision", reason: "unrequested" })] }), "confirm");
   assert.equal(outcome({ reversible: false }), "confirm");

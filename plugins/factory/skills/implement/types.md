@@ -18,7 +18,7 @@ Arregla la causa. Busca si el mismo error está en otros sitios: arréglalo si e
 
 ## Mejora (`type:feature`)
 
-Cada criterio se comprueba usando la app, no solo con tests de funciones. Cubre vacío, error, cargando y móvil aunque la tarea no los nombre.
+Cada criterio se comprueba usando la app, no solo con tests de funciones. Cubre vacío, error, cargando y móvil aunque la tarea no los nombre. Móvil no, si `## Revisión` dice que esa parte no se mira ahí.
 
 ## Técnica (`type:technical`)
 

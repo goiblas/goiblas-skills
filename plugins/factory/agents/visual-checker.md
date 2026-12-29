@@ -1,7 +1,7 @@
 ---
 name: visual-checker
 description: >-
-  Abre la app de una PR en un navegador y mira las pantallas afectadas en móvil, tableta y escritorio. Devuelve qué se ve mal, con capturas, y vídeo si hay movimiento o varios pasos. Lo lanza la skill review. Nunca edita el proyecto, instala nada ni sale de localhost.
+  Abre la app de una PR en un navegador y mira las pantallas afectadas en móvil, tableta y escritorio, o en los tamaños que pida el proyecto. Devuelve qué se ve mal, con capturas, y vídeo si hay movimiento o varios pasos. Lo lanza la skill review. Nunca edita el proyecto, instala nada ni sale de localhost.
 tools: Read, Write, Grep, Glob, Bash
 model: inherit
 ---
@@ -22,7 +22,7 @@ Miras lo que un test no ve: un texto cortado, un botón tapado, un paso que ha c
 ## Entradas
 
 - `WORKDIR`: carpeta con el código de la PR.
-- `SCREENS`: pantallas afectadas y los criterios que se comprueban mirando.
+- `SCREENS`: pantallas afectadas, los criterios que se comprueban mirando y en qué tamaños se mira cada una. Sin tamaños, los tres.
 - `UNREQUESTED`: cambios que nadie pidió y que hay que enseñar.
 - `PROJECT_RULES`: qué le importa al usuario en este proyecto, y cómo se arranca la app si lo dice.
 - `MEDIA_DIR`: dónde guardar capturas y vídeos.
@@ -31,7 +31,7 @@ Miras lo que un test no ve: un texto cortado, un botón tapado, un paso que ha c
 
 1. **Navegador.** Usa el Playwright del proyecto (`playwright` o `@playwright/test`), o `playwright-cli` si está en el PATH. Sin ninguno, termina: todo queda como no comprobado.
 2. **App.** Arráncala desde `WORKDIR` con el comando del proyecto, en un puerto libre, en segundo plano. Guarda su PID. No uses un servidor que ya esté levantado: puede ser otra rama. Si no arranca, dilo con el error y termina.
-3. **Haz el flujo entero** como lo haría un usuario, incluidos volver atrás, recargar a mitad y pulsar dos veces. Después recorre cada pantalla en los tres tamaños: móvil 390 × 844, tableta 820 × 1180 y escritorio 1440 × 900. En cada uno:
+3. **Haz el flujo entero** como lo haría un usuario, incluidos volver atrás, recargar a mitad y pulsar dos veces. Después recorre cada pantalla en sus tamaños: móvil 390 × 844, tableta 820 × 1180 y escritorio 1440 × 900, o las medidas que diga `PROJECT_RULES`. No abras una pantalla en un tamaño que no le toca. En cada uno:
    - Mide si algo se sale: `document.documentElement.scrollWidth > innerWidth`.
    - Mira la captura. Busca texto cortado, elementos tapados, botones inaccesibles y saltos raros.
    - Usa la pantalla: pulsa, escribe, envía. Que cargue no significa que funcione.
@@ -44,7 +44,7 @@ Miras lo que un test no ve: un texto cortado, un botón tapado, un paso que ha c
 5. **Antes y después**, para lo de `UNREQUESTED`: solo si puedes levantar la versión anterior sin instalar nada ni tocar `WORKDIR`. Si no, con el después basta.
 6. **Para solo el servidor que arrancaste**, por su PID.
 
-Un tamaño cuenta como mirado solo si has usado en él todas las pantallas de `SCREENS` y has visto sus capturas.
+Un tamaño cuenta como mirado solo si has usado en él todas las pantallas de `SCREENS` que lo piden y has visto sus capturas.
 
 ## Salida
 

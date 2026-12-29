@@ -3,7 +3,7 @@
 No hay lista de zonas prohibidas. Para cada cambio que nota el usuario final, y para cada duda, hazte tres preguntas:
 
 1. **¿Lo pedía la tarea?** Lo que pide la tarea ya está aprobado, dependencias incluidas.
-2. **¿Está comprobado de verdad?** Con una prueba, y en los tres tamaños si es interfaz.
+2. **¿Está comprobado de verdad?** Con una prueba, y en los tamaños que pide el proyecto si es interfaz: los tres, si no dice nada.
 3. **¿Qué pasa si sale mal?** A cuánta gente afecta, si se nota pronto y si se arregla fácil.
 
 Pedido y comprobado: no hace falta avisar, salvo que un error fuera grave y tu prueba no lo descarte. No pedido o sin comprobar: decide por el daño posible.
@@ -40,8 +40,9 @@ Si el punto sale de un fallo, ese fallo queda como `asked`. Abierto, la revisió
 | Añade otra forma de hacer algo que ya existía, y la tarea no pedía las dos | Se deja una, si está claro cuál. Si no, `decision`, con captura de las dos |
 | La tarea pide algo que deja el flujo más difícil | `decision`, con antes y después y la alternativa más simple |
 | Toca un componente compartido y otras pantallas se ven distintas | Míralas. Si cambian a la vista, `look` |
-| Responsive bien en los tres tamaños | Nada |
-| Responsive que no se ha podido mirar | `look`, con qué pantalla y a qué ancho |
+| Responsive bien en los tamaños que tocan | Nada |
+| Un tamaño que el proyecto no pide para esa pantalla | Nada: ni se mira ni se pregunta |
+| Un tamaño que toca y no se ha podido mirar | `look`, con qué pantalla y a qué ancho |
 | Una animación nueva que pedía la tarea | `look` con vídeo, si el resultado es cuestión de gusto |
 | Un pago que solo se puede probar de verdad en producción | `look`, con los pasos exactos |
 | El revisor y el autor no se ponen de acuerdo | `decision`, con los dos argumentos en una frase cada uno y la prueba que haya |

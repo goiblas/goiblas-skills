@@ -56,7 +56,7 @@ Tres ideas mandan:
 ## Quién hace qué
 
 - **`factory:pr-reviewer`** es el revisor. Es el mismo agente de principio a fin: recuerda lo que ha probado. Encuentra, demuestra, comprueba los arreglos y da el veredicto.
-- **`factory:visual-checker`** usa la app en tres tamaños.
+- **`factory:visual-checker`** usa la app en los tamaños que tocan.
 - **Tú eres el autor.** Arreglas o discutes lo que encuentra, y eres el único que toca git y GitHub. No revisas ni cambias el veredicto.
 
 Los archivos de esta skill se leen con `cat "<ruta>"`, tal cual. La herramienta Read pediría permiso, porque están fuera del proyecto. Donde pongan la variable de la carpeta del plugin, es `${CLAUDE_PLUGIN_ROOT}`.
@@ -124,7 +124,13 @@ Con `--rounds`, añade `"maxRounds": <n>`. Si `## Panel` del proyecto pide otros
 
 Lanza `factory:pr-reviewer` con `COPY`, `BASE_SHA`, la tarea, los checks y `PROJECT_RULES`. **Guarda su ID.** No le cuentes por qué está hecho así ni lo que tú crees que falla.
 
-Él elige las pruebas según el riesgo del cambio y lo dice en su informe. Si marca interfaz, lanza `factory:visual-checker` y pásale al revisor lo que encuentre. Sus entradas: `WORKDIR` es `COPY`; `MEDIA_DIR`, `REVIEW_DIR/media`; `SCREENS`, las pantallas que da el revisor con sus criterios; `UNREQUESTED`, y `PROJECT_RULES`.
+Él elige las pruebas según el riesgo del cambio y lo dice en su informe. Si marca interfaz, lanza `factory:visual-checker` y pásale al revisor lo que encuentre. Sus entradas: `WORKDIR` es `COPY`; `MEDIA_DIR`, `REVIEW_DIR/media`; `SCREENS`, las pantallas que da el revisor con sus criterios y sus tamaños; `UNREQUESTED`, y `PROJECT_RULES`.
+
+**En qué tamaños se mira.** En los tres: móvil, tableta y escritorio. Solo se quita uno si lo dice `## Revisión`, para todo el proyecto o para una parte, como "El editor, solo en escritorio".
+
+- La regla vale para las pantallas de esa parte. Si la PR toca también otras, esas se miran en los suyos.
+- Si un criterio de la tarea habla de un tamaño, ese se mira aunque la regla lo quite.
+- Que una pantalla ya se viera mal en un tamaño, o que no se pueda mirar, no es una regla.
 
 ## Fase 3 — Hablarlo y arreglar
 
@@ -255,7 +261,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record review.corrected --session
 
 `correction` es `accepted-as-is` (lo dio por bueno sin cambios), `asked-changes` (hiciste bien en preguntar), `should-not-ask` (no hacía falta), `should-have-asked` (debiste avisarle) o `missed-bug` (encontró un fallo que no viste).
 
-Con `should-not-ask` o `should-have-asked`, propón la frase que añadirías a `## Revisión`. No la escribas sin su permiso.
+Con `should-not-ask` o `should-have-asked`, propón la frase que añadirías a `## Revisión`. También si te dice que un tamaño de pantalla no hacía falta: `- Tamaños: <parte>, solo en <tamaños>.` No la escribas sin su permiso.
 
 ## Cerrar
 

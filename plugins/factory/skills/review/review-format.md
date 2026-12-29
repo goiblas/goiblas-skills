@@ -51,6 +51,7 @@ Lo leen el script que decide y el que escribe el comentario. Si algo no cumple e
 - `task` y `taskType`: quítalos si la PR no tiene issue. `taskType` es `bug`, `feature`, `technical`, `performance`, `research` o `iterative`.
 - `localChecks`: `pass`, `fail`, `not-run` si no se pudo ejecutar, o `none` si el proyecto no lo tiene.
 - `ui.viewports`: solo los tamaños que `visual-checker` dio por mirados.
+- `ui.required` y `ui.sizeRule`: solo si una regla del proyecto quita algún tamaño. `required` son los que pide al menos una pantalla de la PR, y `sizeRule` es la frase del proyecto, copiada tal cual: sale en la PR. Por ejemplo, `"required": ["desktop"], "sizeRule": "El editor, solo en escritorio"`. Sin ellos se exigen los tres.
 - `criteria`: todos. `evidence` es `test`, `measure`, `screenshot`, `video`, `command` o `none`. `none` si nadie lo ha comprobado, aunque el código parezca correcto.
 - `rounds`: rondas de arreglos. `0` si no hubo ninguna.
 - `findings`: todos los de la revisión, con su último estado: `open`, `fixed`, `discarded`, `disputed` si no hubo acuerdo, o `asked` si lo tiene que decidir el usuario: entonces su pregunta va en `points`. `severity` es `critical`, `important` o `minor`. `rounds` es cuántas rondas costó. `foundBy` es cómo se encontró: el nombre de una prueba, `reading`, `ci` o `user`. `proven` es si se demostró. `missedBy`, opcional, es quién debió evitarlo antes de llegar aquí: `task` (la tarea no lo decía), `implement`, `checks` (faltaba un test o una regla) o `nobody`.

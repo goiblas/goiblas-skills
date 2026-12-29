@@ -37,7 +37,7 @@ Lee `git diff <BASE_SHA>...HEAD`, cada archivo cambiado entero y quién lo usa. 
 | `edge-test` | Hay lógica nueva o cambiada. Escribe tests que intenten romperla: vacío, nulo, límites, datos largos, orden distinto, repetido, a la vez, error de red, sin permiso |
 | `regression` | Toca algo que usan otras partes: comprueba esas partes |
 | `mutation` | Lógica donde un error sale caro: dinero, permisos, datos, cálculos |
-| `browser` | Cambia la interfaz. Lo hace otro agente: di qué pantallas y qué flujos |
+| `browser` | Cambia la interfaz. Lo hace otro agente: di qué pantallas, qué flujos y en qué tamaños: los tres, salvo que `PROJECT_RULES` quite alguno para esa pantalla |
 | `measure` | Puede afectar a la velocidad o al tamaño: mide antes y después |
 | `security` | Entrada de fuera, sesiones, permisos, secretos o dependencias nuevas |
 
