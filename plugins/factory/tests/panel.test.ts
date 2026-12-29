@@ -25,6 +25,8 @@ const STATE = {
   last: { text: 'Ronda 2', at: '26/12 14:32' },
 }
 
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC' // one pixel
+
 function stub(on, files) {
   const seen = { opened: 0, isShown: false, toasts: [] as string[], clock: mock.clock(on) }
   mock.env(on, { HOME: '/home/me' })
@@ -33,7 +35,7 @@ function stub(on, files) {
   on('command.register', () => ({ value: undefined }))
   on('fs.exists', ($, e) => ({ value: e.path === '/home/me/.goiblas-factory/panels/s1.json' && files.state !== null }))
   on('fs.stat', () => ({ value: { kind: 'file', size: 1, mtimeMs: files.version, isLink: false, version: files.version } }))
-  on('fs.read', () => ({ value: JSON.stringify(files.state) }))
+  on('fs.read', ($, e) => ({ value: e.path.endsWith('.png') ? { base64: files.png ?? PNG } : JSON.stringify(files.state) }))
   on('ui.open', ($, e) => {
     seen.opened += 1
     seen.isShown = !files.isNarrow || Boolean(e.focus)
@@ -273,4 +275,60 @@ test('says where to try the app, asks again while it is open and shows nothing w
   files.version = 4
   await seen.clock.advance(2000)
   expect(await ui.find({ type: 'Text', text: 'Pruébala' })).toBeUndefined()
+})
+
+const SHOTS = [
+  { label: 'Carrito', size: 'Móvil', path: '/r/cart-mobile.png', bytes: 1000, version: 1, width: 390, height: 844 },
+  { label: 'Carrito', size: 'Escritorio', path: '/r/cart-desktop.png', bytes: 1000, version: 1, width: 1440, height: 900 },
+  { label: 'Pago', size: 'Escritorio', path: '/r/pay.png', bytes: 3 * 1024 * 1024, version: 1, width: 1440, height: 900 },
+]
+
+function stubShots(on, blit) {
+  const files = { state: { ...STATE, shots: SHOTS } as unknown, version: 1, png: undefined as string | undefined }
+  const seen = { ...stub(on, files), files, runs: [] as string[][] }
+  on('ui.blit', () => ({ value: blit }))
+  on('process.run', ($, e) => {
+    seen.runs.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  return seen
+}
+
+test('the screenshots have their tab, are drawn while they fit and open when pressed', async ($, on) => {
+  const seen = stubShots(on, {})
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'tab-shots' })
+  expect(await ui.find({ type: 'Text', text: 'Carrito' })).toBeDefined()
+  expect((await ui.findAll({ type: 'Image' })).length).toBe(2) // the third is too big, and stays as a button
+  await seen.clock.advance(4000)
+  expect((await ui.findAll({ type: 'Image' })).length).toBe(2)
+  await ui.press({ key: 'open-shot-/r/pay.png-1' })
+  expect(seen.runs.some((argv) => argv.includes('open') && argv.at(-1) === '3')).toBe(true)
+
+  seen.files.state = STATE
+  seen.files.version = 2
+  await seen.clock.advance(2000)
+  expect(await ui.find({ key: 'tab-shots' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: 'No necesita nada de ti' })).toBeDefined()
+})
+
+test('a broken picture does not take the panel away', async ($, on) => {
+  const seen = stubShots(on, {})
+  seen.files.png = 'iVBORw0KGgo='
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'tab-shots' })
+  expect(await ui.find({ type: 'Image' })).toBeUndefined()
+  expect(await ui.find({ key: 'open-shot-/r/cart-mobile.png-1' })).toBeDefined()
+})
+
+test('a terminal that cannot draw them leaves no empty boxes, only the buttons', async ($, on) => {
+  const seen = stubShots(on, { deny: 'it draws its alt' })
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'tab-shots' })
+  await seen.clock.advance(4000)
+  expect(await ui.find({ type: 'Image' })).toBeUndefined()
+  expect(await ui.find({ key: 'open-shot-/r/cart-mobile.png-1' })).toBeDefined()
 })

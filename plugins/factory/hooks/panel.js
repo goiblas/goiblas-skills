@@ -11,6 +11,9 @@ const COMMAND = 'factory-panel'
 const EVERY_MS = 2000
 const QUEUE_EVERY_MS = 15000
 const LINKS_EVERY_MS = 60000
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024 // for all the images of a drawing: the limit of Claude Code
+const MAX_IMAGE_ROWS = 24
+const PNG_START = 'iVBORw0KGgoAAAANSUhEU' // its signature and its first header, in base64
 
 let session = ''
 let version // of the file last read
@@ -21,6 +24,8 @@ let tab = 'summary'
 let queue = null // the tab of the project's queue: its label and its lines
 let queueReadAt = 0
 let linksReadAt = 0
+let images = new Map() // the bytes of the screenshots already read
+let canDraw // whether this terminal draws images: undefined until it is asked
 let unsaved = null // the answer to a plan, until it is written
 
 async function panelFile($) {
@@ -39,6 +44,7 @@ async function refresh($) {
     isWaiting = false
     linksReadAt = 0
     tab = 'summary'
+    images = new Map()
     $.ui.invalidate('ui.render')
   }
   const file = await panelFile($)
@@ -107,6 +113,55 @@ async function refreshTryLinks($) {
   } catch {
     // they stay as they were
   }
+}
+
+const imageKey = (shot) => 'shot-' + shot.path + '-' + shot.version
+
+/** The screenshots that fit in what Claude Code lets draw. The rest can still be opened. */
+async function readImages($, shots) {
+  const read = new Map()
+  let bytes = 0
+  for (const shot of shots) {
+    if (!shot.width || bytes + shot.bytes > MAX_IMAGE_BYTES) continue
+    try {
+      const key = imageKey(shot)
+      const png = images.get(key) ?? (await $.fs.read(shot.path, { as: 'bytes' })).base64
+      if (!png.startsWith(PNG_START)) continue // Claude Code would refuse the whole panel
+      read.set(key, png)
+      bytes += shot.bytes
+    } catch {
+      // deleted: its button says so when it is pressed
+    }
+  }
+  images = read
+  return read
+}
+
+/** Pixels to cells, which are twice as tall as wide. A phone takes less room than a desktop. */
+function cellsFor(shot, width) {
+  const share = shot.width < 600 ? 0.4 : shot.width < 1000 ? 0.55 : 1
+  let columns = Math.max(1, Math.floor(width * share))
+  let rows = Math.max(1, Math.round((columns * shot.height) / shot.width / 2))
+  if (rows > MAX_IMAGE_ROWS) {
+    columns = Math.max(1, Math.round((columns * MAX_IMAGE_ROWS) / rows))
+    rows = MAX_IMAGE_ROWS
+  }
+  return { columns, rows }
+}
+
+/** Only a terminal that draws images takes a new one. In the others, their boxes would be empty space. */
+async function askIfItDraws($) {
+  const [first] = images
+  if (canDraw !== undefined || tab !== 'shots' || !first) return
+  const [key, png] = first
+  const { deny } = await $.ui.blit({ requestId: PANE, key, source: { png } })
+  canDraw = !deny
+  if (deny) $.ui.invalidate('ui.render')
+}
+
+async function openShot($, number) {
+  const { exitCode } = await $.process.run(['node', $.plugin.root + '/scripts/panel.mjs', 'open', '--session', session, String(number)])
+  if (exitCode !== 0) $.ui.toast('No se ha podido abrir la captura')
 }
 
 /** At the user's request it opens at any width. */
@@ -235,6 +290,7 @@ export function register(on) {
       const now = await $.clock.now()
       if (now - queueReadAt >= QUEUE_EVERY_MS && (await isDrawn($))) await refreshQueue($)
       if (now - linksReadAt >= LINKS_EVERY_MS && (await isDrawn($))) await refreshTryLinks($)
+      if (await isDrawn($)) await askIfItDraws($)
     })
     try {
       await $.command.register({ name: COMMAND, description: 'Abre el panel de factory de esta sesión', immediate: true })
@@ -293,10 +349,12 @@ export function register(on) {
   on('ui.render', { component: 'Pane' }, async ($, e, next) => {
     if (e.requestId !== PANE) return next(e)
     isWaiting = false // the terminal was widened
-    const { Box, Text, Button, Link, Markdown } = $.ui.resolve(e)
+    const { Box, Text, Button, Link, Markdown, Image } = $.ui.resolve(e)
     if (!state && !queue) return Text({ dimColor: true, children: ['Esta sesión no tiene ninguna tarea de factory.'] })
 
-    const shown = !state ? 'queue' : tab === 'queue' && !queue ? 'summary' : tab
+    const shots = state?.shots ?? []
+    const isGone = (tab === 'queue' && !queue) || (tab === 'shots' && shots.length === 0)
+    const shown = !state ? 'queue' : isGone ? 'summary' : tab
     const { plan, done } = planOf(state ?? {})
     const tabButton = (name, label, hotkey) =>
       Button({
@@ -325,6 +383,33 @@ export function register(on) {
       return Box({ flexDirection: 'row', children: [Box({ width: 2, flexShrink: 0, children: [Text({ ...STYLES[style], children: [mark] })] }), Box({ flexShrink: 1, children: [body] })] })
     }
 
+    /** One block per screen, with its sizes side by side when they fit. */
+    const shotBlocks = async () => {
+      const withImages = Image && (e.surface === 'desktop' || (e.surface === 'terminal' && canDraw !== false))
+      const read = withImages ? await readImages($, shots) : new Map()
+      const card = (shot) => {
+        const png = read.get(imageKey(shot))
+        const name = Text({ ...STYLES.link, children: ['↗ ' + shot.size] })
+        const image = png && Image({ key: imageKey(shot), source: { png }, ...cellsFor(shot, width), alt: ' ' })
+        return Button({
+          key: 'open-' + imageKey(shot),
+          label: shot.label + ', ' + shot.size,
+          plain: true,
+          onPress: () => openShot($, shots.indexOf(shot) + 1),
+          children: image ? [Box({ flexDirection: 'column', children: [name, image] })] : [name],
+        })
+      }
+      const labels = [...new Set(shots.map((shot) => shot.label))]
+      return [
+        line(['dim', 'Pulsa una para verla entera']),
+        ...labels.flatMap((label) => [
+          line(['blank', ' ']),
+          line(['head', label]),
+          Box({ flexDirection: 'row', flexWrap: 'wrap', columnGap: 2, children: shots.filter((shot) => shot.label === label).map(card) }),
+        ]),
+      ]
+    }
+
     return Box({
       flexDirection: 'column',
       paddingX: PADDING,
@@ -332,6 +417,7 @@ export function register(on) {
       children: [
         Box({
           flexDirection: 'row',
+          flexWrap: 'wrap',
           columnGap: 3,
           children: [
             ...(state
@@ -341,10 +427,11 @@ export function register(on) {
                 ]
               : []),
             ...(queue ? [tabButton('queue', queue.label, '3')] : []),
+            ...(shots.length > 0 ? [tabButton('shots', 'Capturas ' + shots.length, '4')] : []),
           ],
         }),
         Text({ children: [' '] }),
-        ...(shown === 'queue' ? queue.lines : shown === 'plan' ? planLines(state) : summary(state)).map(line),
+        ...(shown === 'shots' ? await shotBlocks() : (shown === 'queue' ? queue.lines : shown === 'plan' ? planLines(state) : summary(state)).map(line)),
       ],
     })
   })

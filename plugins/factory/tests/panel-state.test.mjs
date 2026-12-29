@@ -177,3 +177,43 @@ test("the local link is there only while the app answers, and goes with the PR",
   assert.match(set({ runnable: "yes" }).stderr, /true or false/);
   assert.match(set({ local: "localhost:3000" }).stderr, /http url/);
 });
+
+test("the screenshots carry what the panel needs to draw them, and open in the viewer", () => {
+  record("review.started", { pr: 7 }, "--project", "acme/app", "--task", "42");
+  const png = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png);
+  png.writeUInt32BE(390, 16);
+  png.writeUInt32BE(844, 20);
+  const path = join(home, "cart.png");
+  const photo = join(home, "cart.jpg");
+  writeFileSync(path, png);
+  writeFileSync(photo, "x");
+  const result = set({ shots: [{ label: "Carrito", size: "mobile", path }, { label: "Carrito", size: "desktop", path: photo }] });
+  assert.equal(result.status, 0, result.stderr);
+  const [mobile, desktop] = panel().shots;
+  assert.deepEqual([mobile.size, mobile.width, mobile.height, mobile.bytes], ["Móvil", 390, 844, 24]);
+  assert.deepEqual([desktop.size, desktop.width], ["Escritorio", undefined]);
+
+  for (const [shot, message] of [
+    [{ label: "x", size: "watch", path }, /mobile, tablet, desktop/],
+    [{ label: "x", size: "mobile", path: "cart.png" }, /absolute path/],
+    [{ label: "x", size: "mobile", path: join(home, "none.png") }, /does not exist/],
+    [{ label: "x", size: "mobile", path: "/etc/hosts" }, /an image/],
+  ]) assert.match(set({ shots: [shot] }).stderr, message);
+
+  const opener = join(home, "opener");
+  writeFileSync(opener, `#!${process.execPath}\nrequire("node:fs").writeFileSync(${JSON.stringify(join(home, "opened"))}, process.argv.slice(2).join());`, { mode: 0o755 });
+  process.env.FACTORY_OPENER = opener;
+  try {
+    assert.equal(run("panel.mjs", ["open", "2", "--session", SESSION]).status, 0);
+    assert.equal(readFileSync(join(home, "opened"), "utf8"), photo);
+    assert.match(run("panel.mjs", ["open", "3", "--session", SESSION]).stderr, /no longer there/);
+  } finally {
+    delete process.env.FACTORY_OPENER;
+  }
+
+  record("review.round", { pr: 7, round: 1, fixed: 1, stillOpen: 0 });
+  assert.equal(panel().shots.length, 2);
+  record("implement.started", {}, "--project", "acme/app", "--task", "43");
+  assert.equal(panel().shots, undefined);
+});

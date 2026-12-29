@@ -7,9 +7,10 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, wri
 import { join } from "node:path";
 
 import { dataDir } from "./paths.mjs";
+import { parseShot } from "./shots.mjs";
 
 const KEEP_MS = 30 * 86_400_000;
-const LIMITS = { needs: 5, plan: 12, decisions: 12, links: 8 };
+const LIMITS = { needs: 5, plan: 12, decisions: 12, links: 8, shots: 12 };
 const MAX_PLAN_TEXT = 20_000;
 export const PANEL_KEYS = ["title", "planText", "step", "round", "maxRounds", "at", "worktree", "local", "runnable", "last", ...Object.keys(LIMITS)];
 
@@ -101,6 +102,10 @@ function parseItem(key, item) {
   if (key === "links") {
     if (typeof item?.label !== "string" || !/^https?:\/\//.test(item?.url ?? "")) throw new Error("a link needs a label and an http url");
     return { label: clean(item.label, 60), url: item.url };
+  }
+  if (key === "shots") {
+    const shot = parseShot(item);
+    return { ...shot, label: clean(shot.label, 60) };
   }
   if (typeof item !== "string") throw new Error(`${key} must be a list of texts`);
   return clean(item);
