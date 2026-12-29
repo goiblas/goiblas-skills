@@ -25,6 +25,8 @@ const STATE = {
   last: { text: 'Ronda 2', at: '26/12 14:32' },
 }
 
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC' // one pixel
+
 function stub(on, files) {
   const seen = { opened: 0, isShown: false, toasts: [] as string[], clock: mock.clock(on) }
   mock.env(on, { HOME: '/home/me' })
@@ -33,7 +35,7 @@ function stub(on, files) {
   on('command.register', () => ({ value: undefined }))
   on('fs.exists', ($, e) => ({ value: e.path === '/home/me/.goiblas-factory/panels/s1.json' && files.state !== null }))
   on('fs.stat', () => ({ value: { kind: 'file', size: 1, mtimeMs: files.version, isLink: false, version: files.version } }))
-  on('fs.read', ($, e) => ({ value: e.path.endsWith('.png') ? { base64: 'iVBORw0KGgo=' } : JSON.stringify(files.state) }))
+  on('fs.read', ($, e) => ({ value: e.path.endsWith('.png') ? { base64: files.png ?? PNG } : JSON.stringify(files.state) }))
   on('ui.open', ($, e) => {
     seen.opened += 1
     seen.isShown = !files.isNarrow || Boolean(e.focus)
@@ -282,7 +284,7 @@ const SHOTS = [
 ]
 
 function stubShots(on, blit) {
-  const files = { state: { ...STATE, shots: SHOTS } as unknown, version: 1 }
+  const files = { state: { ...STATE, shots: SHOTS } as unknown, version: 1, png: undefined as string | undefined }
   const seen = { ...stub(on, files), files, runs: [] as string[][] }
   on('ui.blit', () => ({ value: blit }))
   on('process.run', ($, e) => {
@@ -309,6 +311,16 @@ test('the screenshots have their tab, are drawn while they fit and open when pre
   await seen.clock.advance(2000)
   expect(await ui.find({ key: 'tab-shots' })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: 'No necesita nada de ti' })).toBeDefined()
+})
+
+test('a broken picture does not take the panel away', async ($, on) => {
+  const seen = stubShots(on, {})
+  seen.files.png = 'iVBORw0KGgo='
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'tab-shots' })
+  expect(await ui.find({ type: 'Image' })).toBeUndefined()
+  expect(await ui.find({ key: 'open-shot-/r/cart-mobile.png-1' })).toBeDefined()
 })
 
 test('a terminal that cannot draw them leaves no empty boxes, only the buttons', async ($, on) => {

@@ -13,6 +13,7 @@ const QUEUE_EVERY_MS = 15000
 const LINKS_EVERY_MS = 60000
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024 // for all the images of a drawing: the limit of Claude Code
 const MAX_IMAGE_ROWS = 24
+const PNG_START = 'iVBORw0KGgoAAAANSUhEU' // its signature and its first header, in base64
 
 let session = ''
 let version // of the file last read
@@ -124,7 +125,9 @@ async function readImages($, shots) {
     if (!shot.width || bytes + shot.bytes > MAX_IMAGE_BYTES) continue
     try {
       const key = imageKey(shot)
-      read.set(key, images.get(key) ?? (await $.fs.read(shot.path, { as: 'bytes' })).base64)
+      const png = images.get(key) ?? (await $.fs.read(shot.path, { as: 'bytes' })).base64
+      if (!png.startsWith(PNG_START)) continue // Claude Code would refuse the whole panel
+      read.set(key, png)
       bytes += shot.bytes
     } catch {
       // deleted: its button says so when it is pressed
