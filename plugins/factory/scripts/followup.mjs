@@ -27,11 +27,12 @@ import { validateReview } from "./lib/decision.mjs";
 import { deployedAt, validateDeploy } from "./lib/deployment.mjs";
 import { gh } from "./lib/gh.mjs";
 import { closeHerdr, openInHerdr } from "./lib/herdr.mjs";
+import { notify } from "./lib/notify.mjs";
 import { updatePanel } from "./lib/panel.mjs";
 import { dataDir } from "./lib/paths.mjs";
 import { isDue, readSchedule, saveSchedule } from "./lib/schedule.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
-import { install, isInstalled, minutesSinceTick, noteTick, notify, refresh, uninstall } from "./lib/timer.mjs";
+import { install, isInstalled, minutesSinceTick, noteTick, refresh, uninstall } from "./lib/timer.mjs";
 
 const MINUTE = 60_000;
 const DEPLOY_LIMIT = 24 * 60 * MINUTE; // without a deployment by then, there will hardly be one
@@ -97,7 +98,7 @@ function add({ file, cwd, deploy }) {
 function expire(followup, reason) {
   save({ ...followup, state: "expired", reason });
   console.log(`${new Date().toISOString()} ${followup.id} expired: ${reason}`);
-  notify(`Revisión sin hacer: PR #${followup.pr}`, `${followup.title}. ${reason}`);
+  notify(`Revisión sin hacer: PR #${followup.pr}`, `${followup.title}. ${reason}`, { url: followup.url });
 }
 
 /** Moves one followup forward as far as it can go now. */

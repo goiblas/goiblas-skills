@@ -54,7 +54,7 @@ function setup() {
   );
   fake("herdr-app", `if (process.env.HERDR_CLOSED) process.exit(1); console.log('{"space":"s9","tab":"b9","terminal":"t9"}');`);
   fake("launchctl", "");
-  fake("osascript", "");
+  fake("terminal-notifier", "");
   writeFileSync(join(home, "review.json"), JSON.stringify(review));
 
   const { HERDR_ENV: _, HC_TERMINAL_ID: __, ...inherited } = process.env;
@@ -198,7 +198,7 @@ test("gives up after a day without a deployment, and says so", () => {
   age({ createdAt: ago(60 * 25) });
   run(["tick"]);
   assert.equal(saved().state, "expired");
-  assert.equal(log("osascript").length, 1);
+  assert.deepEqual(log("terminal-notifier").map((args) => args.slice(-2)), [["-open", "u"]], "a click opens the PR");
 });
 
 test("start gives the check and finish comments it once", () => {

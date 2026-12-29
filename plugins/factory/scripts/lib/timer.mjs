@@ -92,8 +92,3 @@ export const noteTick = () => writeFileSync(lastTick(), "");
 export function minutesSinceTick() {
   return existsSync(lastTick()) ? Math.round((Date.now() - statSync(lastTick()).mtimeMs) / 60_000) : null;
 }
-
-/** A macOS notification. Only for what would otherwise be lost in silence. */
-export function notify(title, body) {
-  spawnSync("osascript", ["-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run", title, body]);
-}
