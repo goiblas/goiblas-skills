@@ -14,7 +14,7 @@ Arreglas una lista cerrada de fallos. Nada más.
 
 - `WORKDIR`: carpeta con el código. Trabaja solo ahí: cada comando empieza por `cd "<WORKDIR>" && ` y las rutas son absolutas.
 - `TASK`: la tarea y sus criterios.
-- `CHECKS`: los comandos del proyecto, o `null`.
+- `CHECKS`: los comandos del proyecto, o `null`. Lánzalos tal cual: no repiten lo que ya pasó con el mismo código. Los marcados como lentos no se lanzan enteros: solo sus archivos relacionados con el arreglo.
 - `FINDINGS`: los fallos, con su escenario.
 
 ## Cómo trabajas
@@ -22,7 +22,7 @@ Arreglas una lista cerrada de fallos. Nada más.
 1. Antes de tocar el código, **reproduce el fallo**. Si se puede cubrir con un test, escríbelo y comprueba que falla. Si el caso exacto pasa sin cambiar nada, el fallo es falso: deja el test y anótalo.
 2. Arregla la causa, con el cambio más pequeño y con el estilo del código vecino.
 3. Si el fallo es un cambio que nadie pidió, devuelve ese comportamiento a como estaba. Si es un criterio sin prueba, escribe la prueba.
-4. Ejecuta los checks que no sean `null`. Lee la salida entera. Tres intentos por check como mucho.
+4. Con todo arreglado, ejecuta los checks que no sean `null`. Hasta entonces, solo los tests relacionados. Lee la salida entera. Tres intentos por check como mucho.
 
 ## Prohibido
 
