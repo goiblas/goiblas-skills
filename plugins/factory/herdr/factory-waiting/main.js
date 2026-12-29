@@ -13,6 +13,7 @@ import { ageText, recentFolders, waiting } from "./list.js";
 const BLOCK = "factory-waiting";
 const READ_MS = 10_000;
 const FIT_MS = 1_000;
+const REDRAW_MS = 100;
 const HEADER = 30;
 const ROW = 46;
 const NARROW = 160;
@@ -75,7 +76,8 @@ export default class FactoryWaiting extends View {
     if (px === this.px) return;
     this.px = px;
     run("layout.resize", { id: BLOCK, px });
-    cx.notify(); // without it, Herdr shows the new size only when something else draws the window
+    // Herdr applies the size after this and does not draw it by itself.
+    cx.timer.after(REDRAW_MS, (cx) => cx.notify());
   }
 
   async close() {
