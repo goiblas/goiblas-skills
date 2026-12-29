@@ -178,6 +178,22 @@ test("removes the worktree of the PR, unless the session lives in it", async () 
   assert.match(alone.run("clean", { cwd: moveOut(alone) }).json.problems.join(), /carpeta de esta sesión/);
 });
 
+test("the main folder on a branch of its own stays as it is while main moves on: factory:iterate relies on it", () => {
+  const { home, repo, git, commit, run } = setup();
+  git(repo, "switch", "-q", "main");
+  git(repo, "worktree", "add", "-q", join(home, "wt"), "feat/x");
+  git(repo, "switch", "-qc", "chore/tweaks");
+  commit(repo, "tweak.txt");
+  writeFileSync(join(repo, "tweak.txt"), "half done");
+  const head = git(repo, "rev-parse", "HEAD");
+  const { json } = run("clean", { cwd: join(home, "wt"), env: PANE });
+  assert.deepEqual([json.problems, json.base, json.baseUpdated], [[], null, true]);
+  assert.deepEqual([git(repo, "branch", "--show-current"), git(repo, "rev-parse", "HEAD")], ["chore/tweaks", head]);
+  assert.equal(readFileSync(join(repo, "tweak.txt"), "utf8"), "half done");
+  assert.ok(!existsSync(join(repo, "squashed.txt")));
+  assert.equal(git(repo, "rev-list", "--count", "HEAD..main"), "1");
+});
+
 test("closes its own Herdr pane, and nothing outside Herdr", async () => {
   const { run, herdr } = setup();
   assert.match(run("session").stdout, /No Herdr pane closed/);
