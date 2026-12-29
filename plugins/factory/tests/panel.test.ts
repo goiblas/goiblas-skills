@@ -33,7 +33,7 @@ function stub(on, files) {
   on('command.register', () => ({ value: undefined }))
   on('fs.exists', ($, e) => ({ value: e.path === '/home/me/.goiblas-factory/panels/s1.json' && files.state !== null }))
   on('fs.stat', () => ({ value: { kind: 'file', size: 1, mtimeMs: files.version, isLink: false, version: files.version } }))
-  on('fs.read', () => ({ value: JSON.stringify(files.state) }))
+  on('fs.read', ($, e) => ({ value: e.path.endsWith('.png') ? { base64: 'iVBORw0KGgo=' } : JSON.stringify(files.state) }))
   on('ui.open', ($, e) => {
     seen.opened += 1
     seen.isShown = !files.isNarrow || Boolean(e.focus)
@@ -284,7 +284,6 @@ const SHOTS = [
 function stubShots(on, blit) {
   const files = { state: { ...STATE, shots: SHOTS } as unknown, version: 1 }
   const seen = { ...stub(on, files), files, runs: [] as string[][] }
-  on('fs.read', ($, e, next) => (e.path.endsWith('.png') ? { value: { base64: 'iVBORw0KGgo=' } } : next(e)))
   on('ui.blit', () => ({ value: blit }))
   on('process.run', ($, e) => {
     seen.runs.push(e.argv)
