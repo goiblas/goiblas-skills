@@ -745,7 +745,7 @@ Lanza las revisiones que tienen que esperar a producción: rendimiento, errores 
 **Cómo sabe si está desplegado.** Vercel, Railway y GitHub Actions, si el job usa `environment`, avisan a GitHub, y con eso basta: busca el entorno de producción. Si el tuyo no se llama así, o despliegas en otro sitio, escribe en `## Despliegue` el nombre del entorno o un comando que acabe bien cuando el commit `$FACTORY_SHA` esté en producción.
 
 - Con el Mac dormido o Herdr cerrado, espera y lo hace después.
-- Si en 24 horas no ve el despliegue, lo deja y te sale una notificación.
+- Si en 24 horas no ve el despliegue, lo deja y te sale una notificación, que abre la PR al pulsarla.
 - Solo mira producción: no escribe datos ni envía formularios.
 - Fuera del modo automático, la sesión puede pararse a pedirte un permiso.
 
@@ -820,7 +820,16 @@ Elige qué hacer ahora y lo trabaja solo. Mira las tareas abiertas con la etique
 
 **En el móvil:** las tareas se abren con [Remote Control](https://code.claude.com/docs/en/remote-control), así que te avisan en la app de Claude y puedes contestar desde ahí. Si la sesión está colgada o la cola se ha caído, el aviso lo manda una sesión corta con Haiku, que se cierra sola. Una vez: ejecuta `claude --remote-control`, acepta, y activa en `/config` los dos ajustes «Push when…».
 
-Una notificación avisa cuando una te necesita y cuando acaba la cola. En el panel de la sesión que la lanzó salen todas las que te esperan, y en la pestaña Cola de cualquier sesión del proyecto, la lista entera.
+**En el Mac:** una notificación avisa cuando una te necesita y cuando acaba la cola. Con [terminal-notifier](https://github.com/julienXX/terminal-notifier), al pulsarla Herdr pasa delante con la sesión de esa tarea o, si acaba la cola, con la que la lanzó. Sin él, las notificaciones salen a nombre de «Editor de Scripts» y pulsarlas no te lleva a la sesión.
+
+Se instala una vez. El segundo comando lo abre para que macOS te pida el permiso, porque puede no pedirlo por sí solo. `terminal-notifier -diagnose` dice si lo tiene.
+
+```bash
+brew install terminal-notifier
+open -n "$(brew --prefix terminal-notifier)/terminal-notifier.app" --args -title "Prueba" -message "Acepta las notificaciones"
+```
+
+En el panel de la sesión que la lanzó salen todas las que te esperan, y en la pestaña Cola de cualquier sesión del proyecto, la lista entera.
 
 **Adaptarla a un proyecto:**
 

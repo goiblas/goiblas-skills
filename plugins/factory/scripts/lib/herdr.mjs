@@ -11,6 +11,10 @@ import { basename, dirname } from "node:path";
 const CLOSE_DELAY_SECONDS = 10; // time for the last message to be shown and saved
 const NOT_FOUND = 3; // exit code of hc
 
+export const HERDR_BUNDLE = "dev.herdr.app";
+
+const quote = (args) => args.map((arg) => `'${arg.replaceAll("'", `'\\''`)}'`).join(" ");
+
 function call(program, ...args) {
   const result = spawnSync(program, args, { encoding: "utf8", timeout: 60_000 });
   if (result.error) throw result.error;
@@ -63,7 +67,6 @@ export function closeHerdr() {
   const linked = basename(dirname(realpathSync(gitDir))) === "worktrees";
 
   const delay = process.env.FACTORY_CLOSE_DELAY ?? String(CLOSE_DELAY_SECONDS);
-  const quote = (args) => args.map((arg) => `'${arg.replaceAll("'", `'\\''`)}'`).join(" ");
   const steps = [`sleep ${quote([delay])}`];
   if (!linked) steps.push(quote(place.close));
   else if (place.closeWithFolder) steps.push(`${quote(place.closeWithFolder)} || ${quote(place.close)}`);
@@ -116,3 +119,10 @@ function openSpace({ cwd, label, command }) {
   if (!opened.terminal) throw new Error("herdr-app did not say which terminal it opened");
   return opened;
 }
+
+/**
+ * The shell command that shows a session in the app. It does not bring the window to the front.
+ * It carries this PATH, because whoever runs it later can have almost none.
+ */
+export const showCommand = (terminal) =>
+  `PATH=${quote([process.env.PATH])} ${quote(["herdr-app", "do", "agent.focus", JSON.stringify({ terminal })])}`;
