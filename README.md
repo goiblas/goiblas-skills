@@ -856,6 +856,7 @@ Busca dónde se va el tiempo de los tests de un proyecto y qué se puede recorta
 /factory:next status
 /factory:next stop
 /factory:next resume
+/factory:next sidebar
 ```
 
 Elige qué hacer ahora y lo trabaja solo. Mira las tareas abiertas con la etiqueta `ready`, descarta las que no se pueden hacer sin ti y te propone una lista ordenada. Con tu sí, abre cada una en su espacio de la app de [Herdr](https://herdr.dev), con `/factory:implement --persistent`. La app tiene que estar abierta. No es lo mismo que el comando `herdr` del terminal: son dos programas y no comparten sesiones.
@@ -893,6 +894,15 @@ open -n "$(brew --prefix terminal-notifier)/terminal-notifier.app" --args -title
 - 🟢 fusionada y ⚪ cerrada, si la sesión sigue abierta
 
 Los colores siguen al día después de acabar la cola, mientras quede alguna esperándote y hasta 7 días. Si reinicias el Mac, dejan de actualizarse. Puedes cambiar el resto del nombre.
+
+**Bloque «Te esperan».** `/factory:next sidebar` lo añade a la barra lateral de Herdr, encima de los agentes. Junta lo que te espera en todos tus proyectos, primero lo que más tiempo lleva:
+
+- Las tareas de las colas que esperan tu respuesta o han fallado, con el motivo.
+- Cualquier otra sesión que te esté preguntando algo.
+
+Al pulsar una vas a su sesión, o a la PR si la sesión ya no existe. La × la quita de la lista. El icono de Herdr en el Dock enseña cuántas hay. «Sin actualizar» quiere decir que su cola lleva más de 10 minutos sin mirar, por ejemplo tras reiniciar el Mac.
+
+Herdr no deja cambiar su diseño principal, así que se usa una copia llamada `factory`. Los cambios que Herdr haga en la distribución del principal no llegan a la copia. Si ya usas un diseño tuyo, se añade a ese. `/factory:next sidebar off` lo quita y vuelve al principal, pero deja la copia guardada.
 
 En el panel de la sesión que la lanzó salen todas las que te esperan, y en la pestaña Cola de cualquier sesión del proyecto, la lista entera.
 
@@ -1093,6 +1103,7 @@ plugins/factory/
   agents/product-auditor.md         agente que usa la app y busca dónde se tropieza
   agents/fixer.md                   agente que arregla los fallos
   hooks/panel.js                    dibuja el panel lateral
+  herdr/factory-waiting/            bloque «Te esperan» de la barra lateral de Herdr
   scripts/panel.mjs                 escribe lo que enseña el panel
   scripts/create-task.mjs           crea la issue y registra el evento
   scripts/implement.mjs             escribe el texto de la PR y registra los eventos
