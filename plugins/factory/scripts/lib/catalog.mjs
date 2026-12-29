@@ -55,6 +55,7 @@ export const EVENTS = {
       "doubts",
       "dependencies",
       "outsidePlan",
+      "undeclared", // found by plan-checker. Always 0: the check is not worth its time
       "files",
       "additions",
       "deletions",

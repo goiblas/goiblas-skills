@@ -10,7 +10,7 @@ import { dataDir } from "./paths.mjs";
 import { parseShot } from "./shots.mjs";
 
 const KEEP_MS = 30 * 86_400_000;
-const LIMITS = { needs: 5, plan: 12, decisions: 12, links: 8, shots: 12 };
+const LIMITS = { needs: 5, plan: 12, decisions: 12, offPlan: 8, links: 8, shots: 12 };
 const MAX_PLAN_TEXT = 20_000;
 export const PANEL_KEYS = ["title", "planText", "step", "round", "maxRounds", "at", "worktree", "local", "runnable", "last", ...Object.keys(LIMITS)];
 

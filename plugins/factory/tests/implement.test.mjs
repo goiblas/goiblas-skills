@@ -7,7 +7,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { validateEvent } from "../scripts/lib/catalog.mjs";
-import { findDoubts, parseRun, renderBody, runEvents } from "../scripts/lib/run.mjs";
+import { parsePatch } from "../scripts/lib/panel.mjs";
+import { findDoubts, panelOf, parseRun, renderBody, runEvents } from "../scripts/lib/run.mjs";
 
 const scripts = fileURLToPath(new URL("../scripts", import.meta.url));
 const run = (changes = {}) =>
@@ -77,6 +78,32 @@ test("what the user already decided is not a doubt", () => {
   assert.equal(findDoubts(run({ decisions: [decision({ confidence: "low", reversible: false, asked: true })] })).length, 0);
 });
 
+test("what nobody declared reaches the PR and the panel, and only the doubtful goes on top", () => {
+  const found = run({
+    outsidePlan: ["src/money.ts"],
+    decisions: [decision()],
+    undeclared: [
+      { kind: "plan", topic: "retry", text: "No se reintenta el envío", doubtful: true },
+      { kind: "plan", topic: "export", text: "Añade un botón de exportar", doubtful: false },
+      { kind: "choice", topic: "limit", text: "Un cupón por pedido", doubtful: false },
+    ],
+  });
+  const body = renderBody(found);
+  assert.match(body, /## Dudas\n\n1\. \*\*Se sale del plan:\*\* No se reintenta el envío\n\n/);
+  assert.match(body, /## Fuera del plan\n\n- Añade un botón de exportar\n- src\/money\.ts\n/);
+  assert.match(body, /## Decisiones\n\n[^#]*- Un cupón por pedido\n/);
+  assert.equal(body.match(/No se reintenta/g).length, 1);
+  assert.equal(runEvents(found).at(-1).data.undeclared, 3);
+
+  const panel = panelOf(found);
+  assert.deepEqual(panel.offPlan, ["No se reintenta el envío", "Añade un botón de exportar", "src/money.ts"]);
+  assert.deepEqual(panel.decisions.map((item) => item.text), ["Un cupón por pedido", "¿Por línea o por total? Por línea"]);
+  assert.doesNotThrow(() => parsePatch(panel));
+
+  assert.throws(() => run({ undeclared: [{ kind: "review", text: "x", doubtful: true }] }), /kind of/);
+  assert.throws(() => run({ undeclared: [{ kind: "plan", text: "x" }] }), /doubtful of/);
+});
+
 test("rejects a run that hides something", () => {
   assert.throws(() => run({ stop: "stuck" }), /reason is required/);
   assert.throws(() => run({ criteria: [] }), /at least one/);
@@ -102,7 +129,7 @@ test("the script writes the body, and its events keep the route and mode of the 
   writeFileSync(file, JSON.stringify(example()));
 
   const body = node("implement.mjs", "body", "--file", file, "--out", join(home, "pr.md"));
-  assert.equal(body.stdout.trim(), "Doubts: 2");
+  assert.equal(body.stdout.trim(), "Doubts: 3");
   assert.match(readFileSync(join(home, "pr.md"), "utf8"), /## Dudas/);
 
   const session = ["--session", "s1"];

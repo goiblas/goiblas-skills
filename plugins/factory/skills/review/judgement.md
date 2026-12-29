@@ -19,7 +19,7 @@ En este orden, y para en el primero que valga:
 3. **¿Hay una opción claramente mejor y fácil de deshacer?** Elígela y cuéntala en el resumen.
 4. **¿Le cambiaría algo al usuario saberlo?** Si no, no es un punto.
 
-Las dudas que dejó quien implementó pasan por lo mismo. Muchas ya las resuelve la revisión. Las que no, son puntos.
+Las dudas que dejó quien implementó, y lo que se salió del plan, pasan por lo mismo. Muchas ya las resuelve la revisión. Las que no, son puntos.
 
 Si el punto sale de un fallo, ese fallo queda como `asked`. Abierto, la revisión volvería a intentar arreglarlo.
 

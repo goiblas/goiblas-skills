@@ -21,6 +21,7 @@ const STATE = {
   at: 2,
   needs: [],
   decisions: [{ text: 'Reutilizo el servicio', doubtful: false }, { text: 'Redondeo por línea', doubtful: true }],
+  offPlan: ['No se reintenta el envío'],
   links: [{ label: 'PR #7', url: 'https://github.com/acme/app/pull/7' }],
   last: { text: 'Ronda 2', at: '26/12 14:32' },
 }
@@ -61,6 +62,8 @@ test('shows what matters first and the plan in its own tab', async ($, on) => {
     expect(await ui.find({ type: 'Text', text: '▰▱▱ 1 de 3' })).toBeDefined()
     expect(await ui.find({ type: 'Link' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'Tests' })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: 'Fuera del plan' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'No se reintenta el envío' })).toBeDefined()
     // The doubtful decision goes before the other one.
     const drawn = JSON.stringify(await ui.drawn())
     expect(drawn.indexOf('Redondeo') < drawn.indexOf('Reutilizo')).toBe(true)

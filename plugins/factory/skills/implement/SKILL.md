@@ -217,6 +217,12 @@ Commits atómicos, en inglés y con Conventional Commits, salvo que el historial
 
 ## Fase 6 — Entregar
 
+**Lo que se decidió sin decirlo.** Con todo en commits, lanza una vez `factory:plan-checker`, en cualquier camino. Va con `sonnet`, o con el modelo de `--model`. Sus entradas: `WORKDIR`, `BASE_SHA`, `TASK`, `PLAN` (el aprobado, o "ninguno"), `USER_SAID` (lo que el usuario ha elegido, contestado o corregido, con sus palabras) y `DECLARED` (`decisions`, `dependencies` y `outsidePlan`).
+
+- **Falta un paso del plan y no hay motivo** → hazlo ahora, pasa los checks y otro `factory:reviewer` en `full`, y haz su commit. Quita esa línea.
+- **Lo demás no se discute ni se arregla aquí**: va entero a `undeclared` de `run.json`. Al usuario le llega en el panel y en la PR, y la revisión decide qué se quita y qué se le pregunta.
+- Si no contesta, sigue sin él y apúntalo en `unchecked`.
+
 Escribe `RUN_DIR/run.json` como dice `${CLAUDE_SKILL_DIR}/run-format.md` y registra cómo ha ido:
 
 ```bash
@@ -245,8 +251,11 @@ Enseña esto y termina el turno:
 ### Ya comprobado
 - <criterio> — <prueba>
 
+### Fuera del plan
+- <lo de `undeclared` con `kind` `plan` y lo de `outsidePlan`, o quita la sección>
+
 ### Decisiones mías
-- <decisión y motivo, o quita la sección>
+- <decisión y motivo, también las `choice` de `undeclared`, o quita la sección>
 
 Dime "abre la PR" cuando lo hayas probado.
 ```

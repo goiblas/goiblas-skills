@@ -23,7 +23,7 @@ import { CATCHERS } from "./lib/catalog.mjs";
 import { gh } from "./lib/gh.mjs";
 import { lock } from "./lib/lock.mjs";
 import { updatePanel } from "./lib/panel.mjs";
-import { findDoubts, isDoubt, parseRun, renderBody, runEvents } from "./lib/run.mjs";
+import { findDoubts, panelOf, parseRun, renderBody, runEvents } from "./lib/run.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
 import { assignBuilder } from "./lib/trial.mjs";
 
@@ -122,8 +122,7 @@ try {
       console.error(`Warning: some events were not recorded: ${error.message}`);
     }
     try {
-      const decisions = run.decisions.map((item) => ({ text: `${item.question} ${item.choice}`, doubtful: isDoubt(item) }));
-      updatePanel(values.session, { title: run.title, decisions });
+      updatePanel(values.session, panelOf(run));
     } catch (error) {
       console.error(`Warning: panel not updated: ${error.message}`);
     }

@@ -8,8 +8,9 @@ const STOPS = ["clean", "stuck", "max-rounds", "blocked"];
 const EVIDENCE = ["test", "measure", "command", "visual", "none"];
 const STATUS = ["fixed", "open", "discarded"];
 const CONFIDENCE = ["high", "medium", "low"];
+const KINDS = ["plan", "choice"];
 const RESULTS = ["pass", "fail", "none"];
-const LISTS = ["changes", "rounds", "criteria", "findings", "checks", "decisions", "dependencies", "outsidePlan", "unchecked"];
+const LISTS = ["changes", "rounds", "criteria", "findings", "checks", "decisions", "dependencies", "outsidePlan", "undeclared", "unchecked"];
 
 function oneOf(name, value, allowed) {
   if (!allowed.includes(value)) throw new Error(`${name} must be one of ${allowed.join(", ")}, not "${value}"`);
@@ -46,8 +47,25 @@ export function parseRun(run) {
     oneOf(`confidence of "${decision.topic}"`, decision.confidence, CONFIDENCE);
     if (typeof decision.reversible !== "boolean") throw new Error(`reversible of "${decision.topic}" must be true or false`);
   }
+  for (const { kind, text, doubtful } of full.undeclared) {
+    if (typeof text !== "string" || text.trim() === "") throw new Error("every undeclared item needs text");
+    oneOf(`kind of "${text}"`, kind, KINDS);
+    if (typeof doubtful !== "boolean") throw new Error(`doubtful of "${text}" must be true or false`);
+  }
   return full;
 }
+
+const undeclared = (run, kind) => run.undeclared.filter((item) => item.kind === kind);
+
+/** What the side panel shows of a run: what was decided, and what left the plan. */
+export const panelOf = (run) => ({
+  title: run.title,
+  decisions: [
+    ...undeclared(run, "choice").map(({ text, doubtful }) => ({ text, doubtful })),
+    ...run.decisions.map((item) => ({ text: `${item.question} ${item.choice}`, doubtful: isDoubt(item) })),
+  ],
+  offPlan: [...undeclared(run, "plan").map((item) => item.text), ...run.outsidePlan],
+});
 
 export const isDoubt = (decision) => !decision.asked && (decision.confidence === "low" || !decision.reversible);
 
@@ -65,6 +83,7 @@ export function findDoubts(run) {
       const warning = decision.reversible ? "" : " **No se arregla revirtiendo la PR.**";
       return `**${decision.question}** He elegido: ${decision.choice}. ${decision.why}. La otra opción: ${decision.alternative ?? "ninguna clara"}.${warning}`;
     }),
+    ...run.undeclared.filter((item) => item.doubtful).map((item) => `**${item.kind === "plan" ? "Se sale del plan" : "Decidido sin avisar"}:** ${item.text}`),
     ...run.criteria.filter((item) => item.evidence === "none").map((item) => `**Sin prueba:** ${item.text}`),
     ...run.unchecked.map((item) => `**Sin comprobar:** ${item}`),
   ];
@@ -80,14 +99,16 @@ export function renderBody(run) {
   section("Dudas", doubts.map((doubt, index) => `${index + 1}. ${doubt}`));
   section("Resumen", [run.summary]);
   section("Cambios", run.changes.map((change) => `- ${change}`));
-  section(
-    "Decisiones",
-    run.decisions
+  // The doubtful ones are already at the top.
+  const quiet = (kind) => undeclared(run, kind).filter((item) => !item.doubtful).map((item) => `- ${item.text}`);
+  section("Decisiones", [
+    ...run.decisions
       .filter((decision) => !isDoubt(decision))
       .map((decision) => `- ${decision.question} ${decision.choice}${decision.asked ? " (lo decidiste tú)" : `. ${decision.why}`}`),
-  );
+    ...quiet("choice"),
+  ]);
   section("Dependencias nuevas", run.dependencies.map(({ name, why }) => `- \`${name}\`: ${why}`));
-  section("Fuera del plan", run.outsidePlan.map((item) => `- ${item}`));
+  section("Fuera del plan", [...quiet("plan"), ...run.outsidePlan.map((item) => `- ${item}`)]);
   section(
     "Comprobado",
     [
@@ -147,6 +168,7 @@ export function runEvents(run) {
         doubts: findDoubts(run).length,
         dependencies: run.dependencies.length,
         outsidePlan: run.outsidePlan.length,
+        undeclared: run.undeclared.length,
       },
     },
   ];

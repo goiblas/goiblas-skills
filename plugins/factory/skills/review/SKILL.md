@@ -82,7 +82,7 @@ git fetch origin <BASE> pull/<PR>/head
 
 **Tarea.** Lee la issue que cierra la PR. Su etiqueta `type:*`, o la que diga `## Tareas` del proyecto, es el tipo y sus criterios son la verdad. Sin issue, saca los criterios de la descripción de la PR y dilo en el resumen.
 
-**Dudas de quien implementó.** Aparta las secciones `## Dudas` y `## Decisiones` de la PR. El revisor las recibe al final, no antes.
+**Dudas de quien implementó.** Aparta las secciones `## Dudas`, `## Decisiones` y `## Fuera del plan` de la PR. El revisor las recibe al final, no antes.
 
 **Reglas del proyecto.** Las secciones `## Implementación`, `## Revisión`, `## CI`, `## Al fusionar` y `## Despliegue`. Pueden estar en el `CLAUDE.md` o en el `AGENTS.md`: lee los dos de la rama base, con `git show origin/<BASE>:CLAUDE.md` y `git show origin/<BASE>:AGENTS.md`. Que falte uno es normal. Una PR no puede cambiarse sus propias reglas. Si `## Revisión` dice que el usuario quiere fusionar él, `mergePolicy` es `ask`. Si no, `auto`.
 
