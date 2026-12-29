@@ -10,6 +10,7 @@
 //   next.mjs resume [<batch>]                      opens again a queue whose space was closed
 //   next.mjs watch  <batch>                        warns if the queue dies and, once it is over, follows its tasks. Started by run, outside Herdr
 //   next.mjs follow <batch>                        one look at the tasks of a queue that is over
+//   next.mjs sidebar [off]                         puts in the sidebar of Herdr who waits for the user, or takes it away
 //   next.mjs view                                  the queue of the current project, as JSON for the side panel
 //
 // Keys of batch.json: repo, cwd (main folder), parallel, maxWaiting, permissionMode,
@@ -30,6 +31,7 @@ import { fileURLToPath } from "node:url";
 import { CLOSING } from "./lib/catalog.mjs";
 import { gh } from "./lib/gh.mjs";
 import { markSpaces, openForAMoment, openInHerdr, outsideEnv, paneState, pin, sendToPane } from "./lib/herdr.mjs";
+import { installMod, refreshMod, uninstallMod } from "./lib/herdr-mod.mjs";
 import { lock } from "./lib/lock.mjs";
 import { buildRuns } from "./lib/metrics.mjs";
 import { notify } from "./lib/notify.mjs";
@@ -454,6 +456,11 @@ try {
   const [command, id] = positionals;
   if (command === "start") {
     const batch = start(JSON.parse(readFileSync(0, "utf8")), values.session);
+    try {
+      refreshMod();
+    } catch (error) {
+      warn("block of the sidebar not updated", error);
+    }
     console.log(`Queue ${batch.id} started: ${batch.tasks.length} tasks, ${batch.parallel} at once`);
   } else if (command === "run") {
     await run(id);
@@ -467,12 +474,17 @@ try {
     console.log(resume(id));
   } else if (command === "watch") {
     await watch(id);
+  } else if (command === "sidebar" && id === "off") {
+    uninstallMod();
+    console.log("Block taken away");
+  } else if (command === "sidebar" && id === undefined) {
+    console.log(`Block shown in the layout "${installMod()}" of Herdr`);
   } else if (command === "view") {
     console.log(JSON.stringify(await view()));
   } else if (command === "stop") {
     console.log(stop(id));
   } else {
-    throw new Error("Usage: next.mjs <start|run|tick|status|stop|resume|watch|view>");
+    throw new Error("Usage: next.mjs <start|run|tick|status|stop|resume|sidebar|watch|follow|view>");
   }
 } catch (error) {
   console.error(`Next error: ${error.message}`);
