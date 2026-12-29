@@ -527,21 +527,56 @@ Flujo de trabajo por tareas, común a todos los proyectos. Crea tareas, las impl
 /factory:init tamaños de pantalla
 ```
 
-Prepara un proyecto. Lee el repo, deduce los checks, la limpieza y el despliegue, y te pregunta lo que no puede saber, sobre todo qué te importa en la revisión. También propone en qué tamaños de pantalla mirar cada parte, según lo que ve en el código. Enseña el texto y lo escribe en el `CLAUDE.md`, o en el `AGENTS.md` si es ahí donde tienes las reglas, solo si le dices que sí. No hace commit.
+Prepara un proyecto. Lee el repo, deduce los checks, cuándo tiene que correr el CI, la limpieza y el despliegue, y te pregunta lo que no puede saber, sobre todo qué te importa en la revisión. También propone en qué tamaños de pantalla mirar cada parte, según lo que ve en el código. Enseña el texto y lo escribe en el `CLAUDE.md`, o en el `AGENTS.md` si es ahí donde tienes las reglas, solo si le dices que sí. No hace commit.
 
 Es opcional: sin configurar, el flujo usa valores por defecto. Se puede repetir para ponerlo al día.
 
 | Sección | Para qué |
 |---------|----------|
 | `## Tareas` | Etiquetas, idioma y secciones extra de las tareas |
-| `## Implementación` | Checks, camino, rondas y si la PR se abre sola |
+| `## Implementación` | Checks, cuáles son lentos, camino, rondas y si la PR se abre sola |
 | `## Revisión` | Qué te importa, en qué tamaños se mira y quién fusiona |
+| `## CI` | Cuándo corre el CI completo en GitHub |
 | `## Al fusionar` | Qué ejecutar antes y después de limpiar |
 | `## Despliegue` | Cómo saber si algo está en producción y dónde mirar |
 | `## Cola` | Cuántas tareas a la vez y cuáles están listas |
 | `## Panel` | Qué enlaces quieres ver siempre en el panel lateral |
 
 Todas valen en cualquiera de los dos archivos.
+
+### Checks locales y CI
+
+`factory` lanza los checks del proyecto con `scripts/checks.mjs`, que apunta en tu máquina con qué código exacto ha pasado cada uno.
+
+- **No se repite lo que ya pasó.** Si el código es el mismo, contesta al momento, aunque pasara en otra carpeta o en otra fase. Cuentan los archivos sin commitear. Un check que falló se repite siempre.
+- **Sin CI en la PR, la revisión solo fusiona si consta** que cada check pasó en ese commit. No basta con que Claude diga que ha pasado.
+- **Los lentos, una vez.** Los que marques así en `## Implementación` se pasan enteros al final, justo antes de fusionar. En cada ronda, solo sus archivos relacionados con el cambio.
+- Lo que git ignora no cuenta como código. Si cambias el `.env` o la base de datos y quieres repetir un check, es `--force`.
+
+**Cuándo corre el CI lo dice cada proyecto**, en `## CI`. La idea es que los checks locales basten para fusionar, y que el CI completo corra donde importa y frene si falla:
+
+```markdown
+## Implementación
+
+- Checks: `pnpm lint`, `pnpm typecheck` y `pnpm vitest run`.
+- Checks lentos, una vez al final: `pnpm test:integration`. Un archivo: `pnpm test:integration <ruta>`.
+
+## CI
+
+- No corre en las PR: valen los checks locales.
+- Completo antes de publicar en producción. Si falla, no se publica.
+- A mano: `gh workflow run ci.yml --ref <rama>`. También en una PR que cambie dependencias.
+```
+
+La sección le dice a `factory` qué esperar. Quien lo cumple es el workflow, con su `on:`. `/factory:init` propone las dos cosas y no toca el workflow sin un sí aparte. Sin la sección, si el CI corre en las PR, la revisión lo espera como siempre.
+
+Para saber qué check te cuesta más, desde la carpeta de este repo:
+
+```bash
+node plugins/factory/scripts/checks.mjs stats --project <owner/repo>
+```
+
+Fuera del modo automático, un permiso como `Bash(pnpm *)` ya no cubre los checks, porque van envueltos. Para que no pregunte, añade a `permissions.allow` una regla por comando, con la ruta que salga en la pregunta y un `*` en el lugar de la versión: `"Bash(node \"<ruta>/factory/*/scripts/checks.mjs\" run test -- pnpm vitest run)"`.
 
 ### Panel lateral
 
@@ -671,7 +706,7 @@ Revisa a fondo una PR y decide qué pasa con ella. La lanza `/factory:implement`
 **Lanzarla es el permiso** para arreglar fallos, hacer push a la rama de la PR, comentar, crear tareas de bugs que ya estaban y fusionar. Con `--dry-run` no sale nada de tu máquina: revisa y te cuenta qué haría.
 
 ```text
-preparar → intentar romperla ⇄ arreglar (máx. 10 rondas) → CI → veredicto → fusionar y cerrar | pedirte algo concreto
+preparar → intentar romperla ⇄ arreglar (máx. 10 rondas) → checks completos o CI → veredicto → fusionar y cerrar | pedirte algo concreto
 ```
 
 **Revisor y autor hablan.** El revisor es un agente que no ha visto cómo se hizo, y es el mismo de principio a fin. Demuestra cada fallo. La sesión que implementó lo arregla, o explica con un hecho por qué no está de acuerdo. Si no se ponen de acuerdo en dos intentos, decides tú.
@@ -682,7 +717,7 @@ preparar → intentar romperla ⇄ arreglar (máx. 10 rondas) → CI → veredic
 
 | Salida | Cuándo |
 |--------|--------|
-| Fusiona | CI en verde, cada criterio con una prueba, sin fallos importantes y sin nada que preguntarte |
+| Fusiona | CI en verde, o los checks locales apuntados en ese commit, cada criterio con una prueba, sin fallos importantes y sin nada que preguntarte |
 | Confirmación | Todo funciona, pero hay una decisión que es tuya |
 | Revisión humana | Hay algo que tienes que ver o que no se ha podido probar |
 
@@ -798,6 +833,20 @@ Revisa el producto, o una parte, y te propone tareas para mejorarlo. Usa la app 
 Ve bien lo repetido, lo inconsistente y lo que no responde. No sabe qué confunde de verdad a tus usuarios ni qué te gusta: eso sale marcado como dudoso.
 
 Necesita Playwright en el proyecto y que la app y su base de datos sean locales. Crea datos de prueba con `audit-` en el nombre.
+
+### `/factory:tests`
+
+```text
+/factory:tests
+/factory:tests los de navegador
+```
+
+Busca dónde se va el tiempo de los tests de un proyecto y qué se puede recortar: los lentos, los que repiten lo que ya comprueba otro y los que fallan sin motivo.
+
+- **Mide con lo que ya hay:** los checks apuntados en tu ordenador y los registros del CI. Lanza una suite solo si hace falta, y nunca con una cola en marcha.
+- **Demuestra que un test sobra:** rompe el código en una copia desechable y mira si otro se entera. Lo que solo detecta él es lo que se perdería, y te lo dice.
+- Antes de quitar propone acortar, bajarlo a un nivel más rápido o lanzarlo en otro momento.
+- Te enseña 7 como mucho. **Solo crea las tareas que elijas**, y no toca ningún test. Lo que descartas no te lo repite.
 
 ### `/factory:next`
 
@@ -1021,6 +1070,7 @@ plugins/factory/
   skills/followup/SKILL.md          revisa algo cuando ya está en producción
   skills/retro/SKILL.md             revisa el flujo y propone cambios
   skills/audit/SKILL.md             revisa el producto y propone tareas
+  skills/tests/SKILL.md             busca tests lentos o repetidos y propone recortarlos
   skills/next/SKILL.md              elige qué hacer ahora y lanza la cola
   skills/iterate/SKILL.md           reparte cambios pequeños a subagentes, de uno en uno
   workflows/plan-options.js         tres planes en paralelo y se elige uno
@@ -1038,6 +1088,8 @@ plugins/factory/
   scripts/implement.mjs             escribe el texto de la PR y registra los eventos
   scripts/review.mjs                decide, comenta, espera tu respuesta y fusiona
   scripts/close.mjs                 limpia y cierra la sesión de Herdr
+  scripts/checks.mjs                lanza un check y no lo repite con el mismo código
+  scripts/test-report.mjs           dónde se va el tiempo de una suite
   scripts/retro.mjs                 cuentas del retro y su programación
   scripts/hook.mjs                  apunta las interrupciones
   hooks/hooks.json                  cuándo se llama a ese script
@@ -1053,6 +1105,7 @@ plugins/factory/
   scripts/lib/trial.mjs             prueba de modelo en las tareas rápidas
   scripts/lib/queue.mjs             cuándo empieza, espera o se para cada tarea
   scripts/lib/decision.mjs          reglas para fusionar
+  scripts/lib/checks.mjs            qué checks han pasado y con qué código
   scripts/lib/comment.mjs           comentario de la PR
   scripts/lib/gh.mjs                llamadas a gh
   scripts/lib/catalog.mjs           catálogo de eventos
