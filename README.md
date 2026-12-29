@@ -834,6 +834,48 @@ Una notificación avisa cuando una te necesita y cuando acaba la cola. En el pan
 - El Mac no se duerme solo mientras hay tareas en marcha, pero con la tapa cerrada sí.
 - Si se cierra el espacio "Cola", no empieza ninguna más. Para seguir, `/factory:next resume`.
 
+### `/factory:iterate`
+
+```text
+/factory:iterate
+/factory:iterate el botón de guardar no se ve en móvil
+/factory:iterate --model opus
+```
+
+Convierte la conversación en un coordinador hasta que digas «cierra». Es para iterar con muchos cambios pequeños. Una feature grande va mejor con `/factory:create-task` y `/factory:implement`. Solo se lanza a mano, y en una sesión nueva hay que volver a lanzarla.
+
+#### Flujo
+
+```text
+petición → cola → un subagente cada vez → commit local → siguiente
+```
+
+- **No esperas.** Mientras un subagente trabaja puedes pedir más cosas, corregir, reordenar o preguntar.
+- **Una carpeta, una escritura a la vez.** Sin worktrees ni conflictos: ves cada cambio en la app que ya tienes levantada.
+- **Un commit por cambio.** «Deshaz la 3» es un `git revert`.
+- **Tus cambios sin commitear no se tocan.** Si un encargo pasa por un archivo que tenías a medias, se queda sin commit y te lo dice.
+- Al decir «cierra» pasa los checks completos una vez y resume lo hecho y lo pendiente.
+
+#### Rama, y a la vez que `/factory:next`
+
+Si estás en la rama por defecto, te sugiere crear `chore/tweaks-<fecha>` y tú decides. En cualquier otra se queda donde está.
+
+Puedes iterar con una cola en marcha en el mismo proyecto. Sus tareas trabajan cada una en su worktree y, al fusionarse, solo actualizan tu carpeta si está en la rama por defecto. En una rama propia no la tocan: por eso no hace falta otro worktree. A cambio, las dependencias y migraciones de lo que se fusione mientras tanto quedan pendientes para cuando vuelvas, y te lo recuerda al cerrar. Si el proyecto no da una base de datos propia a cada worktree, esa sí la compartís.
+
+#### Consumo
+
+- Los subagentes usan `sonnet`, salvo que pases `--model`.
+- La conversación principal es lo que más gasta: dos tercios en las pruebas, con Opus. Para bajarlo, cambia a Sonnet con `/model` antes de lanzarla.
+- Las peticiones de la misma pantalla se juntan en un encargo, y una corrección sigue con el subagente que ya conoce el código.
+- Cada cambio pasa solo los checks de lo que toca.
+
+#### Límites
+
+- La cola vive en la conversación: se pierde si no la retomas con `claude --resume`.
+- Que el coordinador no programe es una instrucción, no un bloqueo.
+- Los permisos de los subagentes aparecen en tu conversación. Para que no te interrumpan, usa el modo automático o el de aceptar ediciones.
+- No hace push, ni PR, ni escribe en GitHub.
+
 ### Eventos
 
 Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQLite común a todos tus proyectos. Sirven para el retro semanal. No salen de tu máquina.
@@ -965,6 +1007,7 @@ plugins/factory/
   skills/retro/SKILL.md             revisa el flujo y propone cambios
   skills/audit/SKILL.md             revisa el producto y propone tareas
   skills/next/SKILL.md              elige qué hacer ahora y lanza la cola
+  skills/iterate/SKILL.md           reparte cambios pequeños a subagentes, de uno en uno
   workflows/plan-options.js         tres planes en paralelo y se elige uno
   workflows/build.js                construir, comprobar y arreglar por rondas
   agents/planner.md                 agente que escribe o compara planes
