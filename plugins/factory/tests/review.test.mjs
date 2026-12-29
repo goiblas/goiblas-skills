@@ -6,8 +6,10 @@ import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { prepare, saveCheck } from "../scripts/lib/checks.mjs";
 import { renderComment } from "../scripts/lib/comment.mjs";
 import { canMergeWithConfirmation, decide, validateReview } from "../scripts/lib/decision.mjs";
+import { openStore } from "../scripts/lib/store.mjs";
 
 const script = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
 
@@ -41,6 +43,7 @@ const pull = (changes = {}) => ({
   behindBy: 0,
   isExternal: false,
   checks: [{ name: "test", bucket: "pass" }],
+  passedChecks: ["lint", "test"],
   ...changes,
 });
 const point = (changes = {}) => ({
@@ -145,6 +148,14 @@ test("without CI, local checks have to have passed", () => {
   assert.equal(outcome({ hasCi: false, localChecks: { test: "none" } }, { checks: [] }), "confirm");
 });
 
+test("without CI, a check nobody recorded on that commit is run before asking or merging", () => {
+  const alone = { checks: [], passedChecks: ["lint"] };
+  assert.equal(outcome({ hasCi: false }, alone), "check");
+  assert.equal(outcome({ hasCi: false, points: [point()] }, alone), "check", "before bothering the user");
+  assert.equal(outcome({ hasCi: false, stuck: true }, alone), "confirm", "nobody left to run it");
+  assert.equal(outcome({}, { passedChecks: [] }), "merge", "the CI already proves it");
+});
+
 test("a yes from the user waives questions, never broken checks", () => {
   assert.equal(canMergeWithConfirmation(decide(review({ points: [point()] }), pull())), true);
   assert.equal(canMergeWithConfirmation(decide(review(), pull({ mergeable: "CONFLICTING" }))), false);
@@ -185,9 +196,11 @@ else if (command === "pr view") {
     mergeStateStatus: "CLEAN", reviewDecision: "", headRefOid: "abc", baseRefName: "main",
     isCrossRepository: false, author: { login: "me" }, url: "https://github.com/acme/app/pull/7" }));
 } else if (command === "pr checks") {
+  if (state.noCi) { console.error("no checks reported on the branch"); process.exit(1); }
   console.log(JSON.stringify([{ name: "test", bucket: state.ci ?? "pass" }]));
   if (state.ci) process.exit(1);
 } else if (command === "api user") console.log("me");
+else if (args[0] === "api" && args[1].includes("/git/commits/")) console.log(state.tree);
 else if (args[0] === "api") console.log("0");
 else if (command === "repo view") console.log(JSON.stringify({ squashMergeAllowed: true, mergeCommitAllowed: true, rebaseMergeAllowed: false }));
 else if (command === "pr comment") {
@@ -300,4 +313,23 @@ test("publishes the question without media when gh cannot attach it", () => {
   assert.ok(withMedia.args.includes("--attach"));
   assert.match(without.input, /No se ha podido subir/);
   assert.ok(!without.input.includes(media));
+});
+
+test("without CI, merges only the code whose checks were recorded", async () => {
+  const { home, run, calls } = setup(review({ hasCi: false, localChecks: { test: "pass" } }), { noCi: true, tree: "t1" });
+  assert.equal(run("merge").status, 2);
+  assert.match(run("merge").stderr, /Sin registro de que pasen en este commit: test/);
+  process.env.FACTORY_HOME = join(home, "data");
+  try {
+    const db = prepare(await openStore());
+    const check = { project: "acme/app", name: "test", command: "c", durationMs: 1 };
+    saveCheck(db, { ...check, tree: "other", result: "pass" });
+    assert.equal(run("merge").status, 2, "it passed on other code");
+    saveCheck(db, { ...check, tree: "t1", result: "pass" });
+  } finally {
+    delete process.env.FACTORY_HOME;
+  }
+  const merged = run("merge");
+  assert.equal(merged.status, 0, merged.stderr);
+  assert.equal(calls("pr merge").length, 1);
 });

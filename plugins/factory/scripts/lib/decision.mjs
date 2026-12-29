@@ -94,7 +94,8 @@ export function validateReview(review) {
 }
 
 /**
- * `pr` is the live state from GitHub. Returns the outcome and every reason behind it.
+ * `pr` is the live state from GitHub, with `passedChecks`: the local checks recorded as passed on
+ * its last commit. Returns the outcome and every reason behind it.
  * A `hard` blocker cannot be waived by the user's yes: it has to be solved first.
  */
 export function decide(review, pr) {
@@ -102,7 +103,7 @@ export function decide(review, pr) {
   // Nobody here fixes someone else's PR, and a stuck review has nobody left to fix or wait for
   // anything. Either way all of it goes to the user.
   const handsOff = review.stuck || pr.isExternal;
-  const retryable = ["fix", "wait", "update"];
+  const retryable = ["fix", "wait", "update", "check"];
   const add = (action, reason, message, hard = false) =>
     blockers.push({ action: handsOff && retryable.includes(action) ? "ask" : action, reason, message, hard });
 
@@ -130,6 +131,9 @@ export function decide(review, pr) {
     const skipped = local.filter(([, value]) => value === "not-run").map(([name]) => name);
     if (skipped.length > 0) add("ask", "local-checks", `Sin CI y sin ejecutar en local: ${skipped.join(", ")}.`);
     else if (!local.some(([, value]) => value === "pass")) add("ask", "no-checks", "El proyecto no tiene ningún check que lo compruebe.");
+    // Nothing else proves them here, so a word is not enough: `scripts/checks.mjs` has to have seen them pass.
+    const unproven = local.filter(([name, value]) => value === "pass" && !pr.passedChecks.includes(name)).map(([name]) => name);
+    if (unproven.length > 0) add("check", "unrecorded-checks", `Sin registro de que pasen en este commit: ${unproven.join(", ")}.`);
   }
 
   for (const finding of review.findings) {
@@ -156,7 +160,7 @@ export function decide(review, pr) {
 
   const has = (action) => blockers.some((blocker) => blocker.action === action);
   const outcome =
-    ["stop", "review-again", "fix", "update", "wait"].find(has) ??
+    ["stop", "review-again", "fix", "update", "check", "wait"].find(has) ??
     (has("look") ? "human-review" : has("ask") ? "confirm" : "merge");
   return { outcome, blockers };
 }
