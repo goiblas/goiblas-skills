@@ -219,6 +219,9 @@ function summary(s) {
     ])
   }
 
+  section('Pedido y sin hacer', (s.missing ?? []).map((text) => ['doubt', '✗ ' + text]))
+  section('Hecho sin pedirlo', (s.extra ?? []).map((text) => ['item', '+ ' + text]))
+
   const decisions = s.decisions ?? []
   const doubtful = decisions.filter((item) => item.doubtful)
   const sure = decisions.filter((item) => !item.doubtful)
@@ -376,7 +379,7 @@ export function register(on) {
         return Box({ flexDirection: 'row', columnGap: 1, children: [Text({ ...STYLES[style], children: [text] }), Text({ dimColor: true, wrap: 'truncate', children: [rule] })] })
       }
       // The mark goes apart, so that a long text wraps under itself and not under the mark.
-      const [, mark, rest] = /^([•?✓▸○↗]|  ) ?(.*)$/s.exec(text) ?? [null, '', text]
+      const [, mark, rest] = /^([•?✗+✓▸○↗]|  ) ?(.*)$/s.exec(text) ?? [null, '', text]
       const words = Text({ ...STYLES[style], children: [rest] })
       const body = style === 'link' ? Link({ href: url, children: [words] }) : words
       if (!mark) return body

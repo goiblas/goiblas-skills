@@ -582,7 +582,7 @@ Fuera del modo automático, un permiso como `Bash(pnpm *)` ya no cubre los check
 
 Se abre solo al empezar una implementación o una revisión, y también al volver a una sesión que se quedó a medias. Está para que sepas dónde está todo en unos segundos. Tiene tres pestañas:
 
-- **Resumen:** qué necesita de ti, tarea, fase y ronda, por dónde va el plan, lo último que ha pasado, dónde probar la app, las decisiones con las dudosas primero, y los enlaces a la issue y la PR.
+- **Resumen:** qué necesita de ti, tarea, fase y ronda, por dónde va el plan, lo último que ha pasado, dónde probar la app, lo que pediste y no está hecho, lo que se hizo sin pedirlo, las decisiones con las dudosas primero, y los enlaces a la issue y la PR.
 - **Plan:** los pasos, con lo hecho y lo que falta, y debajo el plan entero. Sale desde que te pide que lo apruebes.
 - **Cola:** las tareas de `/factory:next` de este proyecto: las que te necesitan, en marcha, fusionadas y pendientes. Cada una con su PR, cuánto ha tardado sin contar lo que te ha esperado, y los modelos que ha usado. Sale en cualquier sesión del proyecto, también con `/factory-panel` en una sin tarea. Si no hay cola en marcha, enseña la última.
 
@@ -663,6 +663,14 @@ Lleva una tarea hasta una rama lista para revisar. Claude lee el código y elige
 | `deep` | Varias soluciones posibles o mucho alcance | Tres planes en paralelo, se elige el mejor y se construye por fases |
 
 Antes de la PR hay una comprobación corta: ¿cumple la tarea? Al abrirla se lanza siempre `/factory:review`, que la revisa a fondo y decide si la fusiona.
+
+**Lo que no sabes del cambio.** Al terminar, un agente nuevo compara lo hecho con lo que pediste: la tarea, lo que has dicho tú y el plan, si lo hay. Solo cuenta lo que notarías al usar la app, y cada cosa sale una vez, en el panel y en la PR:
+
+- **Pedido y sin hacer:** lo que falta, y por qué.
+- **Hecho sin pedirlo:** lo que se añadió.
+- **Decidido sin preguntarte:** lo que pediste, hecho de una forma que no sabías.
+
+Sin nada que contar, no sale nada. Lo que se puede hacer o quitar en el momento se arregla y no se cuenta. No para la fusión por sí solo: la revisión resuelve lo que pueda, te pregunta lo que sea tuyo y deja la PR al día, sin avisos viejos. Corre una vez por tarea, con Sonnet si no usas `--model`. La idea sale del mod [decisions](https://github.com/codenotary/claude-code-decisions), de Codenotary.
 
 | | Cuándo abre la PR |
 |---|---|
@@ -985,7 +993,7 @@ Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQ
 | `implement.finding` | Uno por fallo: gravedad, categoría y si era real |
 | `implement.check` | Un check que falló alguna vez: causa e intentos |
 | `implement.decision` | Una decisión: confianza, si se deshace, si te la preguntó y si elegiste lo que recomendaba |
-| `implement.finished` | Por qué paró, rondas, criterios con prueba y dudas |
+| `implement.finished` | Por qué paró, rondas, criterios con prueba, dudas y cuántas cosas no sabías |
 | `implement.corrected` | Lo que cambias tú después |
 | `review.started` | Empieza la revisión, con el tamaño de la PR |
 | `review.round` | Cada ronda de arreglos: fallos nuevos, arreglados, descartados y abiertos |
@@ -1105,6 +1113,7 @@ plugins/factory/
   agents/planner.md                 agente que escribe o compara planes
   agents/builder.md                 agente que construye
   agents/reviewer.md                agente que comprueba si se cumple la tarea
+  agents/plan-checker.md            agente que busca lo que no sabes del cambio
   agents/pr-reviewer.md             agente que intenta romper la PR y da el veredicto
   agents/visual-checker.md          agente que mira la app en los tamaños que tocan
   agents/product-auditor.md         agente que usa la app y busca dónde se tropieza

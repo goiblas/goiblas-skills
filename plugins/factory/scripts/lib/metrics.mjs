@@ -259,6 +259,8 @@ export function measure(runs, rows, { from, to }) {
       repeatedDecisions: Object.fromEntries(Object.entries(countBy(of("implement.decision"), (row) => row.data.topic)).filter(([, count]) => count > 1)),
       correctedDecisions: countBy(corrections, (row) => row.data.topic),
       tasksWithCriteriaChanged: of("implement.finished").filter((row) => row.data.criteriaChanged > 0).length,
+      // What plan-checker found per task. Always 0: the check is not worth its time.
+      undeclaredPerTask: countBy(of("implement.finished").filter((row) => row.data.undeclared !== undefined), (row) => row.data.undeclared),
       closing: countBy(of("review.closed"), (row) => `migrations ${row.data.migrations ?? "unknown"}`),
     },
   };

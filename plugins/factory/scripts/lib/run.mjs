@@ -8,8 +8,9 @@ const STOPS = ["clean", "stuck", "max-rounds", "blocked"];
 const EVIDENCE = ["test", "measure", "command", "visual", "none"];
 const STATUS = ["fixed", "open", "discarded"];
 const CONFIDENCE = ["high", "medium", "low"];
+const KINDS = ["missing", "extra", "choice"];
 const RESULTS = ["pass", "fail", "none"];
-const LISTS = ["changes", "rounds", "criteria", "findings", "checks", "decisions", "dependencies", "outsidePlan", "unchecked"];
+const LISTS = ["changes", "rounds", "criteria", "findings", "checks", "decisions", "dependencies", "outsidePlan", "undeclared", "unchecked"];
 
 function oneOf(name, value, allowed) {
   if (!allowed.includes(value)) throw new Error(`${name} must be one of ${allowed.join(", ")}, not "${value}"`);
@@ -46,8 +47,25 @@ export function parseRun(run) {
     oneOf(`confidence of "${decision.topic}"`, decision.confidence, CONFIDENCE);
     if (typeof decision.reversible !== "boolean") throw new Error(`reversible of "${decision.topic}" must be true or false`);
   }
+  for (const { kind, text } of full.undeclared) {
+    if (typeof text !== "string" || text.trim() === "") throw new Error("every undeclared item needs text");
+    oneOf(`kind of "${text}"`, kind, KINDS);
+  }
   return full;
 }
+
+const undeclared = (run, kind) => run.undeclared.filter((item) => item.kind === kind).map((item) => item.text);
+
+/** What the side panel shows of a run. What was not done and what was added never share a list. */
+export const panelOf = (run) => ({
+  title: run.title,
+  decisions: [
+    ...undeclared(run, "choice").map((text) => ({ text, doubtful: true })),
+    ...run.decisions.map((item) => ({ text: `${item.question} ${item.choice}`, doubtful: isDoubt(item) })),
+  ],
+  missing: undeclared(run, "missing"),
+  extra: undeclared(run, "extra"),
+});
 
 export const isDoubt = (decision) => !decision.asked && (decision.confidence === "low" || !decision.reversible);
 
@@ -65,6 +83,7 @@ export function findDoubts(run) {
       const warning = decision.reversible ? "" : " **No se arregla revirtiendo la PR.**";
       return `**${decision.question}** He elegido: ${decision.choice}. ${decision.why}. La otra opción: ${decision.alternative ?? "ninguna clara"}.${warning}`;
     }),
+    ...undeclared(run, "choice").map((text) => `**Decidido sin preguntarte:** ${text}`),
     ...run.criteria.filter((item) => item.evidence === "none").map((item) => `**Sin prueba:** ${item.text}`),
     ...run.unchecked.map((item) => `**Sin comprobar:** ${item}`),
   ];
@@ -77,9 +96,11 @@ export function renderBody(run) {
     if (lines.length > 0) out.push(`## ${title}`, "", ...lines, "");
   };
 
+  section("Pedido y sin hacer", undeclared(run, "missing").map((text) => `- ${text}`));
   section("Dudas", doubts.map((doubt, index) => `${index + 1}. ${doubt}`));
   section("Resumen", [run.summary]);
   section("Cambios", run.changes.map((change) => `- ${change}`));
+  section("Hecho sin pedirlo", undeclared(run, "extra").map((text) => `- ${text}`));
   section(
     "Decisiones",
     run.decisions
@@ -87,7 +108,6 @@ export function renderBody(run) {
       .map((decision) => `- ${decision.question} ${decision.choice}${decision.asked ? " (lo decidiste tú)" : `. ${decision.why}`}`),
   );
   section("Dependencias nuevas", run.dependencies.map(({ name, why }) => `- \`${name}\`: ${why}`));
-  section("Fuera del plan", run.outsidePlan.map((item) => `- ${item}`));
   section(
     "Comprobado",
     [
@@ -147,6 +167,8 @@ export function runEvents(run) {
         doubts: findDoubts(run).length,
         dependencies: run.dependencies.length,
         outsidePlan: run.outsidePlan.length,
+        missing: undeclared(run, "missing").length,
+        undeclared: run.undeclared.length,
       },
     },
   ];

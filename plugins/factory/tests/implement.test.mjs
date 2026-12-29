@@ -7,7 +7,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { validateEvent } from "../scripts/lib/catalog.mjs";
-import { findDoubts, parseRun, renderBody, runEvents } from "../scripts/lib/run.mjs";
+import { parsePatch } from "../scripts/lib/panel.mjs";
+import { findDoubts, panelOf, parseRun, renderBody, runEvents } from "../scripts/lib/run.mjs";
 
 const scripts = fileURLToPath(new URL("../scripts", import.meta.url));
 const run = (changes = {}) =>
@@ -77,6 +78,38 @@ test("what the user already decided is not a doubt", () => {
   assert.equal(findDoubts(run({ decisions: [decision({ confidence: "low", reversible: false, asked: true })] })).length, 0);
 });
 
+test("what was not done and what was added are told apart, once each", () => {
+  const found = run({
+    outsidePlan: ["src/money.ts"],
+    decisions: [decision()],
+    undeclared: [
+      { kind: "missing", topic: "retry", text: "Reintentar el envío" },
+      { kind: "extra", topic: "export", text: "Botón de exportar" },
+      { kind: "choice", topic: "limit", text: "Un cupón por pedido" },
+    ],
+  });
+  const body = renderBody(found);
+  assert.match(body, /## Pedido y sin hacer\n\n- Reintentar el envío\n\n## Dudas\n\n1\. \*\*Decidido sin preguntarte:\*\* Un cupón por pedido\n\n/);
+  assert.match(body, /## Hecho sin pedirlo\n\n- Botón de exportar\n\n/);
+  for (const { text } of found.undeclared) assert.equal(body.split(text).length, 2, text);
+  assert.doesNotMatch(body, /plan|src\/money/i);
+  assert.equal(runEvents(found).at(-1).data.undeclared, 3);
+  assert.equal(runEvents(found).at(-1).data.missing, 1);
+
+  const panel = panelOf(found);
+  assert.deepEqual([panel.missing, panel.extra], [["Reintentar el envío"], ["Botón de exportar"]]);
+  assert.deepEqual(panel.decisions[0], { text: "Un cupón por pedido", doubtful: true });
+  assert.doesNotThrow(() => parsePatch(panel));
+
+  assert.throws(() => run({ undeclared: [{ kind: "plan", text: "x" }] }), /kind of/);
+  assert.throws(() => run({ undeclared: [{ kind: "extra", text: " " }] }), /needs text/);
+});
+
+test("with nothing to tell, no section is left empty", () => {
+  assert.deepEqual(renderBody(run()).match(/^## .*/gm), ["## Resumen", "## Comprobado"]);
+  assert.deepEqual([panelOf(run()).missing, panelOf(run()).extra, panelOf(run()).decisions], [[], [], []]);
+});
+
 test("rejects a run that hides something", () => {
   assert.throws(() => run({ stop: "stuck" }), /reason is required/);
   assert.throws(() => run({ criteria: [] }), /at least one/);
@@ -102,7 +135,7 @@ test("the script writes the body, and its events keep the route and mode of the 
   writeFileSync(file, JSON.stringify(example()));
 
   const body = node("implement.mjs", "body", "--file", file, "--out", join(home, "pr.md"));
-  assert.equal(body.stdout.trim(), "Doubts: 2");
+  assert.equal(body.stdout.trim(), "Doubts: 3");
   assert.match(readFileSync(join(home, "pr.md"), "utf8"), /## Dudas/);
 
   const session = ["--session", "s1"];

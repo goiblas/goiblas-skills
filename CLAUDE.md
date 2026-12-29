@@ -38,6 +38,7 @@ Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta 
 - `model: inherit`, porque el modelo lo decide la skill que lo lanza: el de `--model` si se pasa, o el de la sesión.
 - `tools` con lo mínimo. Los agentes no tocan git ni escriben en GitHub: eso lo hace la skill.
 - `factory:reviewer` contesta si se cumple la tarea, antes de la PR. `factory:pr-reviewer` intenta romperla, con la PR abierta. No mezcles sus trabajos: se pagaría dos veces lo mismo.
+- `factory:plan-checker` busca lo que el usuario no sabe: `missing`, `extra` y `choice`. Lo que falta y lo que sobra nunca van en la misma lista. Es el único que compara con el plan, si lo hay, y no mira fallos. Corre una vez por tarea, no en cada turno: por eso no gasta como un mod que lea toda la conversación.
 - `scripts/close.mjs` borra carpetas y ramas. Nada con cambios sin commitear o commits sin subir, y con tests sobre repos de git de verdad.
 - `scripts/followup.mjs tick` lo ejecuta launchd desde una copia de `scripts/`, sin el resto del plugin: no puede depender de `skills/` ni de paquetes. En el comando que abre Claude va solo el id, nunca texto de la revisión.
 - `scripts/next.mjs` abre sesiones de Claude con permiso para fusionar. Cuándo empieza otra lo decide `scripts/lib/queue.mjs`, que es puro y tiene tests. En el comando va solo el número de la tarea, nunca su texto.
