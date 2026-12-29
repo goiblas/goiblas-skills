@@ -120,6 +120,14 @@ EOF
 
 Con `--rounds`, añade `"maxRounds": <n>`. Si `## Panel` del proyecto pide otros enlaces, van en `links`: `[{ "label": "Logs", "url": "https://…" }]`. La versión de prueba sale sola si GitHub conoce el despliegue. Si no, y el proyecto dice cuál es, va ahí con la etiqueta `Versión de prueba`.
 
+**Capturas.** Cada vez que `visual-checker` termine, manda al panel las de "Capturas para el panel", todas, con su tamaño: `mobile`, `tablet` o `desktop`. Sustituyen a las anteriores. Solo se ven en este ordenador.
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" set --session "${CLAUDE_SESSION_ID}" <<'EOF'
+{ "shots": [{ "label": "Carrito", "size": "mobile", "path": "<REVIEW_DIR>/media/carrito-mobile.png" }] }
+EOF
+```
+
 ## Fase 2 — Revisar
 
 Lanza `factory:pr-reviewer` con `COPY`, `BASE_SHA`, la tarea, los checks y `PROJECT_RULES`. **Guarda su ID.** No le cuentes por qué está hecho así ni lo que tú crees que falla.

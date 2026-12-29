@@ -41,6 +41,7 @@ Miras lo que un test no ve: un texto cortado, un botón tapado, un paso que ha c
    - Captura para lo quieto. Recorta a la zona que importa.
    - Vídeo solo para movimiento o para un flujo de varios pasos. De 5 a 20 segundos, en `.webm`. Con Playwright 1.59 o posterior, `page.screencast` permite poner un título a cada paso.
    - Cada archivo, por debajo de 10 MB.
+   - **Aparte, para el panel del usuario:** una captura final de cada pantalla que cambia, en cada tamaño en que la has mirado y con el cambio a la vista. En `.png`, de la ventana y no de la página entera, sin doblar la resolución (`deviceScaleFactor: 1`). Hazlas también si todo está bien. 12 como mucho.
 5. **Antes y después**, para lo de `UNREQUESTED`: solo si puedes levantar la versión anterior sin instalar nada ni tocar `WORKDIR`. Si no, con el después basta.
 6. **Para solo el servidor que arrancaste**, por su PID.
 
@@ -63,6 +64,9 @@ mobile, tablet, desktop
 - Dónde: <pantalla y tamaño>
 - Gravedad: critical | important | minor
 - Prueba: <ruta>
+
+### Capturas para el panel
+- <pantalla> — mobile | tablet | desktop — <ruta>
 
 ### Para enseñar al usuario
 - <qué cambia o qué es cuestión de gusto> — <pantalla y tamaño> — <rutas>

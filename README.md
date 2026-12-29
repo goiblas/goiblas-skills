@@ -550,6 +550,8 @@ Se abre solo al empezar una implementación o una revisión, y también al volve
 - **Plan:** los pasos, con lo hecho y lo que falta, y debajo el plan entero. Sale desde que te pide que lo apruebes.
 - **Cola:** las tareas de `/factory:next` de este proyecto: las que te necesitan, en marcha, fusionadas y pendientes. Cada una con su PR, cuánto ha tardado sin contar lo que te ha esperado, y los modelos que ha usado. Sale en cualquier sesión del proyecto, también con `/factory-panel` en una sin tarea. Si no hay cola en marcha, enseña la última.
 
+**Capturas.** Si la PR cambia la interfaz, sale una pestaña más con cada pantalla en los tamaños en que la ha mirado la revisión, y se renueva tras cada arreglo. Al pulsar una se abre entera en el visor del sistema. Además se dibujan en el panel si tu terminal sabe (kitty, Ghostty, WezTerm, iTerm2 o la app de escritorio de Claude). No se suben a ningún sitio: a la PR solo van las de lo que tengas que mirar.
+
 **Dónde probarla.** El apartado "Pruébala" sale solo cuando hay algo que abrir:
 
 - **En tu ordenador:** la app levantada desde la carpeta de la tarea. No se queda en marcha mientras te espera, porque con varias tareas a la vez agota la memoria: di «levántala» en esa sesión y sale el enlace. Se para cuando terminas.
@@ -1041,6 +1043,7 @@ plugins/factory/
   scripts/event.mjs                 registra y lista eventos
   scripts/lib/panel.mjs             qué enseña el panel en cada momento
   scripts/lib/try-links.mjs         dónde se puede probar la app
+  scripts/lib/shots.mjs             las capturas del panel
   scripts/lib/queue-view.mjs        qué enseña su pestaña Cola
   scripts/lib/run.mjs               qué cuenta como duda
   scripts/lib/trial.mjs             prueba de modelo en las tareas rápidas
