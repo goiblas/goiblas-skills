@@ -15,6 +15,7 @@ const READ_MS = 10_000;
 const FIT_MS = 1_000;
 const HEADER = 30;
 const ROW = 46;
+const NARROW = 160;
 const MAX_ROWS = 5; // the rest scroll
 const HIDDEN = "hidden";
 
@@ -67,10 +68,12 @@ export default class FactoryWaiting extends View {
   /** The block takes only the room it needs, and the Dock shows how many there are. */
   fit() {
     const count = this.rows().length;
-    if (count === this.count) return;
+    if (count !== this.count) setBadge(count > 0 ? String(count) : null);
     this.count = count;
-    run("layout.resize", { id: BLOCK, px: HEADER + Math.min(count, MAX_ROWS) * ROW + (count > 0 ? 6 : 0) });
-    setBadge(count > 0 ? String(count) : null);
+    // With the sidebar folded there is only the number.
+    const px = this.width < NARROW || count === 0 ? HEADER : HEADER + Math.min(count, MAX_ROWS) * ROW + 6;
+    if (px !== this.px) run("layout.resize", { id: BLOCK, px });
+    this.px = px;
   }
 
   async close() {
@@ -86,7 +89,7 @@ export default class FactoryWaiting extends View {
   row(t, row) {
     const openPr = () => exec("open", [row.pr.url]);
     const age = row.since ? ageText(Date.now() - row.since) : "";
-    const detail = [row.project, row.stale && "sin actualizar", row.reason].filter(Boolean).join(" · ");
+    const detail = [row.reason, row.project, row.stale && "sin actualizar"].filter(Boolean).join(" · ");
     const stop = (action) => (_event, cx) => {
       cx.stop_propagation();
       action(cx);
@@ -113,12 +116,12 @@ export default class FactoryWaiting extends View {
     const rows = this.rows();
     const root = v_flex().id("root").size_full().min_h(0)
       .on_size_change((size, cx) => {
-        if ((size.width < 160) === (this.width < 160)) return;
+        if ((size.width < NARROW) === (this.width < NARROW)) return;
         this.width = size.width;
         cx.notify();
       });
     const color = rows.length > 0 ? t.blocked : t.dim;
-    if (this.width < 160) {
+    if (this.width < NARROW) {
       return root.child(h_flex().h(HEADER).items_center().justify_center().text_size(12).text_color(color).child(String(rows.length)));
     }
     return root

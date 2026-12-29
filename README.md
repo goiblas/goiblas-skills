@@ -902,7 +902,7 @@ Los colores siguen al día después de acabar la cola, mientras quede alguna esp
 
 Al pulsar una vas a su sesión, o a la PR si la sesión ya no existe. La × la quita de la lista. El icono de Herdr en el Dock enseña cuántas hay. «Sin actualizar» quiere decir que su cola lleva más de 10 minutos sin mirar, por ejemplo tras reiniciar el Mac.
 
-Herdr no deja cambiar su diseño principal, así que se usa una copia llamada `factory`. Los cambios que Herdr haga en la distribución del principal no llegan a la copia. Si ya usas un diseño tuyo, se añade a ese. `/factory:next sidebar off` lo quita.
+Herdr no deja cambiar su diseño principal, así que se usa una copia llamada `factory`. Los cambios que Herdr haga en la distribución del principal no llegan a la copia. Si ya usas un diseño tuyo, se añade a ese. `/factory:next sidebar off` lo quita y vuelve al principal, pero deja la copia guardada.
 
 En el panel de la sesión que la lanzó salen todas las que te esperan, y en la pestaña Cola de cualquier sesión del proyecto, la lista entera.
 
