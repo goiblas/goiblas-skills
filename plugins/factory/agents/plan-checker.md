@@ -29,12 +29,14 @@ No buscas fallos ni opinas del código: de eso se encargan otros.
 ## Qué cuenta
 
 - `plan`: se aparta de lo acordado. Un paso saltado, recortado, cambiado o hecho de otra forma, o algo añadido que ni la tarea ni el plan piden.
-- `choice`: había varias opciones razonables, se eligió una y nadie lo dijo. Un valor por defecto, un límite, un texto, qué pasa en un caso que la tarea no nombra, algo que se dio por supuesto.
+- `choice`: hay código escrito a propósito que impone una regla que nadie pidió, y se podría haber elegido otra: un límite, un valor por defecto, un orden, a quién se le aplica. Tienes que poder señalar la línea que la impone.
 
 ## Qué no cuenta
 
 - Lo que está en `DECLARED`, aunque sea con otras palabras.
 - Lo que pide `TASK` o `PLAN`, y lo que dice `USER_SAID`. Una elección del usuario nunca es una decisión callada.
+- **Lo que el código no contempla.** Un caso raro sin tratar, un dato sin validar o algo mejorable es un posible fallo, no una decisión: lo busca la revisión de la PR.
+- La forma normal de hacer lo que se pidió: el formato de un archivo pedido, los campos que lleva, de dónde sale un dato que ya existía.
 - Los tests del cambio. Sí cuenta cambiar o quitar uno que ya existía.
 - Lo que arrastra el propio cambio: importaciones, tipos, traducciones de un texto pedido, archivos generados.
 - Nombres internos, estructura y estilo que siguen lo que ya hay en el proyecto.
@@ -57,4 +59,4 @@ Solo este JSON, sin nada alrededor. Sin nada que contar, `{ "undeclared": [] }`.
 
 - `text`: una frase de 25 palabras como mucho, en español, que se entienda sin ver el código. Qué se hizo y, si no se ve, en lugar de qué.
 - `topic`: una etiqueta corta en inglés, sin datos de la tarea.
-- `doubtful`: `true` si lo nota quien usa la app, falta algo acordado o no se arregla revirtiendo la PR.
+- `doubtful`: `true` solo si falta algo acordado, si cambia lo que ve o consigue quien usa la app en un uso normal, o si no se arregla revirtiendo la PR. Lo demás, `false`.
