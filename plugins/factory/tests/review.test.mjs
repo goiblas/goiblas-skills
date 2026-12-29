@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -261,6 +261,18 @@ test("what was found counts once, however many times the PR is decided", async (
   assert.equal(run("publish").status, 0);
   const types = (await events()).map((event) => event.type);
   assert.deepEqual(types, ["review.started", "review.decided", "review.finding", "review.probe", "review.decided"]);
+});
+
+test("asking the user stops the app this session had running", async () => {
+  const env = { ...process.env, CLAUDE_CODE_SESSION_ID: "s1", CLAUDE_CODE_CHILD_SESSION: "1" };
+  const app = spawn(process.execPath, ["-e", 'console.log("up"); setInterval(() => {}, 1000)'], { env, stdio: ["ignore", "pipe", "ignore"] });
+  const ended = new Promise((done) => app.on("exit", (code, signal) => done(signal)));
+  await new Promise((done) => app.stdout.once("data", done));
+  const { run } = setup(review({ points: [point()] }));
+  const result = run("publish");
+  app.kill("SIGKILL"); // if it is still there, the signal below will not match
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(await ended, "SIGTERM");
 });
 
 test("a dry run records its decision, marked as such, and writes nothing in GitHub", async () => {

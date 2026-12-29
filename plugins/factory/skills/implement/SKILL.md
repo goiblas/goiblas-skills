@@ -47,6 +47,7 @@ allowed-tools:
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" dir *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/apps.mjs" stop *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/followup.mjs" add *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" decide *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" watch *)
@@ -226,7 +227,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/implement.mjs" finish --file "<RUN_DIR>/run.
 
 **Si no, no hagas push ni abras la PR.** Pon en `needs` del panel lo mismo que en "Míralo tú", más "Di «abre la PR» cuando lo hayas probado".
 
-**Si el cambio se ve en la app**, añade `"runnable": true` al panel. No la dejes levantada: varias tareas esperando a la vez agotan la memoria. Si la has arrancado para tus comprobaciones, párala.
+**Para la app antes de terminar el turno**, aunque la levantara un agente: varias tareas esperando a la vez agotan la memoria. Sigue "Pararla" de `${CLAUDE_PLUGIN_ROOT}/skills/implement/run-app.md`. **Si el cambio se ve en la app**, añade `"runnable": true` al panel.
 
 Enseña esto y termina el turno:
 

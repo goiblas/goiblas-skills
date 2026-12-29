@@ -15,12 +15,13 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
-import { join, sep } from "node:path";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { gh } from "./lib/gh.mjs";
 import { lock } from "./lib/lock.mjs";
 import { closeHerdr, isInHerdr } from "./lib/herdr.mjs";
+import { isInside, processFolders } from "./lib/processes.mjs";
 import { openStore, recordEvent } from "./lib/store.mjs";
 
 function git(cwd, ...args) {
@@ -40,20 +41,10 @@ function worktrees(cwd) {
     });
 }
 
-const isInside = (child, parent) => child === parent || child.startsWith(parent + sep);
 const isClean = (path, ...options) => git(path, "status", "--porcelain", ...options) === "";
 
-/** Commands of the processes working in a folder, such as a dev server. Empty if lsof is missing. */
-function processesIn(path) {
-  const { stdout } = spawnSync("lsof", ["-a", "-d", "cwd", "-F", "pcn"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  const found = [];
-  let command = "";
-  for (const line of (stdout ?? "").split("\n")) {
-    if (line.startsWith("c")) command = line.slice(1);
-    if (line.startsWith("n") && isInside(line.slice(1), path)) found.push(command);
-  }
-  return [...new Set(found)];
-}
+/** Names of the processes working in a folder, such as a dev server. */
+const processesIn = (path) => [...new Set(processFolders().filter(({ cwd }) => isInside(cwd, path)).map(({ name }) => name))];
 
 function removeWorktree(main, path, ...options) {
   const running = processesIn(path);

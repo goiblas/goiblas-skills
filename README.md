@@ -590,10 +590,17 @@ Se abre solo al empezar una implementación o una revisión, y también al volve
 
 **Dónde probarla.** El apartado "Pruébala" sale solo cuando hay algo que abrir:
 
-- **En tu ordenador:** la app levantada desde la carpeta de la tarea. No se queda en marcha mientras te espera, porque con varias tareas a la vez agota la memoria: di «levántala» en esa sesión y sale el enlace. Se para cuando terminas.
+- **En tu ordenador:** la app levantada desde la carpeta de la tarea. No se queda en marcha mientras te espera: di «levántala» en esa sesión y sale el enlace. Se para cuando terminas.
 - **Versión de prueba:** la del último commit de la PR, si Vercel, Railway o GitHub Actions (con `environment`) la publican y avisan a GitHub. Si la tuya no pasa por GitHub, di en `## Panel` cuál es. Tarda hasta un minuto en salir.
 
 Al fusionar o cerrar la PR se quitan las dos.
+
+**Nada levantado mientras te espera.** Cada tarea puede tener dos entornos, el suyo y el de la copia del revisor, y con varias a la vez agotan la memoria. Al quedarse esperándote se paran los dos, y se levantan otra vez con «levántala» o si pides cambios.
+
+- Solo se paran los procesos que arrancó esa sesión de Claude en las carpetas del proyecto. Los tuyos y los de otras tareas siguen.
+- Las bases de datos, los `.env` y las carpetas no se borran.
+- Los contenedores solo se paran con el comando del proyecto, si tiene uno que conserve los datos. Ponlo en `## Implementación`.
+- Si una tarea se para a mitad, por ejemplo por un permiso o por el límite de uso, su entorno sigue en marcha.
 
 Si lo cierras no vuelve a abrirse solo: `/factory-panel` lo abre. Con el panel cerrado, un aviso te dice cuándo te necesita.
 
@@ -1109,6 +1116,7 @@ plugins/factory/
   scripts/implement.mjs             escribe el texto de la PR y registra los eventos
   scripts/review.mjs                decide, comenta, espera tu respuesta y fusiona
   scripts/close.mjs                 limpia y cierra la sesión de Herdr
+  scripts/apps.mjs                  para la app que ha dejado levantada una sesión
   scripts/checks.mjs                lanza un check y no lo repite con el mismo código
   scripts/test-report.mjs           dónde se va el tiempo de una suite
   scripts/retro.mjs                 cuentas del retro y su programación
@@ -1121,6 +1129,8 @@ plugins/factory/
   scripts/lib/panel.mjs             qué enseña el panel en cada momento
   scripts/lib/try-links.mjs         dónde se puede probar la app
   scripts/lib/shots.mjs             las capturas del panel
+  scripts/lib/apps.mjs              qué carpetas mira al parar la app
+  scripts/lib/processes.mjs         qué procesos ha dejado en marcha una sesión
   scripts/lib/queue-view.mjs        qué enseña su pestaña Cola
   scripts/lib/run.mjs               qué cuenta como duda
   scripts/lib/trial.mjs             prueba de modelo en las tareas rápidas
