@@ -1,13 +1,16 @@
 ---
 name: tests
 description: >-
-  Busca en cualquier proyecto los tests que más tardan, los que repiten lo que ya comprueba otro y los que fallan sin motivo. Demuestra cuáles sobran, dice qué dejaría de cubrirse y propone acortarlos, moverlos o quitarlos. Nunca borra ni cambia un test: crea en GitHub solo las tareas que elijas.
-argument-hint: "[parte o suite | vacío para todo el proyecto]"
+  Audita los tests de un proyecto: qué comportamientos protegen, cuáles sobran, son frágiles, tardan demasiado o fallan sin motivo, y qué cosas importantes no protege nadie. Lo demuestra rompiendo el código en una copia desechable (mutation testing). Con `check` compara la protección antes y después de un cambio. Nunca borra ni cambia un test: crea en GitHub solo las tareas que elijas.
+argument-hint: "[parte o suite | vacío para todo el proyecto] | check <PR o rama>"
 disable-model-invocation: true
 allowed-tools:
   - Bash(git rev-parse *)
   - Bash(git ls-files *)
   - Bash(git log *)
+  - Bash(git grep *)
+  - Bash(git merge-base *)
+  - Bash(git diff *)
   - Bash(git status *)
   - Bash(git fetch *)
   - Bash(git worktree list *)
@@ -16,9 +19,13 @@ allowed-tools:
   - Bash(gh run list *)
   - Bash(gh run view *)
   - Bash(gh issue list *)
+  - Bash(gh pr view *)
+  - Bash(cat "${CLAUDE_SKILL_DIR}/mutation.md")
+  - Bash(cat "${CLAUDE_PLUGIN_ROOT}/agents/builder.md")
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/create-task/types.md")
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/checks.mjs" stats *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/test-report.mjs" *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/mutation-report.mjs" *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" status)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" dir tests *)
   - Read(~/.goiblas-factory/**)
@@ -29,15 +36,16 @@ allowed-tools:
 
 **Solo en Codex:** antes de nada, lee entero `../../codex/instructions.md`, contando desde la carpeta de este archivo. En Claude Code, ignora esta línea.
 
-Entrada: `$ARGUMENTS`
+Entrada: `$ARGUMENTS`. Si empieza por `check`, ve directo a "Comprobar un cambio".
 
-Buscas dónde se va el tiempo de los tests y qué se puede recortar sin quedarse a ciegas: medir → buscar → demostrar → enseñar → crear las tareas que elija el usuario.
+Buscas tener **menos tests y la misma protección en lo que importa o falla con facilidad**: qué importa → medir → buscar → demostrar → enseñar → crear las tareas que elija el usuario.
 
-Tres ideas mandan:
+Cuatro ideas mandan:
 
-- **Primero el tiempo.** Quitar cien tests de un milisegundo no ahorra nada. Mira solo lo que pesa.
+- **Primero qué importa.** Sin saber qué dolería que fallara, no se sabe qué test sobra ni cuál falta.
+- **El tiempo decide el orden.** Quitar cien tests de un milisegundo no ahorra nada, salvo que den trabajo al cambiar el código.
 - **Que sobra se demuestra.** Un test sobra si, al romper lo que comprueba, otro se entera. Que se parezcan no basta.
-- **Quitarlo es lo último.** Antes: acortarlo, bajarlo a un nivel más rápido o lanzarlo en otro momento.
+- **Quitarlo es lo último.** Antes: juntarlo con otro, acortarlo, bajarlo a un nivel más rápido o lanzarlo en otro momento.
 
 ## 1. Preparar
 
@@ -45,17 +53,36 @@ Tres ideas mandan:
 gh repo view --json nameWithOwner,defaultBranchRef
 node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" dir tests <owner>-<repo>
 node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" status
+cat "${CLAUDE_PLUGIN_ROOT}/agents/builder.md"
 ```
 
-La segunda devuelve `TESTS_DIR`. Su `history.md`, si está, dice qué se propuso y qué descartó el usuario y por qué. No lo repitas, salvo que haya cambiado.
+- La segunda devuelve `TESTS_DIR`. Su `history.md`, si está, dice qué zonas se han mirado, qué se propuso y qué descartó el usuario y por qué. No lo repitas, salvo que haya cambiado.
+- **Si hay una cola en marcha, en este proyecto o en otro, no lances suites ni mutaciones aquí**: ralentizan las tareas y las medidas salen mal. Usa los datos que ya hay, deja lo demás en "Sin demostrar" y dilo.
+- De `builder.md` solo cuenta el trozo que empieza en "Se queda un test solo si cumple las dos". Es el criterio de `/factory:implement` para los tests nuevos, y aquí es el mismo: si no, uno escribiría lo que el otro quita. Para quitar uno que ya existe hace falta además demostrarlo.
 
-**Si hay una cola en marcha, en este proyecto o en otro, no lances suites aquí**: ralentizan las tareas y las medidas salen mal. Usa los datos que ya hay y dilo.
+Lee en el `CLAUDE.md` y el `AGENTS.md` cómo se lanzan los tests, cuáles son lentos, `## CI` y lo que digan que es delicado.
 
-Lee en el `CLAUDE.md` y el `AGENTS.md` cómo se lanzan los tests, cuáles son lentos y `## CI`.
+## 2. Qué importa
 
-## 2. Medir
+Haz una lista corta, de 5 a 12 comportamientos, con palabras del producto: "nadie ve facturas de otra cuenta", "el total cobra el IVA del país". Sale de:
 
-De lo más barato a lo más caro. Para cuando sepas qué ficheros se llevan la mayor parte del tiempo:
+- **Lo que duele si falla:** dinero, permisos, pérdida de datos, lo que no se deshace, los flujos principales.
+- **Lo que falla de verdad.** Los archivos con más arreglos y los bugs cerrados:
+
+  ```bash
+  git log --since='6 months ago' -i --grep='^fix' --name-only --format= | sort | uniq -c | sort -rn | head -30
+  gh issue list --state closed --label <etiqueta de bug> --limit 50 --json number,title
+  ```
+
+Con esa lista elige **qué zonas mirar a fondo**: las de la parte que te hayan pedido o, sin nada, las 3 que más pesen entre tiempo de tests, bugs y riesgo que no estén en `history.md`. El resto se queda para otra vez. Dilo en una línea, sin preguntar.
+
+## 3. Inventario
+
+De todo el proyecto, por archivo de test y con datos, sin leerlos uno a uno: nivel (unitario, integración, navegador), número de tests, segundos y zona. De las zonas elegidas, lee los tests y apunta **qué comportamiento protege cada archivo**.
+
+### Tiempo
+
+De lo más barato a lo más caro. Para cuando sepas qué archivos se llevan la mayor parte:
 
 1. **Lo que ya ha costado aquí**, por check:
 
@@ -64,7 +91,7 @@ De lo más barato a lo más caro. Para cuando sepas qué ficheros se llevan la m
    ```
 
    `minutes` es el total de las dos últimas semanas. `flaky`, las veces que un check falló y luego pasó con el mismo código.
-2. **Los registros del CI**: `gh run list --limit 20` y `gh run view <id> --log` de una ejecución completa. Los tiempos por fichero suelen estar ahí.
+2. **Los registros del CI**: `gh run list --limit 20` y `gh run view <id> --log` de una ejecución completa. Los tiempos por archivo suelen estar ahí.
 3. **Una ejecución en local**, solo sin cola en marcha y solo de la suite que más pesa. Pide el informe en JSON (`--reporter=json --outputFile=<TESTS_DIR>/run.json` en Vitest, `--json --outputFile=…` en Jest, `--reporter=json` con `PLAYWRIGHT_JSON_OUTPUT_NAME` en Playwright) y léelo así:
 
    ```bash
@@ -73,56 +100,84 @@ De lo más barato a lo más caro. Para cuando sepas qué ficheros se llevan la m
 
    Si va a tardar más de 10 minutos, pregunta antes.
 
-**El tiempo es minutos por las veces que se lanza.** Un test de 30 segundos que corre en cada ronda pesa más que uno de 5 minutos que corre al publicar.
+**El tiempo es minutos por las veces que se lanza.** Un test de 30 segundos que corre en cada ronda pesa más que uno de 5 minutos que corre al publicar. Mira también qué levanta cada suite: navegadores, bases de datos, contenedores. La memoria se paga aunque el test sea corto.
 
-## 3. Buscar
+### Inestables
 
-En los ficheros que más pesan, y en los que fallan sin motivo:
+Los que digan `flaky` en `stats` o los reintentos del CI. Si hace falta confirmarlo, lanza solo esos archivos 5 veces, con un informe cada una, y pásaselos todos a `test-report.mjs`: `unstable` son los que cambian de resultado. Que salga bien 5 veces no demuestra que sea estable.
+
+### Mantenimiento
+
+```bash
+git log --since='1 year ago' --format='%h %s' -- <archivo de test>
+git grep -cE '(vi|jest)\.(mock|spyOn|fn)\(' -- '*.test.*' '*.spec.*'
+```
+
+Un test que cambia en cada refactor, sin que cambie lo que hace el producto, está atado a cómo está escrito el código. Uno que nació de un bug tiene un motivo: búscalo antes de tocarlo.
+
+## 4. Buscar
+
+En las zonas elegidas, en los archivos que más pesan y en los que fallan sin motivo:
 
 | Señal | Qué se suele poder hacer |
 |-------|--------------------------|
-| El mismo caso probado en dos niveles, como una función y otra vez en el navegador | Dejar todos los casos en el rápido y uno en el lento |
-| Un barrido de muchos valores que recorren el mismo camino | Dejar los límites y uno normal |
-| Una comparación exhaustiva: cada píxel, cada fila | Comprobar una muestra fija, siempre la misma |
+| El mismo caso probado en dos niveles, como una función y otra vez en el navegador | **Migrar**: todos los casos en el rápido y uno en el lento |
+| Varios tests con la misma preparación, cada uno con una comprobación | **Combinar** en uno, o en una tabla de casos |
+| Un barrido de muchos valores que recorren el mismo camino | **Simplificar**: los límites y uno normal |
+| Una comparación exhaustiva: cada píxel, cada fila | **Simplificar**: una muestra fija, siempre la misma |
+| Mira cómo está hecho: llamadas internas, orden, estado privado, un snapshot enorme | **Simplificar**: comprobar el resultado que ve quien lo usa |
+| Más mocks que comprobaciones, o el mock contesta justo lo que se comprueba | **Migrar** a uno con las piezas reales, o **eliminar** |
+| Preparación larga que hay que tocar con cada cambio | **Simplificar**: datos con valores por defecto, y en el test solo lo que importa |
 | Mide tiempo de reloj con un límite justo | Medir trabajo (consultas, llamadas) o sacarlo a una suite que se lanza a mano |
-| Esperas fijas, o levantar algo pesado en cada test | Esperar a la condición. Levantarlo una vez por fichero |
+| Esperas fijas, o levantar algo pesado en cada test | Esperar a la condición. Levantarlo una vez por archivo |
 | Se lanza aunque no se toque lo que prueba | Lanzarlo solo cuando cambie esa parte, o marcarlo como lento |
-| Comprueba el framework, una constante o el propio mock | Quitarlo |
+| Comprueba el framework, una constante o el propio mock | **Eliminar** |
 
-No propongas tocar un test de seguridad, permisos, dinero o pérdida de datos solo porque es lento. Un test que nació de un bug (míralo con `git log`) solo se quita si otro cubre ese mismo caso.
+**Y al revés: lo que falta.** Para cada comportamiento de "Qué importa", di qué test se enteraría si se rompe. Si no hay ninguno, es un hueco.
 
-## 4. Demostrar
+No propongas tocar un test de seguridad, permisos, dinero o pérdida de datos solo porque es lento. Un test que nació de un bug solo se quita si otro cubre ese mismo caso.
 
-Cada candidato a quitar o recortar pasa esta prueba en una copia desechable, nunca en la carpeta del usuario: `git worktree add --detach .claude/worktrees/tests-<fecha> origin/<BASE>`, con las dependencias instaladas y sin copiar un `.env` que apunte a datos del usuario.
+## 5. Demostrar
 
-1. Rompe el código que el test comprueba, de 2 a 4 formas distintas y creíbles.
-2. Lanza el test: tiene que fallar. Si no falla con ninguna, no comprueba nada.
-3. Lanza sin él los que se quedarían, o la versión corta. Si detectan la misma rotura, está cubierto.
-4. **Lo que solo detecta el candidato es lo que se pierde.** Apúntalo con palabras del producto.
-5. Deja el código como estaba antes de seguir.
+Los candidatos a eliminar, combinar, simplificar o migrar, y los huecos, se comprueban rompiendo el código. Lee cómo:
 
-Lo que no puedas probar así se dice: "sin demostrar". No lo propongas para quitar, solo para acortar o mover.
+```bash
+cat "${CLAUDE_SKILL_DIR}/mutation.md"
+```
+
+Se hace en `COPY`, una copia desechable: `git worktree add --detach .claude/worktrees/tests-<fecha> origin/<BASE>`, con las dependencias instaladas y sin copiar un `.env` que apunte a datos del usuario.
+
+- **Lo que solo detecta el candidato es lo que se pierde.** Apúntalo con palabras del producto.
+- **Un hueco se demuestra igual:** rompe ese comportamiento y comprueba que todo sigue en verde.
+- Lo que no puedas probar así se dice: "sin demostrar". No lo propongas para eliminar ni combinar, solo para mover o lanzar en otro momento.
 
 Al terminar, borra la copia si no hay nada que guardar: es tuya y no tiene commits.
 
-## 5. Enseñar
+## 6. Enseñar
 
-7 como mucho, por tiempo ahorrado. Termina el turno con esto:
+Guarda en `<TESTS_DIR>/<fecha>/inventory.md` la tabla completa: archivo, nivel, segundos, qué protege, veredicto (**mantener**, **eliminar**, **combinar**, **simplificar**, **migrar** o **sin mirar**) y por qué. Si dentro de un archivo hay tests con veredictos distintos, una línea por test. Un archivo que no has abierto es "sin mirar", nunca "mantener".
+
+En el chat, 7 propuestas como mucho y 3 huecos. Ordena por lo que se gana frente a lo que cuesta y lo que arriesga: primero lo que ahorra en cada tarea y se cambia en un rato. Termina el turno con esto:
 
 ```
 ## Tests de <proyecto>
 
-<dónde se va el tiempo, en una o dos frases y con números>
+<cómo está en general y dónde se va el tiempo, en una o dos frases y con números>
 
-**1. <Qué hace el test, en palabras del producto>** · <ahorro: "de 7 min a 40 s, en cada tarea">
+**1. <Qué hace el test, en palabras del producto>** · <ahorro: "de 7 min a 40 s, en cada tarea"> · cuesta <poco | medio | mucho>
 `<ruta>`
-→ <acortar | mover | lanzar en otro momento | quitar>: <qué quedaría>
+→ <eliminar | combinar | simplificar | migrar | lanzar en otro momento>: <qué quedaría>
 Deja de cubrirse: <qué, o "nada: lo detecta <otro test>">
+
+**Importante y sin proteger:**
+**8. <qué se podría romper sin que nadie se entere>** — <qué test haría falta, y a qué nivel>
 
 **Fallan sin motivo:** <los inestables, con cuántas veces y la causa, o quita la línea>
 **No lo toco:** <lo lento que sí merece la pena, y por qué>
 **Sin demostrar:** <o quita la línea>
+**Sin mirar:** <zonas pendientes, por orden>
 **De dónde salen los tiempos:** <este ordenador, el CI, de qué fecha>
+**Inventario completo:** <ruta>
 
 ¿Cuáles paso a tareas? Dime los números, y qué descartas y por qué.
 ```
@@ -131,15 +186,15 @@ Si lo que pesa no son los tests, sino cuántas veces se lanzan, dilo primero. La
 
 Si no hay nada que valga la pena, dilo así y no rellenes.
 
-## 6. Crear las tareas
+## 7. Crear las tareas
 
-Solo las que diga. Con sus números basta. Son de tipo Técnica, y junta en una las del mismo fichero. Lee la plantilla:
+Solo las que diga. Con sus números basta. Son de tipo Técnica, y junta en una las del mismo archivo. Lee la plantilla:
 
 ```bash
 cat "${CLAUDE_PLUGIN_ROOT}/skills/create-task/types.md"
 ```
 
-El cuerpo dice qué test, cuánto tarda, qué queda en su lugar y qué deja de cubrirse. Uno de los criterios es la prueba: qué rotura del código tiene que seguir detectándose, y con qué test.
+El cuerpo dice qué test, cuánto tarda, qué queda en su lugar y qué deja de cubrirse. Uno de los criterios es la prueba: qué roturas del código tienen que seguir detectándose, y con qué test. En un hueco, qué rotura tiene que empezar a detectarse. Escribe las roturas enteras, con archivo y cambio: quien lo haga no verá esta conversación.
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/create-task.mjs" --session "${CLAUDE_SESSION_ID}" --repo <REPO> --type technical --title '<título>' --label 'type:technical' --data '{"source":"tests"}' <<'EOF'
@@ -149,11 +204,45 @@ EOF
 
 `## Tareas` del proyecto manda en etiquetas e idioma. Añade `--create-label` si la etiqueta no existe.
 
-Actualiza `history.md` en `TESTS_DIR`: fecha, tiempos medidos, tareas creadas y lo descartado con su motivo. Termina con los enlaces.
+Actualiza `history.md` en `TESTS_DIR`: fecha, zonas miradas, tiempos medidos, tareas creadas y lo descartado con su motivo. Termina con los enlaces y di que, con la PR hecha, `/factory:tests check <PR>` compara el antes y el después.
+
+## Comprobar un cambio
+
+`check <PR o rama>`: ¿se ha perdido protección con este cambio de tests? Vale para cualquiera, venga o no de una auditoría. Prepárate como en el paso 1, con la misma regla de la cola.
+
+1. **Dos copias desechables**: el commit común con la rama principal (`git merge-base`) es el antes, y el último commit del cambio, el después. Trae la rama antes con `git fetch`. En una PR, `gh pr view <n> --json headRefOid,baseRefName` da el commit y la rama principal.
+2. **Las mismas roturas en las dos.** Muta el código que protegían los tests que han cambiado, con el método de `mutation.md`, la misma configuración y un informe por copia. Después:
+
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/mutation-report.mjs" compare <antes.json> <después.json>
+   ```
+
+   `lost` es lo que antes se detectaba y ahora no. Si el cambio toca también ese código, el script no puede comparar: repite a mano en las dos copias las roturas de lo que sigue igual, o las de `breaks.md` si las hay.
+3. **El tiempo**, con los mismos archivos, el mismo ordenador y nada más en marcha: `test-report.mjs` de cada copia.
+
+```
+## Antes y después: <PR o rama>
+
+<Se mantiene la protección | Se pierde: <qué, en palabras del producto>>
+
+| | Antes | Después |
+|---|---|---|
+| Tests | <n> | <n> |
+| Segundos | <n> | <n> |
+| Roturas detectadas | <n> de <n> | <n> de <n> |
+
+**Se pierde:** <cada una, si importa y qué test la devolvería, o quita la línea>
+**Ahora se detecta:** <o quita la línea>
+**Sin comprobar:** <lo que no se ha podido romper, o quita la línea>
+```
+
+Separa lo que se pierde de verdad de lo que da igual, y dilo. No comentes en la PR: se lo cuentas aquí al usuario. Apunta el resultado en `history.md` y borra las dos copias.
 
 ## Reglas
 
 - **No borres, cambies ni saltes ningún test del proyecto.** Aquí solo se propone.
+- **No pongas como objetivo un porcentaje**, ni de cobertura ni de mutaciones: se consigue escribiendo tests que no sirven.
+- **No añadas dependencias al proyecto.** Stryker se queda en la copia. Si quiere tenerlo, es otra tarea.
 - **No subas un límite de tiempo para callar un test inestable.** Di por qué falla.
 - **No toques el CI.** Si se puede ahorrar ahí, dilo y propón `/factory:init`.
 - **Si falla un registro, sigue** y dilo en una línea.

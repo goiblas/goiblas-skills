@@ -881,15 +881,20 @@ Necesita Playwright en el proyecto y que la app y su base de datos sean locales.
 
 ```text
 /factory:tests
+/factory:tests facturación
 /factory:tests los de navegador
+/factory:tests check 128
 ```
 
-Busca dónde se va el tiempo de los tests de un proyecto y qué se puede recortar: los lentos, los que repiten lo que ya comprueba otro y los que fallan sin motivo.
+Audita los tests de un proyecto para tener menos y proteger igual lo que importa: cuáles sobran, cuáles son frágiles, lentos o fallan sin motivo, y qué cosas importantes no protege nadie.
 
+- **Empieza por lo que importa:** dinero, permisos, datos, flujos principales y lo que más se ha roto según el historial. Sin decirle una parte, mira a fondo 3 zonas. La siguiente vez sigue por otras.
 - **Mide con lo que ya hay:** los checks apuntados en tu ordenador y los registros del CI. Lanza una suite solo si hace falta, y nunca con una cola en marcha.
-- **Demuestra que un test sobra:** rompe el código en una copia desechable y mira si otro se entera. Lo que solo detecta él es lo que se perdería, y te lo dice.
-- Antes de quitar propone acortar, bajarlo a un nivel más rápido o lanzarlo en otro momento.
-- Te enseña 7 como mucho. **Solo crea las tareas que elijas**, y no toca ningún test. Lo que descartas no te lo repite.
+- **Demuestra que un test sobra:** rompe el código en una copia desechable y mira si otro se entera. Con tests unitarios lo hace con [Stryker](https://stryker-mutator.io/), sin añadirlo a tu proyecto. Con los de navegador y base de datos, a mano.
+- **Propone** eliminar, combinar, simplificar, migrar de nivel o lanzar en otro momento, ordenado por lo que ahorra frente a lo que cuesta. El veredicto de cada archivo queda en un inventario fuera del repo.
+- Te enseña 7 propuestas y 3 huecos como mucho. **Solo crea las tareas que elijas**, y no toca ningún test. Lo que descartas no te lo repite.
+
+`check` compara el antes y el después de una PR o una rama que cambia tests: qué roturas del código se detectaban y ya no, y cuánto tarda cada versión.
 
 ### `/factory:next`
 
@@ -1137,7 +1142,7 @@ plugins/factory/
   skills/followup/SKILL.md          revisa algo cuando ya está en producción
   skills/retro/SKILL.md             revisa el flujo y propone cambios
   skills/audit/SKILL.md             revisa el producto y propone tareas
-  skills/tests/SKILL.md             busca tests lentos o repetidos y propone recortarlos
+  skills/tests/SKILL.md             audita los tests y propone cuáles recortar o añadir
   skills/next/SKILL.md              elige qué hacer ahora y lanza la cola
   skills/iterate/SKILL.md           reparte cambios pequeños a subagentes, de uno en uno
   workflows/plan-options.js         tres planes en paralelo y se elige uno
@@ -1160,6 +1165,7 @@ plugins/factory/
   scripts/apps.mjs                  para la app que ha dejado levantada una sesión
   scripts/checks.mjs                lanza un check y no lo repite con el mismo código
   scripts/test-report.mjs           dónde se va el tiempo de una suite
+  scripts/mutation-report.mjs       qué protege cada test y qué se pierde al quitarlo
   scripts/retro.mjs                 cuentas del retro y su programación
   scripts/hook.mjs                  apunta las interrupciones
   hooks/hooks.json                  cuándo se llama a ese script

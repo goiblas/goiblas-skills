@@ -51,6 +51,7 @@ Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta 
 - Las notificaciones del Mac salen de `scripts/lib/notify.mjs`: con `terminal-notifier`, y con `osascript` si falta o falla. El clic ejecuta un comando de shell, así que en él va solo el id de la terminal, nunca texto de una tarea.
 - Varias sesiones comparten la carpeta principal y la base de datos de eventos: lo que cambie algo en ellas usa `scripts/lib/lock.mjs`.
 - Los checks de un proyecto se lanzan con `scripts/checks.mjs`, que apunta con qué código han pasado. Sin CI, es lo que permite fusionar: no des por bueno uno que no conste. Su `run` no va en `allowed-tools`, porque ejecuta cualquier comando.
+- `/factory:tests` usa para juzgar los tests el mismo criterio que `builder` para los nuevos: lo lee de `agents/builder.md`, no lo copia. `scripts/mutation-report.mjs` rechaza un informe hecho sin `disableBail`: con uno así, casi todos los tests parecerían repetidos.
 - En `factory`, solo se fusiona con `scripts/review.mjs`. El criterio está en la skill. Lo que nunca se puede saltar está en `scripts/lib/decision.mjs`, con tests.
 
 ## `factory` en Codex
