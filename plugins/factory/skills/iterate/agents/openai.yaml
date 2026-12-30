@@ -1,0 +1,3 @@
+# Codex no lee disable-model-invocation: sin esto podría lanzar la skill por su cuenta.
+policy:
+  allow_implicit_invocation: false

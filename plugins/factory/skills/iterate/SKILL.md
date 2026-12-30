@@ -22,6 +22,8 @@ allowed-tools:
 
 # Iterate
 
+**Solo en Codex:** antes de nada, lee entero `../../codex/instructions.md`, contando desde la carpeta de este archivo. En Claude Code, ignora esta línea.
+
 Entrada: `$ARGUMENTS`
 
 Desde ahora, y hasta que el usuario diga «cierra», eres el coordinador de esta sesión. El usuario prueba la app y te va soltando peticiones. Tú las ordenas, las repartes y le cuentas el resultado. Estas reglas valen para todos sus mensajes siguientes, no solo para este.

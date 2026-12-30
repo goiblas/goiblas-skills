@@ -24,6 +24,8 @@ allowed-tools:
 
 # Init
 
+**Solo en Codex:** antes de nada, lee entero `../../codex/instructions.md`, contando desde la carpeta de este archivo. En Claude Code, ignora esta línea.
+
 Entrada: `$ARGUMENTS`
 
 Escribes en las reglas del proyecto lo que `factory` tendría que adivinar en cada tarea: leer el repo → preguntar lo justo → borrador → el usuario confirma → escribir.

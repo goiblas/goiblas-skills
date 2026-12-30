@@ -62,6 +62,8 @@ allowed-tools:
 
 # Implement
 
+**Solo en Codex:** antes de nada, lee entero `../../codex/instructions.md`, contando desde la carpeta de este archivo. En Claude Code, ignora esta línea.
+
 Entrada: `$ARGUMENTS`
 
 Llevas una tarea hasta una rama lista para revisar: preparar → elegir camino → planificar → construir y comprobar → PR → revisión a fondo.

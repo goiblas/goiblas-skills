@@ -1,0 +1,8 @@
+{
+  "description": "Apunta en la base de datos local cuándo una ejecución de factory se para a pedir un permiso.",
+  "hooks": {
+    "PermissionRequest": [
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs\" permission", "async": true, "timeout": 20 }] }
+    ]
+  }
+}

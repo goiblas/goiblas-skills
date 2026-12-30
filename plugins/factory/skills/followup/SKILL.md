@@ -20,6 +20,8 @@ allowed-tools:
 
 # Followup
 
+**Solo en Codex:** antes de nada, lee entero `../../codex/instructions.md`, contando desde la carpeta de este archivo. En Claude Code, ignora esta línea.
+
 Entrada: `$ARGUMENTS`
 
 - **Nada o `list`** → `node "${CLAUDE_PLUGIN_ROOT}/scripts/followup.mjs" list` y enséñalo en una tabla corta.

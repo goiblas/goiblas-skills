@@ -23,6 +23,8 @@ allowed-tools:
 
 # Retro
 
+**Solo en Codex:** antes de nada, lee entero `../../codex/instructions.md`, contando desde la carpeta de este archivo. En Claude Code, ignora esta línea.
+
 Entrada: `$ARGUMENTS`
 
 El objetivo es **mejorar el flujo**, no hacer un informe. Un retro que dice "todavía no lo sé, no cambies nada" es un buen retro. Uno que inventa una tendencia estropea lo que funcionaba.
@@ -41,7 +43,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/retro.mjs" report --weeks 1 --before 4
 
 `collect` pregunta a GitHub qué ha sido de las PR: fusionadas, cerradas o revertidas. `report` da los números de este periodo (`current`) y de las semanas anteriores (`before`).
 
-**Dinero.** Si `pricesFrom` es `null` o tiene más de un mes, busca los precios oficiales de los modelos que salen en los datos en la página de precios de Anthropic y guárdalos con `retro.mjs prices`, en dólares por millón de tokens: `input`, `output`, `cacheRead`, `cacheWrite` (5 minutos) y `cacheWrite1h` (una hora). Si un modelo tiene varios tramos, el más bajo. Repite el `report`. Si no los encuentras, usa tokens. Con una suscripción es un equivalente, no una factura: dilo una vez. Sirve para comparar semanas, no como importe exacto: no incluye lo que Claude escribe después del último registro de cada fase.
+**Dinero.** Si `pricesFrom` es `null` o tiene más de un mes, busca los precios oficiales de los modelos que salen en los datos en la página de precios de quien los hace (Anthropic, OpenAI) y guárdalos con `retro.mjs prices`, en dólares por millón de tokens: `input`, `output`, `cacheRead`, `cacheWrite` (5 minutos) y `cacheWrite1h` (una hora). Si un modelo tiene varios tramos, el más bajo. Repite el `report`. Si no los encuentras, usa tokens. Con una suscripción es un equivalente, no una factura: dilo una vez. Sirve para comparar semanas, no como importe exacto: no incluye lo que Claude escribe después del último registro de cada fase.
 
 ## 2. Leer los números
 

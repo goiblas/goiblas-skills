@@ -11,7 +11,7 @@ import { validateEvent } from "../scripts/lib/catalog.mjs";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const skills = readdirSync(join(root, "skills"));
 const files = skills.flatMap((skill) =>
-  readdirSync(join(root, "skills", skill)).map((file) => ({
+  readdirSync(join(root, "skills", skill), { withFileTypes: true }).filter((entry) => entry.isFile()).map(({ name: file }) => ({
     skill,
     name: `${skill}/${file}`,
     text: readFileSync(join(root, "skills", skill, file), "utf8"),
