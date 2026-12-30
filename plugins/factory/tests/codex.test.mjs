@@ -1,5 +1,5 @@
 // Factory inside Codex: what it needs to be loaded, its agents and workflows, and its sessions.
-// With a made-up `codex` and rollouts with the shape that version 0.180.0 writes.
+// With a made-up `codex` and rollouts with the shape that versions 0.149.1 and 0.180.0 write.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -23,11 +23,9 @@ const at = (minutes) => new Date(START + minutes * 60_000).toISOString();
 const lines = {
   meta: (minute) => ({ timestamp: at(minute), type: "session_meta", payload: { cli_version: "0.180.0" } }),
   turn: (minute, reviewer = "auto_review") => ({ timestamp: at(minute), type: "turn_context", payload: { model: "gpt-x", effort: "high", approvals_reviewer: reviewer } }),
-  user: (minute, text, kind = "user.text") => ({
-    timestamp: at(minute),
-    type: "response_item",
-    payload: { type: "message", role: "user", content: [{ type: "input_text", text }], internal_chat_message_metadata_passthrough: { content_item_kinds: [kind] } },
-  }),
+  user: (minute, text) => ({ timestamp: at(minute), type: "event_msg", payload: { type: "item_completed", item: { type: "UserMessage", content: [{ type: "text", text }] } } }),
+  added: (minute, text) => ({ timestamp: at(minute), type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text }] } }),
+  count: (minute, total, last) => ({ timestamp: at(minute), type: "event_msg", payload: { type: "token_count", info: last && { total_token_usage: { total_tokens: total }, last_token_usage: last } } }),
   call: (minute, name, call_id) => ({ timestamp: at(minute), type: "response_item", payload: { type: "function_call", name, call_id } }),
   output: (minute, call_id) => ({ timestamp: at(minute), type: "response_item", payload: { type: "function_call_output", call_id } }),
   tokens: (minute, id, input, cached, output) => ({
@@ -147,11 +145,13 @@ test("an agent runs with its instructions and the model of the session, and can 
   answer({ Reviewer: "todo bien", default: "sigo" });
   const first = run(["codex.mjs", "agent", "reviewer", "--cwd", root, "--model", "sonnet"], { input: "MODE: full", more: { FACTORY_LAUNCH: "l1" } });
   assert.equal(first.status, 0, first.stderr);
-  assert.match(first.stdout, /^Agente agent-1 en marcha/);
+  assert.match(first.stdout, /\nAgente agent-1 en marcha/);
   assert.match(first.stdout, /\ntodo bien\n$/);
   const [{ args, prompt, launch }] = calls();
   assert.equal(args[args.indexOf("-m") + 1], "gpt-x", "a model of Claude does not exist there");
   assert.ok(args.includes("model_reasoning_effort=high") && args.includes("--approve-for-me"));
+  assert.equal(args[0], "exec", "a -c after it hides the ones before");
+  assert.ok(args.some((arg) => arg.startsWith("projects={") && arg.includes("trusted")), "or the configuration of the user would change");
   assert.match(prompt, /^# Reviewer[\s\S]*MODE: full$/);
   assert.equal(launch, undefined, "an agent is not the session of the task");
 
@@ -172,12 +172,16 @@ test("a workflow runs outside Claude Code, and goes on where it was cut", () => 
   const result = () => JSON.parse(readFileSync(join(home, "build.result.json"), "utf8"));
 
   answer({ Builder: built, Reviewer: "FAIL" });
-  assert.equal(run(["codex.mjs", "workflow", "build", "--file", file]).status, 0);
+  const cut = run(["codex.mjs", "workflow", "build", "--file", file]);
+  assert.deepEqual([cut.status, /No ha terminado: Un revisor/.test(cut.stderr)], [3, true]);
+  assert.match(cut.stdout, /^AVISO: esta sesión no ha registrado su inicio/);
+  run(["event.mjs", "record", "implement.started", "--session", "main"]);
   assert.equal(result().stop, "blocked", "an agent that fails is not a clean review");
 
   answer({ Builder: "FAIL", Reviewer: { findings: [], criteria: [], doubts: [] } });
   const again = run(["codex.mjs", "workflow", "build", "--file", file, "--resume"]);
   assert.equal(again.status, 0, again.stderr);
+  assert.equal(again.stdout.includes("AVISO"), false);
   assert.deepEqual([result().stop, result().checks], ["clean", [{ name: "lint", result: "pass", attempts: 1 }]]);
   assert.equal(calls().filter(({ prompt }) => prompt.startsWith("# Builder")).length, 1, "what was built is not built again");
   assert.match(run(["codex.mjs", "workflow", "../x", "--file", file]).stderr, /no workflow/);
@@ -192,7 +196,7 @@ test("the spending and the waiting of a session come from its rollout, with its 
     lines.meta(0),
     lines.turn(0),
     lines.user(0, "$factory:implement 1"),
-    lines.user(0, "<skill>", "skill"),
+    lines.added(20, "<skill>"),
     lines.tokens(5, "r1", 1000, 400, 50),
     lines.tokens(5, "r1", 1000, 400, 50),
     lines.end(10),
@@ -214,6 +218,16 @@ test("the spending and the waiting of a session come from its rollout, with its 
   rollout("main", lines.call(1, "request_user_input", "q"));
   assert.equal(ask('u.isAsking("main")'), true);
   assert.equal(ask('u.readSession("nobody", new Date().toISOString())'), null);
+});
+
+test("the tokens of the versions that do not write one record per response", () => {
+  const { home, rollout, ask } = setup();
+  mkdirSync(join(home, "data/codex/agents"), { recursive: true });
+  writeFileSync(join(home, "data/codex/agents/main"), '{"agent":"a1","kind":"factory:builder"}\n');
+  const last = { input_tokens: 100, cached_input_tokens: 40, output_tokens: 10 };
+  rollout("main", lines.meta(0), lines.turn(0), lines.user(1, "hola"), lines.count(1, 0, null), lines.count(1, 110, last), lines.count(2, 110, last), lines.count(3, 220, last));
+  rollout("a1", lines.meta(2), lines.turn(2), lines.count(3, 220, last));
+  assert.deepEqual(ask(`u.readSession("main", "${at(1)}").usage`), { "gpt-x": { responses: 3, input: 180, output: 30, cacheRead: 120, cacheWrite: 0, cacheWrite1h: 0 } });
 });
 
 test("a turn that breaks off is recorded once, and a permission only if the user has to answer", () => {
@@ -239,6 +253,7 @@ test("knows which program runs a session, and how to open another", () => {
     delete process.env.CLAUDECODE;
     process.env.CODEX_THREAD_ID = "t1";
     process.env.FACTORY_HOME = "/data";
+    process.env.PATH = "/nowhere"; // no codex to ask for its flags
     assert.deepEqual([harnessOf("t1"), harnessOf("other"), harnessOf()], ["codex", "claude", "codex"]);
     process.env.CLAUDECODE = "1";
     assert.equal(harnessOf(), "claude");
@@ -246,11 +261,11 @@ test("knows which program runs a session, and how to open another", () => {
     assert.equal(harnessOf("t1"), "claude");
     assert.equal(
       codexCommand("$factory:implement 1", { model: "gpt-x", env: { FACTORY_LAUNCH: "l1" } }),
-      "FACTORY_LAUNCH='l1' codex --no-daemon --approve-for-me --add-dir /data -c sandbox_workspace_write.network_access=true -c check_for_update_on_startup=false -m gpt-x '$factory:implement 1'",
+      "FACTORY_LAUNCH='l1' codex --approve-for-me --add-dir /data -c sandbox_workspace_write.network_access=true -c check_for_update_on_startup=false -m gpt-x '$factory:implement 1'",
     );
     assert.match(codexCommand("x", { permissionMode: "manual" }), /--sandbox workspace-write --ask-for-approval on-request/);
   } finally {
-    for (const key of ["CLAUDECODE", "CODEX_THREAD_ID", "FACTORY_HOME"]) {
+    for (const key of ["CLAUDECODE", "CODEX_THREAD_ID", "FACTORY_HOME", "PATH"]) {
       if (before[key] === undefined) delete process.env[key];
       else process.env[key] = before[key];
     }

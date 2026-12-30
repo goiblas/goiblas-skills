@@ -2,7 +2,7 @@
 // with the instructions of agents/<type>.md in front of its task.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -36,6 +36,12 @@ export function strictSchema(schema) {
   });
   return { ...schema, properties: Object.fromEntries(properties), required: Object.keys(schema.properties), additionalProperties: false };
 }
+
+/**
+ * Without this, --approve-for-me writes the folder as trusted in the configuration of the user, once
+ * per worktree. Said in the call, it is only for the agent, which works for a session they already let in there.
+ */
+const trust = (cwd) => ["-c", `projects={${JSON.stringify(realpathSync(cwd))}={trust_level="trusted"}}`];
 
 /** The answer as the schema of the plugin wants it: what was optional and came as null is not there. */
 export function withoutNulls(value) {
@@ -82,7 +88,8 @@ export async function runAgent({ type = null, prompt, cwd, model, effort, schema
 
     // The variable is of the session, and an agent is another one.
     const { FACTORY_LAUNCH: _, ...env } = process.env;
-    const args = [...sandboxFlags("auto"), "-C", cwd, "exec", ...(resume ? ["resume", ...flags, resume, "-"] : [...flags, "-"])];
+    // All of them after `exec`: a -c there makes Codex forget the ones before it.
+    const args = ["exec", ...sandboxFlags("auto"), ...trust(cwd), ...flags, ...(resume ? ["resume", resume] : []), "-"];
     const child = spawn("codex", args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
     running.add(child);
     const ended = new Promise((done, fail) => child.on("error", fail).on("close", done));

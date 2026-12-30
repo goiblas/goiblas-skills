@@ -12,7 +12,8 @@
 // With --resume, the agents that had already answered are not run again.
 // watch waits outside for the user's answer in the PR and then writes in this session of Herdr.
 //
-// Exit codes: 0 done, 1 error, 2 watch: not inside the app of Herdr, so nothing waits.
+// Exit codes: 0 done, 1 error, 2 watch: not inside the app of Herdr, so nothing waits,
+// 3 workflow: it ran, but it has nothing to go on with. The reason is in its result.
 
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -23,6 +24,7 @@ import { fileURLToPath } from "node:url";
 
 import { runAgent } from "./lib/codex-agent.mjs";
 import { sendToPane } from "./lib/herdr.mjs";
+import { openRun, openStore } from "./lib/store.mjs";
 
 const AsyncFunction = (async () => {}).constructor;
 const self = fileURLToPath(import.meta.url);
@@ -66,7 +68,17 @@ async function runWorkflow(name, file, resuming) {
   const run = new AsyncFunction("args", "agent", "parallel", "phase", "log", source);
   const result = await run(args, agent, parallel, (title) => console.log(title), console.log);
   writeFileSync(`${base}.result.json`, `${JSON.stringify(result, null, 2)}\n`);
-  return `${base}.result.json`;
+  return { result, path: `${base}.result.json` };
+}
+
+/** Codex tends to skip what does not change the code. Told here, where it cannot be missed, it does it. */
+async function warnIfUnrecorded() {
+  try {
+    if (openRun(await openStore(), process.env.CODEX_THREAD_ID)) return;
+    console.log("AVISO: esta sesión no ha registrado su inicio. Hazlo en cuanto acabe este comando, con el `event.mjs record …started` de la skill, y no te saltes los demás registros.");
+  } catch {
+    // an event never stops the work
+  }
 }
 
 /** The wait itself, already outside the session. */
@@ -102,6 +114,7 @@ try {
 
   if (command === "agent") {
     if (!name) throw new Error("which agent?");
+    if (name !== "general") await warnIfUnrecorded();
     const { answer } = await runAgent({
       type: name === "general" ? null : name,
       prompt: readFileSync(values.file ? need("file") : 0, "utf8"),
@@ -113,7 +126,13 @@ try {
     });
     console.log(`\n${answer}`);
   } else if (command === "workflow") {
-    console.log(`Resultado en ${await runWorkflow(name, need("file"), Boolean(values.resume))}`);
+    await warnIfUnrecorded();
+    const { result, path } = await runWorkflow(name, need("file"), Boolean(values.resume));
+    console.log(`Resultado en ${path}`);
+    if (result.stop === "blocked" || result.plan === null) {
+      console.error(`No ha terminado: ${result.reason}`);
+      process.exitCode = 3;
+    }
   } else if (command === "watch") {
     const file = need("file");
     if (name === "wait") {

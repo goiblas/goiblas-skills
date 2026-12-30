@@ -247,6 +247,7 @@ function setup() {
     readFileSync(join(bin, "hc"), "utf8") + '\nif (args[0] === "send" && world.refuses) { console.error("t1 is blocked"); process.exit(9); }',
   );
   fake("terminal-notifier", "");
+  fake("codex", 'console.log("--no-daemon")');
   const env = { ...process.env, HOME: home, PATH: bin + delimiter + process.env.PATH, FACTORY_HOME: join(home, "data"), CLAUDE_CONFIG_DIR: join(home, "claude"), NODE_NO_WARNINGS: "1", HC_TERMINAL_ID: "t-main", FACTORY_POLL_MS: "50", FACTORY_WATCH_MS: "200", FACTORY_PUSH_SECONDS: "0", CODEX_THREAD_ID: "" };
   const run = (script, args, text = "") => spawnSync(process.execPath, [join(scripts, script), ...args], { encoding: "utf8", input: text, env });
   const log = (name) => (existsSync(join(home, `${name}.log`)) ? readFileSync(join(home, `${name}.log`), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);

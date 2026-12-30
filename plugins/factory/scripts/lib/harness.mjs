@@ -1,6 +1,8 @@
 // Which program runs a session: Claude Code or Codex. The flow is the same in both. What changes
 // is how a session is launched, and that lives here.
 
+import { spawnSync } from "node:child_process";
+
 import { dataDir } from "./paths.mjs";
 
 /**
@@ -27,10 +29,16 @@ export const sandboxFlags = (permissionMode) => [
   "sandbox_workspace_write.network_access=true",
 ];
 
+/** The daemon would not pass the variables on. Older versions neither use it nor know the flag. */
+function noDaemon() {
+  const { stdout } = spawnSync("codex", ["--help"], { encoding: "utf8", timeout: 20_000 });
+  return stdout?.includes("--no-daemon") ? ["--no-daemon"] : [];
+}
+
 /** The shell command that opens Codex with a skill. Never put the text of a task in it. */
 export function codexCommand(prompt, { permissionMode = "auto", model, effort, env = {} } = {}) {
   const flags = [
-    "--no-daemon", // the daemon would not pass the variables on
+    ...noDaemon(),
     ...sandboxFlags(permissionMode),
     "-c",
     "check_for_update_on_startup=false", // its question would hold the session

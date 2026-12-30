@@ -62,7 +62,7 @@ Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta 
 - Codex elige el id de sus sesiones. La cola le pasa uno suyo en `FACTORY_LAUNCH`, y el primer evento de la sesión los une (`scripts/lib/codex-sessions.mjs`).
 - Los agentes se lanzan con `scripts/codex.mjs`, no con los de Codex: así constan sus tokens y sus procesos.
 - Un workflow solo puede usar `args`, `agent`, `parallel`, `phase` y `log`, que es lo que `scripts/codex.mjs` le da.
-- La forma de los archivos de sesión está comprobada con Codex 0.180.0.
+- La forma de los archivos de sesión está comprobada con Codex 0.149.1 y 0.180.0. Lo que solo tenga una de las dos necesita alternativa.
 
 ## Workflows
 

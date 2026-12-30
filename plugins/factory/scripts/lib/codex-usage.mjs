@@ -59,11 +59,10 @@ function parse(path) {
 
 const entriesOf = (session) => (isCodexSession(session) ? parse(rolloutPath(session)) : []);
 
-const textOf = (entry) => (entry.content ?? []).map((part) => part.text ?? "").join("\n");
+const textOf = (entry) => (entry.item.content ?? []).map((part) => part.text ?? "").join("\n");
 
 /** What someone wrote, and not the skills or the context that Codex adds as if the user had. */
-const isWritten = (entry) =>
-  entry.type === "message" && entry.role === "user" && Boolean(entry.internal_chat_message_metadata_passthrough?.content_item_kinds?.includes("user.text"));
+const isWritten = (entry) => entry.type === "item_completed" && entry.item?.type === "UserMessage";
 
 const isPerson = (entry) => isWritten(entry) && !isNudgeText(textOf(entry));
 
@@ -113,10 +112,27 @@ export function failuresOf(session) {
   });
 }
 
-function sumUsage(entries) {
+/** [{ at, model, usage }], one per response. It needs the whole session: the model and the total come from before. Versions before `token_usage_record` only leave `token_count`. */
+function responsesOf(entries) {
+  const records = entries.filter((entry) => entry.type === "token_usage_record");
+  if (records.length > 0) return [...new Map(records.map((entry) => [entry.response_id, entry])).values()];
+  const responses = [];
+  let model = null;
+  let total = null;
+  for (const entry of entries) {
+    if (entry.type === "turn_context") model = entry.model;
+    if (entry.type !== "token_count" || !entry.info?.last_token_usage) continue;
+    // It is written again, with the same total, when only the limits change.
+    const now = entry.info.total_token_usage?.total_tokens;
+    if (now !== total) responses.push({ at: entry.at, model: model ?? "unknown", usage: entry.info.last_token_usage });
+    total = now;
+  }
+  return responses;
+}
+
+function sumUsage(responses) {
   const byModel = {};
-  const responses = new Map(entries.filter((entry) => entry.type === "token_usage_record").map((entry) => [entry.response_id, entry]));
-  for (const { model, usage } of responses.values()) {
+  for (const { model, usage } of responses) {
     const total = (byModel[model] ??= { responses: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
     const cached = usage.cached_input_tokens ?? 0;
     const written = usage.cache_write_input_tokens ?? 0;
@@ -156,20 +172,21 @@ export function readSession(session, since, previous) {
     const after = (entries) => entries.filter(({ at }) => at >= from);
     const main = after(all);
     const agents = agentsOf(session)
-      .map(({ agent, kind }) => ({ agent, kind, entries: after(entriesOf(agent)) }))
+      .map((known) => ({ ...known, all: entriesOf(known.agent) }))
+      .map(({ agent, kind, all: own }) => ({ agent, kind, entries: after(own), responses: after(responsesOf(own)) }))
       .filter(({ entries }) => entries.length > 0);
     if (main.length === 0 && agents.length === 0) return null;
     const version = all.find((entry) => entry.type === "session_meta")?.cli_version;
     return {
       startedAt: from,
-      usage: sumUsage([...main, ...agents.flatMap(({ entries }) => entries)]),
+      usage: sumUsage([...after(responsesOf(all)), ...agents.flatMap(({ responses }) => responses)]),
       waitingMs: main.length > 0 ? sumWaiting(main) : null,
       version: version ? `codex ${version}` : null,
       effort: settingsOf(session).effort ?? null,
-      agents: agents.map(({ agent, kind, entries }) => ({
+      agents: agents.map(({ agent, kind, entries, responses }) => ({
         agent,
         kind,
-        usage: sumUsage(entries),
+        usage: sumUsage(responses),
         startedAt: new Date(entries[0].at).toISOString(),
         durationMs: entries.at(-1).at - entries[0].at,
       })),

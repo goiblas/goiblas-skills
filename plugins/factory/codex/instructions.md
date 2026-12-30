@@ -2,6 +2,17 @@
 
 Las skills de este plugin están escritas para Claude Code. En Codex valen igual, con estas equivalencias. Mandan sobre lo que diga la skill cuando nombre una herramienta que no tienes. Todo lo demás, sobre todo cuándo pedir permiso, se cumple tal cual.
 
+## No te saltes pasos
+
+Cada bloque de comandos de la skill es un paso obligatorio, también con una tarea pequeña, sin GitHub o sin issue. Los que no cambian el código son los que más se olvidan:
+
+- **Los registros de `event.mjs`.** El de inicio va antes de tocar nada. Sin él no se mide la tarea, y la cola cree que no ha arrancado.
+- **La rama.** Nunca hagas commits en la rama por defecto, salvo que el usuario lo pida con esas palabras.
+- **Los checks envueltos** con `checks.mjs run`, y `run.json` con `implement.mjs finish`.
+- **Todos los agentes** que pida el camino, `plan-checker` incluido.
+
+Antes de empezar, apunta en tu lista de pasos cada fase y cada registro. No termines con uno sin hacer: si no se puede, di cuál y por qué. Si un registro falla, sigue.
+
 ## Variables
 
 En Codex llegan sin sustituir. Cámbialas tú en cada comando:
@@ -55,7 +66,7 @@ Escribe su entrada en un JSON, en `RUN_DIR`, y lánzalo:
 node "<plugin>/scripts/codex.mjs" workflow <build|plan-options> --file "<RUN_DIR>/build.json"
 ```
 
-Es la misma entrada que pide la skill, con los mismos límites de rondas. Puede tardar horas. Al acabar dice en qué archivo está el resultado: léelo de ahí. Si se corta, repite el comando con `--resume`: los agentes que ya habían contestado no se repiten.
+Es la misma entrada que pide la skill, con los mismos límites de rondas. Puede tardar horas. Al acabar dice en qué archivo está el resultado: léelo de ahí. Si se corta, repite el comando con `--resume`: los agentes que ya habían contestado no se repiten. El código 3 es que ha acabado sin poder seguir: el motivo está en el resultado.
 
 ## Sandbox
 

@@ -55,6 +55,7 @@ function setup() {
   fake("herdr-app", `if (process.env.HERDR_CLOSED) process.exit(1); console.log('{"space":"s9","tab":"b9","terminal":"t9"}');`);
   fake("launchctl", "");
   fake("terminal-notifier", "");
+  fake("codex", 'console.log("--no-daemon")');
   writeFileSync(join(home, "review.json"), JSON.stringify(review));
 
   const { HERDR_ENV: _, HC_TERMINAL_ID: __, CODEX_THREAD_ID: ___, ...inherited } = process.env;
