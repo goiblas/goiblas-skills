@@ -19,6 +19,7 @@ import { parseArgs } from "node:util";
 
 import { CLOSING } from "./lib/catalog.mjs";
 import { gh } from "./lib/gh.mjs";
+import { harnessOf } from "./lib/harness.mjs";
 import { buildRuns, costOf, measure, split, TOKEN_KINDS, trialOf } from "./lib/metrics.mjs";
 import { pricesPath, readPrices } from "./lib/prices.mjs";
 import { removeSchedule, saveSchedule } from "./lib/schedule.mjs";
@@ -150,7 +151,7 @@ try {
       process.exitCode = 2;
     } else {
       if (!values.cwd) throw new Error("--cwd is required");
-      saveSchedule({ day: values.day, time: values.time, cwd: resolve(values.cwd) });
+      saveSchedule({ day: values.day, time: values.time, cwd: resolve(values.cwd), harness: harnessOf() });
       console.log(`Every ${values.day} at ${values.time}`);
     }
   } else if (command === "unschedule") {

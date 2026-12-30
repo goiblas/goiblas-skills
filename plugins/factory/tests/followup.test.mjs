@@ -57,7 +57,7 @@ function setup() {
   fake("terminal-notifier", "");
   writeFileSync(join(home, "review.json"), JSON.stringify(review));
 
-  const { HERDR_ENV: _, HC_TERMINAL_ID: __, ...inherited } = process.env;
+  const { HERDR_ENV: _, HC_TERMINAL_ID: __, CODEX_THREAD_ID: ___, ...inherited } = process.env;
   const run = (args, { env = {}, input = "" } = {}) =>
     spawnSync(process.execPath, [script, ...args], {
       encoding: "utf8",
@@ -133,6 +133,23 @@ test("opens Claude in the main folder with only the id in the command", () => {
   const { folder, argv, focus } = JSON.parse(calls[0][2]);
   assert.deepEqual([folder, focus], [home, false]);
   assert.deepEqual(argv, ["sh", "-c", `claude --permission-mode auto '/factory:followup ${ID}'`]);
+});
+
+test("what was queued or scheduled from Codex opens in Codex", () => {
+  const { run, add, github, log, saved, age, home } = setup();
+  run(["install"]);
+  add();
+  age({ harness: "codex" });
+  github({ deployments: [production(1, "abc", 40)], statuses: { 1: success(30) } });
+  writeFileSync(join(home, "data", "schedule.json"), JSON.stringify({ day: "sunday", time: "09:30", cwd: home, harness: "codex", lastRun: ago(8 * 24 * 60) }));
+  run(["tick"]);
+  assert.equal(saved().state, "opened");
+  const commands = log("herdr-app").map((call) => JSON.parse(call[2]).argv.at(-1));
+  assert.equal(commands.length, 2);
+  assert.match(commands[0], new RegExp(`^codex --no-daemon --approve-for-me .* '\\$factory:followup ${ID}'$`));
+  assert.match(commands[1], / '\$factory:retro'$/);
+  run(["tick"]);
+  assert.equal(log("herdr-app").length, 2, "and only once");
 });
 
 test("a later deployment that carries the commit counts, a preview or an older one does not", () => {

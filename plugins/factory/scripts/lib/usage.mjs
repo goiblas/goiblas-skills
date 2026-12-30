@@ -3,10 +3,16 @@
 //
 // Read from Claude Code's transcripts, whose format is internal and can change in any release.
 // What cannot be read is null, never zero: "unknown" must not look like "free".
+//
+// The sessions of Codex are read in codex-usage.mjs. Which one it is, its files say.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { homedir, uptime } from "node:os";
+import { homedir } from "node:os";
 import { basename, join } from "node:path";
+
+import * as codex from "./codex-usage.mjs";
+import { isNudgeText } from "./nudge.mjs";
+import { lengthOf, restartSpans } from "./time-spans.mjs";
 
 const ASKS_THE_USER = ["AskUserQuestion", "ExitPlanMode"];
 
@@ -34,6 +40,7 @@ function transcriptFiles(session) {
  * What others write to it does not count: a message nobody answers is not work. The date of the file is not enough: Claude Code also touches it in a stopped session.
  */
 export function lastActivity(session) {
+  if (codex.isCodexSession(session)) return codex.lastActivity(session);
   const files = transcriptFiles(session).map(({ path }) => ({ path, touched: statSync(path).mtimeMs }));
   let last = null;
   for (const { path, touched } of files.sort((a, b) => b.touched - a.touched)) {
@@ -91,13 +98,7 @@ const parts = (entry) => (Array.isArray(entry.message?.content) ? entry.message.
 
 const textOf = (entry) => (typeof entry.message?.content === "string" ? entry.message.content : (parts(entry)[0]?.text ?? ""));
 
-const NUDGE = "Aviso automático de la cola de factory";
-
-/** What the queue writes in a session that has gone quiet. One line, so it is pasted as it is. */
-export const nudgeText = (minutes) =>
-  `${NUDGE}, no lo escribe el usuario: llevas ${minutes} minutos sin avanzar. Mira si ya ha terminado lo que esperabas (agentes, tests o comandos en segundo plano), recoge su resultado y sigue con la tarea. Si algo se ha quedado colgado, páralo y vuelve a lanzarlo. Si aún está trabajando de verdad, espera. Este aviso no contesta ninguna pregunta ni aprueba nada: si te falta una decisión del usuario, no la tomes por él; déjala escrita y termina.`;
-
-const isNudge = (entry) => entry.type === "user" && textOf(entry).includes(NUDGE);
+const isNudge = (entry) => entry.type === "user" && isNudgeText(textOf(entry));
 
 const NOT_A_PERSON = /^(<task-notification>|<(agent|teammate|cross-session)-message|Another Claude session)/;
 
@@ -114,6 +115,7 @@ function isPerson(entry) {
 
 /** Whether Claude is waiting right now for the answer to a question or to a plan. */
 export function isAsking(session) {
+  if (codex.isCodexSession(session)) return codex.isAsking(session);
   const main = transcriptFiles(session).find((file) => file.agent === null);
   if (!main) return false;
   const entries = readEntries(main.path);
@@ -127,19 +129,6 @@ export function isAsking(session) {
 
 // What the review leaves in the background until the user answers in the PR.
 const WAITS_FOR_THE_USER = /review\.mjs["']?\s+watch\b/;
-
-const bootedAt = () => Number(process.env.FACTORY_BOOTED_AT ?? Date.now() - uptime() * 1000);
-
-/** Joins the spans that overlap, so no minute counts twice. */
-function lengthOf(spans) {
-  let total = 0;
-  let end = -Infinity;
-  for (const [from, to] of spans.toSorted((a, b) => a[0] - b[0])) {
-    total += Math.max(0, to - Math.max(from, end));
-    end = Math.max(end, to);
-  }
-  return total;
-}
 
 /**
  * Time in which nothing moved until the user did something: from the end of a turn, or a question,
@@ -176,13 +165,7 @@ function sumWaiting(main, agents) {
     }
   }
 
-  const boot = bootedAt();
-  const times = [...main.map((entry) => Date.parse(entry.timestamp)), ...agentTimes];
-  const before = times.filter((time) => time < boot);
-  const after = times.filter((time) => time >= boot);
-  if (before.length > 0 && after.length > 0) {
-    spans.push([before.reduce((a, b) => Math.max(a, b)), after.reduce((a, b) => Math.min(a, b))]);
-  }
+  spans.push(...restartSpans([...main.map((entry) => Date.parse(entry.timestamp)), ...agentTimes]));
   return lengthOf(spans);
 }
 
@@ -197,13 +180,13 @@ function agentKind(path) {
 const cache = new Map(); // several events are often recorded at once, and transcripts are big
 
 /**
- * { usage, waitingMs, version, agents, startedAt }, or null when there is nothing to read.
+ * { usage, waitingMs, version, agents, startedAt }, and `effort` in Codex, or null when there is nothing to read.
  * It counts from the message that led to `since`, because loading the skill also costs, but
  * never from before `previous`: that belongs to the run the session had before.
  */
 export function readSession(session, since, previous = null) {
   const key = `${session} ${since} ${previous}`;
-  if (!cache.has(key)) cache.set(key, read(session, since, previous));
+  if (!cache.has(key)) cache.set(key, codex.isCodexSession(session) ? codex.readSession(session, since, previous) : read(session, since, previous));
   return cache.get(key);
 }
 

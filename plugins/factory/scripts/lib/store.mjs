@@ -5,6 +5,8 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { AGENTS_AFTER, CLOSING, MODES, ROUTES, validateEvent } from "./catalog.mjs";
+import { linkLaunch } from "./codex-sessions.mjs";
+import { failuresOf } from "./codex-usage.mjs";
 import { flowVersion } from "./flow-version.mjs";
 import { panelFromEvent } from "./panel.mjs";
 import { dataDir } from "./paths.mjs";
@@ -74,12 +76,13 @@ export function openRun(db, session) {
  * running totals, so never add them up. They keep the project, task, route and mode of the run
  * unless they bring their own.
  */
-export function recordEvent(db, { type, session, project = null, task = null, route = null, mode = null, data = {} }) {
+export function recordEvent(db, { type, session, project = null, task = null, route = null, mode = null, data = {}, now = new Date() }) {
   if (!session) throw new Error("session is required");
   const event = validateEvent(type, data);
   if (route !== null && !ROUTES.includes(route)) throw new Error(`Unknown route "${route}". Known: ${ROUTES.join(", ")}`);
   if (mode !== null && !MODES.includes(mode)) throw new Error(`Unknown mode "${mode}". Known: ${MODES.join(", ")}`);
-  const now = new Date();
+  linkLaunch(session);
+  if (type !== "run.interrupted") noteFailures(db, session);
   // Without a phase of its own, it is about whatever the session is doing.
   const phase = event.phase ?? openRun(db, session)?.phase ?? "none";
 
@@ -122,11 +125,27 @@ export function recordEvent(db, { type, session, project = null, task = null, ro
     data: JSON.stringify(data),
     waiting_ms: run ? (spent?.waitingMs ?? null) : null,
     claude_version: spent?.version ?? latest("claude_version") ?? null,
-    effort: process.env.CLAUDE_EFFORT || null,
+    effort: spent?.effort ?? (process.env.CLAUDE_EFFORT || null),
   };
   insert(db, row);
   panelFromEvent({ session, type, data, row });
   if (run && AGENTS_AFTER.includes(type)) recordAgents(db, row, spent?.agents ?? []);
+}
+
+/**
+ * Codex tells no hook that a turn broke off, as Claude Code does, but it is in its files. Each one
+ * is recorded once, with its own time, before whatever comes next.
+ */
+export function noteFailures(db, session) {
+  const failures = failuresOf(session);
+  if (failures.length === 0 || !openRun(db, session)) return;
+  const [{ since }] = db.prepare("SELECT max(ts) AS since FROM events WHERE session_id = ? AND type LIKE '%.started'").all(session);
+  const known = db.prepare("SELECT ts FROM events WHERE session_id = ? AND type = 'run.interrupted'").all(session).map(({ ts }) => ts);
+  for (const { at, cause } of failures) {
+    const now = new Date(at);
+    const ts = now.toISOString();
+    if (ts >= since && !known.includes(ts)) recordEvent(db, { type: "run.interrupted", session, data: { cause }, now });
+  }
 }
 
 /** One row per subagent, with its own totals: these can be added up. */

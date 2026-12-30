@@ -1,13 +1,16 @@
-// The processes a session of Claude has left running, such as a dev server, and how to stop them.
+// The processes a session has left running, such as a dev server, and how to stop them.
 //
 // They are told apart by two variables that Claude Code gives to every command it runs:
 // CLAUDE_CODE_SESSION_ID, and CLAUDE_CODE_CHILD_SESSION, which its MCP servers do not get.
+// Codex gives CODEX_THREAD_ID, and each of its agents has its own.
 // What the user starts in a terminal has none, and another session has another id.
 
 import { spawnSync } from "node:child_process";
 import { sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
+
+import { agentsOf } from "./codex-sessions.mjs";
 
 const OWN_SCRIPTS = fileURLToPath(new URL("..", import.meta.url));
 // Killed halfway, a database can lose what it had not written yet. These only get the polite signal.
@@ -55,7 +58,7 @@ function processes() {
  * it: some tools, like turbo, do not pass the variables on. Never `self` nor what it hangs from,
  * and never a script of this plugin, such as the one that waits for the user's answer.
  */
-export function ofSession(all, { session, folders, cwds, self }) {
+export function ofSession(all, { session, agents = [], folders, cwds, self }) {
   const parents = new Map(all.map(({ pid, ppid }) => [pid, ppid]));
   const kept = new Set();
   for (let pid = self; pid && !kept.has(pid); pid = parents.get(pid)) kept.add(pid);
@@ -69,7 +72,11 @@ export function ofSession(all, { session, folders, cwds, self }) {
     all.filter(({ ppid }) => ppid === item.pid).forEach(add);
   };
   all
-    .filter((item) => has(item, `CLAUDE_CODE_SESSION_ID=${session}`) && has(item, "CLAUDE_CODE_CHILD_SESSION=1"))
+    .filter(
+      (item) =>
+        (has(item, `CLAUDE_CODE_SESSION_ID=${session}`) && has(item, "CLAUDE_CODE_CHILD_SESSION=1")) ||
+        [session, ...agents].some((thread) => has(item, `CODEX_THREAD_ID=${thread}`)),
+    )
     .filter(({ pid }) => folders.some((folder) => cwds.has(pid) && isInside(cwds.get(pid), folder)))
     .forEach(add);
   return [...found];
@@ -89,7 +96,7 @@ export async function stopSession({ session, folders }) {
   if (!/^[\w-]+$/.test(session ?? "")) throw new Error("the session is not valid");
   const cwds = new Map(processFolders().map(({ pid, cwd }) => [pid, cwd]));
   if (cwds.size === 0) throw new Error("lsof does not say where the processes work");
-  const targets = ofSession(processes(), { session, folders, cwds, self: process.pid });
+  const targets = ofSession(processes(), { session, agents: agentsOf(session).map(({ agent }) => agent), folders, cwds, self: process.pid });
   for (const { pid } of targets) send(pid, "SIGTERM");
 
   // Read again each time: a number that is free can already be another process.

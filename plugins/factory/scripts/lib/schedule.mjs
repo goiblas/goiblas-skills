@@ -11,10 +11,10 @@ const path = () => join(dataDir(), "schedule.json");
 export const readSchedule = () => (existsSync(path()) ? JSON.parse(readFileSync(path(), "utf8")) : null);
 export const removeSchedule = () => rmSync(path(), { force: true });
 
-export function saveSchedule({ day, time, cwd, lastRun = new Date().toISOString() }) {
+export function saveSchedule({ day, time, cwd, harness = "claude", lastRun = new Date().toISOString() }) {
   if (!DAYS.includes(day)) throw new Error(`day must be one of: ${DAYS.join(", ")}`);
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('time must look like "09:00"');
-  writeFileSync(path(), `${JSON.stringify({ day, time, cwd, lastRun }, null, 2)}\n`);
+  writeFileSync(path(), `${JSON.stringify({ day, time, cwd, harness, lastRun }, null, 2)}\n`);
 }
 
 /** Whether its moment has passed since the last run. If the Mac was asleep, it runs on waking. */

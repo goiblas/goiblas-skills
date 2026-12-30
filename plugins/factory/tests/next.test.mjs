@@ -247,7 +247,7 @@ function setup() {
     readFileSync(join(bin, "hc"), "utf8") + '\nif (args[0] === "send" && world.refuses) { console.error("t1 is blocked"); process.exit(9); }',
   );
   fake("terminal-notifier", "");
-  const env = { ...process.env, HOME: home, PATH: bin + delimiter + process.env.PATH, FACTORY_HOME: join(home, "data"), CLAUDE_CONFIG_DIR: join(home, "claude"), NODE_NO_WARNINGS: "1", HC_TERMINAL_ID: "t-main", FACTORY_POLL_MS: "50", FACTORY_WATCH_MS: "200", FACTORY_PUSH_SECONDS: "0" };
+  const env = { ...process.env, HOME: home, PATH: bin + delimiter + process.env.PATH, FACTORY_HOME: join(home, "data"), CLAUDE_CONFIG_DIR: join(home, "claude"), NODE_NO_WARNINGS: "1", HC_TERMINAL_ID: "t-main", FACTORY_POLL_MS: "50", FACTORY_WATCH_MS: "200", FACTORY_PUSH_SECONDS: "0", CODEX_THREAD_ID: "" };
   const run = (script, args, text = "") => spawnSync(process.execPath, [join(scripts, script), ...args], { encoding: "utf8", input: text, env });
   const log = (name) => (existsSync(join(home, `${name}.log`)) ? readFileSync(join(home, `${name}.log`), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
   const batch = (id) => JSON.parse(readFileSync(join(home, "data", "batches", id, "batch.json"), "utf8"));
@@ -360,6 +360,38 @@ test("a question is never answered with a nudge, and one that cannot be sent is 
   refused.set({});
   refused.run("next.mjs", ["tick", refused.id]);
   assert.equal(refused.task().nudges, 1);
+});
+
+test("a batch started from Codex opens its tasks there", () => {
+  const { home, env, log, batch } = setup();
+  const day = join(home, "codex/sessions/2026/12/30");
+  mkdirSync(day, { recursive: true });
+  const run = (script, args, more = {}, text = "") =>
+    spawnSync(process.execPath, [join(scripts, script), ...args], { encoding: "utf8", input: text, env: { ...env, CODEX_HOME: join(home, "codex"), ...more } });
+  const started = run("next.mjs", ["start", "--session", "main"], { CODEX_THREAD_ID: "main" }, JSON.stringify(input({ tasks: [{ issue: 1, title: "Secreto" }] })));
+  assert.equal(started.status, 0, started.stderr);
+  const id = started.stdout.match(/Queue (\S+)/)[1];
+  const tick = () => {
+    const { status, stderr } = run("next.mjs", ["tick", id]);
+    assert.deepEqual([status, stderr], [0, ""]);
+    return batch(id).tasks[0];
+  };
+  const { session: launch } = tick();
+  const command = JSON.parse(log("herdr-app").at(-1)[2]).argv.at(-1);
+  assert.match(command, /^FACTORY_LAUNCH='[\w-]{36}' codex --no-daemon --approve-for-me .*'\$factory:implement 1 --persistent --worktree'$/);
+  assert.ok(command.includes(launch));
+
+  // Codex picks its own id, and the first event of the session says which launch it comes from.
+  const own = { CODEX_THREAD_ID: "thread-1", FACTORY_LAUNCH: launch };
+  const line = { timestamp: new Date().toISOString(), type: "response_item", payload: { type: "function_call", name: "exec_command", call_id: "c" } };
+  writeFileSync(join(day, "rollout-x-thread-1.jsonl"), JSON.stringify(line));
+  const record = (type, data) => run("event.mjs", ["record", type, "--session", "thread-1", "--project", "acme/app", "--data", JSON.stringify(data)], own);
+  assert.equal(record("implement.started", {}).status, 0);
+  const task = tick();
+  assert.deepEqual([task.state, task.session], ["running", "thread-1"]);
+  record("review.started", { pr: 11 });
+  record("review.decided", { pr: 11, outcome: "confirm" });
+  assert.deepEqual([tick().state, batch(id).tasks[0].pr], ["waiting", 11]);
 });
 
 test("the phone is told by the session if it can, and by the queue if not", () => {

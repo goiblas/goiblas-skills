@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Works through a batch of tasks: several at once, each in its own Claude session in Herdr.
+// Works through a batch of tasks: several at once, each in its own session in Herdr,
+// of Claude or of Codex: the one the user started the batch from.
 //
 // Usage:
 //   next.mjs start  --session <id> < batch.json    saves the batch and opens its queue in Herdr
@@ -29,18 +30,21 @@ import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
 import { CLOSING } from "./lib/catalog.mjs";
+import { sessionOf } from "./lib/codex-sessions.mjs";
 import { gh } from "./lib/gh.mjs";
+import { codexCommand, harnessOf } from "./lib/harness.mjs";
 import { markSpaces, openForAMoment, openInHerdr, outsideEnv, paneState, pin, sendToPane } from "./lib/herdr.mjs";
 import { installMod, refreshMod, uninstallMod } from "./lib/herdr-mod.mjs";
 import { lock } from "./lib/lock.mjs";
 import { buildRuns } from "./lib/metrics.mjs";
 import { notify } from "./lib/notify.mjs";
+import { nudgeText } from "./lib/nudge.mjs";
 import { updatePanel } from "./lib/panel.mjs";
 import { dataDir } from "./lib/paths.mjs";
 import { awakeSince, canStillMove, createBatch, isFinished, isReviewing, markOf, MARKS, needsUser, stateOf, toLaunch, update } from "./lib/queue.mjs";
 import { queueOf, queuesToShow, queueView, STOPS } from "./lib/queue-view.mjs";
-import { openStore, recordEvent } from "./lib/store.mjs";
-import { isAsking, lastActivity, nudgeText } from "./lib/usage.mjs";
+import { noteFailures, openStore, recordEvent } from "./lib/store.mjs";
+import { isAsking, lastActivity } from "./lib/usage.mjs";
 
 const MINUTE = 60_000;
 const TICK_LIMIT = 5 * MINUTE; // a call that never comes back must not hold the queue
@@ -95,7 +99,7 @@ function start(input, session) {
   if (!session) throw new Error("--session is required");
   const id = `${now().slice(0, 16).replace(/[-:]/g, "").replace("T", "-")}-${randomUUID().slice(0, 4)}`;
   // Where the user launched it, to take them back when it ends.
-  const batch = { ...createBatch(input, { id, session, now: now() }), terminal: process.env.HC_TERMINAL_ID };
+  const batch = { ...createBatch(input, { id, session, now: now(), harness: harnessOf(session) }), terminal: process.env.HC_TERMINAL_ID };
   const busy = all().find((item) => item.repo === batch.repo && !item.finishedAt);
   if (busy) throw new Error(`${busy.repo} already has a queue going: ${busy.id}`);
   save(batch);
@@ -117,6 +121,16 @@ function launch(batch, task) {
   const { state } = JSON.parse(gh(["issue", "view", String(task.issue), "-R", batch.repo, "--json", "state"]));
   if (state !== "OPEN") return { ...task, state: "skipped", reason: "La tarea ya estaba cerrada", settledAt: now() };
   const session = randomUUID();
+  // Only the number of the task: its text never goes through a shell.
+  const pane = openInHerdr({
+    cwd: batch.cwd,
+    label: `${MARKS.running} #${task.issue} ${task.title}`.slice(0, 60),
+    command: batch.harness === "codex" ? codexTask(batch, task, session) : claudeTask(batch, task, session),
+  });
+  return { ...task, state: "running", session, pane, launchedAt: now(), mark: MARKS.running };
+}
+
+function claudeTask(batch, task, session) {
   const flags = [
     `--session-id ${session}`,
     `--permission-mode ${batch.permissionMode}`,
@@ -125,24 +139,24 @@ function launch(batch, task) {
     ...(batch.model ? [`--model '${batch.model}'`] : []),
     ...(batch.effort ? [`--effort ${batch.effort}`] : []),
   ].join(" ");
-  // Only the number of the task: its text never goes through a shell.
-  const pane = openInHerdr({
-    cwd: batch.cwd,
-    label: `${MARKS.running} #${task.issue} ${task.title}`.slice(0, 60),
-    command: `claude ${flags} '/factory:implement ${task.issue} --persistent --worktree'`,
-  });
-  return { ...task, state: "running", session, pane, launchedAt: now(), mark: MARKS.running };
+  return `claude ${flags} '/factory:implement ${task.issue} --persistent --worktree'`;
 }
+
+/** Codex picks the id of its sessions, so until this one says which it is, it goes by the one given here. */
+const codexTask = ({ permissionMode, model, effort }, task, session) =>
+  codexCommand(`$factory:implement ${task.issue} --persistent --worktree`, { permissionMode, model, effort, env: { FACTORY_LAUNCH: session } });
 
 /** What is known right now of a launched task. */
 function look(batch, task, db) {
+  const session = sessionOf(task.session) ?? task.session;
+  noteFailures(db, session);
   const events = db
     .prepare("SELECT type, data FROM events WHERE session_id = ? AND type != 'agent.finished' ORDER BY id")
-    .all(task.session)
+    .all(session)
     .map(({ type, data }) => ({ type, data: JSON.parse(data) }));
   const pr = events.findLast((event) => event.data.pr && event.type.startsWith("review."))?.data.pr ?? task.pr;
   const live = pr ? JSON.parse(gh(["pr", "view", String(pr), "-R", batch.repo, "--json", "state"])).state : undefined;
-  const last = lastActivity(task.session);
+  const last = lastActivity(session);
   const minutesSince = (ms) => (Date.now() - ms) / MINUTE;
   const quiet = last === null ? null : minutesSince(last);
   const awake = awakeSince(batch, now());
@@ -152,7 +166,7 @@ function look(batch, task, db) {
       events,
       pr: live,
       // Herdr does not always see a question. Reading the transcript is slow, so only when it is quiet.
-      pane: pane === "open" && quiet > 1 && isAsking(task.session) ? "blocked" : pane,
+      pane: pane === "open" && quiet > 1 && isAsking(session) ? "blocked" : pane,
       quietMinutes: quiet,
       launchedMinutes: minutesSince(Date.parse(task.launchedAt)),
       nudgedMinutes: task.nudgedAt ? minutesSince(Date.parse(task.nudgedAt)) : null,
@@ -161,6 +175,7 @@ function look(batch, task, db) {
     reviewing: isReviewing(events),
     gone: pane === "gone",
     ...(pr && { pr }),
+    ...(session !== task.session && { session }),
   };
 }
 
@@ -283,7 +298,7 @@ const sinceLastLook = (id) => Date.now() - statSync(pathOf(id)).mtimeMs;
  */
 function tell(batch, { title, body, push, terminal = batch.terminal }) {
   notify(title, body, { terminal });
-  if (!push) return;
+  if (!push || (batch.harness === "codex" && spawnSync("claude", ["--version"]).error)) return;
   const project = batch.repo.split("/")[1];
   const message = `${project}: ${push}`.replaceAll("'", "");
   try {
@@ -367,7 +382,7 @@ async function tick(id) {
     const was = before.tasks.find((item) => item.issue === task.issue).state;
     if (task.state !== was && needsUser(task)) {
       const title = `#${task.issue} te necesita`;
-      tell(batch, { title, body: `${task.title}. ${task.reason}`, push: task.silent && `${title}. ${task.reason}`, terminal: task.pane });
+      tell(batch, { title, body: `${task.title}. ${task.reason}`, push: (task.silent || batch.harness === "codex") && `${title}. ${task.reason}`, terminal: task.pane });
     }
   }
   if (batch.finishedAt && !before.finishedAt) {
@@ -437,7 +452,7 @@ async function watch(id) {
     if (batch.finishedAt) break;
     if (slept || sinceLastLook(id) < 2 * WATCH_MS) continue;
     if (batch.stopped !== "user" || countOf(batch, "running") > 0) {
-      const what = "Para seguir: /factory:next resume";
+      const what = `Para seguir: ${batch.harness === "codex" ? "$" : "/"}factory:next resume`;
       tell(batch, { title: "La cola se ha parado", body: `${batch.repo.split("/")[1]}. ${what}`, push: `la cola se ha parado. ${what}` });
     }
     break;
