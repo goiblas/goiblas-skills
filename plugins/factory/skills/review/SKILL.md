@@ -159,7 +159,7 @@ Con `--dry-run`, sáltate esta fase.
 
 Para cada fallo `critical` o `important`, cada cambio que nadie pidió y cada simplificación:
 
-- **De acuerdo** → arréglalo en `WORKDIR`. Hazlo tú si es corto o conoces el código. Si no, lanza `factory:fixer`. El test que demostraba el fallo entra en el arreglo.
+- **De acuerdo** → arréglalo en `WORKDIR`. Hazlo tú si es corto o conoces el código. Si no, lanza `factory:fixer`. El test que demostraba el fallo entra en el arreglo solo si protege algo que importa (dinero, permisos, datos, un flujo principal) o que se rompe con facilidad, y ningún otro test se enteraría. Si no, basta con que el revisor lo repita.
 - **En desacuerdo** → no lo arregles. Contesta con un hecho: el requisito que lo pide, el código que lo evita, un test que pasa. "Era a propósito" no vale si la tarea no lo dice.
 - **La respuesta es del usuario:** funciona, pero hay que elegir, como dos formas de hacer lo mismo sin una claramente mejor → no lo arregles. Queda como `asked` y será un punto.
 

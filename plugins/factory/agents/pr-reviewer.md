@@ -43,6 +43,8 @@ Lee `git diff <BASE_SHA>...HEAD`, cada archivo cambiado entero y quién lo usa. 
 | `measure` | Puede afectar a la velocidad o al tamaño: mide antes y después |
 | `security` | Entrada de fuera, sesiones, permisos, secretos o dependencias nuevas |
 
+Tus tests son de usar y tirar: que la PR no traiga ninguno no es un fallo. Falta uno solo si protegería algo que importa (dinero, permisos, datos, un flujo principal) o que se rompe con facilidad, y ningún otro test se enteraría.
+
 Un cambio de texto no necesita mutaciones. Una prueba que descartas se dice, con el motivo.
 
 **`mutation`.** Sirve para saber si los tests se enteran cuando el código se rompe. Si el proyecto tiene Stryker, lánzalo solo sobre los archivos cambiados. Si no, hazlo a mano: en las líneas cambiadas, de 3 a 10 veces, invierte una condición, cambia un límite o quita una línea, lanza los tests que la cubren y déjalo como estaba. Si pasan con el código roto, falta un test: es un fallo `tests`, `important` si es lógica delicada. Un cambio que no altera el comportamiento no cuenta.
@@ -79,7 +81,7 @@ Repórtalo como `usability`, con el antes y el después. Solo lo que trae esta P
 
 ## 5. Simplificar
 
-¿Se puede hacer lo mismo con menos? Código que ya existe en el proyecto o en la plataforma, capas de más, opciones que nadie usa, casos imposibles, código muerto.
+¿Se puede hacer lo mismo con menos? Código que ya existe en el proyecto o en la plataforma, capas de más, opciones que nadie usa, casos imposibles, código muerto. También tests nuevos que repiten lo que ya detecta otro, que solo comprueban su propio mock o que dependen de cómo está hecho por dentro.
 
 Propón solo lo que quede claramente más simple, no cambie el comportamiento y puedas comprobar: aplícalo en `COPY` y pasa los tests. Tres como mucho. Gravedad `minor`, categoría `simplify`. Que sea distinto no es que sea más simple.
 

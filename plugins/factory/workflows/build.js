@@ -5,7 +5,7 @@ export const meta = {
 };
 
 // args: see skills/implement/plan-format.md.
-// Returns { stop, reason, rounds, findings, criteria, checks, decisions, dependencies, outsidePlan }.
+// Returns { stop, reason, rounds, findings, criteria, checks, decisions, dependencies, outsidePlan, tests, unchecked }.
 // The deep review comes later, with the PR open. This one only asks if the task is done.
 
 const STUCK_AFTER = 2; // rounds of fixes in a row that do not reduce the open findings
@@ -52,6 +52,8 @@ const BUILD = object({
   decisions: list(DECISION),
   dependencies: list(object({ name: text, why: text })),
   outsidePlan: list(text),
+  tests: list(text),
+  unchecked: list(text),
 });
 const REVIEW = object({
   findings: list(FINDING),
@@ -99,6 +101,8 @@ const state = {
   decisions: [...(plan.decisions || [])],
   dependencies: [],
   outsidePlan: [],
+  tests: [],
+  unchecked: [],
 };
 const finish = (stop, reason = "") => ({ stop, reason, ...state, checks: Object.values(state.checks) });
 
@@ -123,7 +127,11 @@ function addFinding(finding) {
   const known = state.findings.find((item) => item.title === finding.title && item.where === finding.where);
   if (known) {
     // Found again after being closed: it was not. A discarded one stays so, it was proven false.
-    if (known.status === "fixed") known.status = "open";
+    if (known.status === "fixed") {
+      known.status = "open";
+      // A proof that leaves no test can be missed again. Asking for it every round would never end.
+      if (known.needsProof) known.parked = true;
+    }
     return;
   }
   state.findings.push({ id: `F${state.findings.length + 1}`, status: "open", rounds: 0, ...finding });
@@ -136,6 +144,7 @@ const openBlocking = () => state.findings.filter((finding) => isOpen(finding) &&
 // Looks at the whole change with agents that know nothing of earlier rounds.
 async function review(round) {
   const discarded = state.findings.filter((finding) => finding.status === "discarded");
+  const proofs = state.findings.filter((finding) => finding.needsProof && finding.status === "fixed");
   const result = await call(
     "reviewer",
     "Revisar",
@@ -144,6 +153,7 @@ async function review(round) {
     `BASE_SHA: ${args.baseSha}`,
     "MODE: full",
     block("DISCARDED", discarded.map(({ title, where, note }) => ({ title, where, note }))),
+    block("PROOFS", proofs.map(({ title, proof }) => ({ title, proof }))),
     // Only the labels: what was decided would tell the reviewer what the change meant to do.
     block("KNOWN_TOPICS", state.decisions.map(({ topic }) => topic)),
     "En `doubts` van solo las decisiones que un usuario querría tomar. En `topic`, una etiqueta corta en inglés. Si la duda trata de lo mismo que una de KNOWN_TOPICS, usa esa etiqueta tal cual.",
@@ -161,7 +171,7 @@ async function review(round) {
       where: "tests",
       scenario: item.proof || "Nadie ha demostrado que se cumple",
       proof: "",
-      fix: "Escribe la prueba que lo demuestra. Si falla, arregla el código",
+      fix: "Demuéstralo con lo más barato: un comando, una medida o un test. Si falla, arregla el código",
       needsProof: true,
     });
   }
@@ -190,6 +200,8 @@ async function repair(round, targets) {
     if (result) {
       target.status = result.status;
       target.note = result.note;
+      // How it was shown, so the next reviewer can repeat it: there may be no test left.
+      if (target.needsProof) target.proof = (notes[target.id] && notes[target.id].note) || result.note;
     }
     // One try is enough for a proof nobody can write. The user hears about it.
     if (isOpen(target) && target.needsProof) target.parked = true;
@@ -214,6 +226,8 @@ for (const [index, step] of plan.phases.entries()) {
   addDecisions(built.decisions);
   state.dependencies.push(...built.dependencies);
   state.outsidePlan.push(...built.outsidePlan);
+  state.tests.push(...built.tests);
+  state.unchecked.push(...built.unchecked);
   if (built.status === "blocked") return finish("blocked", built.blocker);
 }
 

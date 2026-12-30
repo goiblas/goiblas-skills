@@ -10,7 +10,7 @@ const STATUS = ["fixed", "open", "discarded"];
 const CONFIDENCE = ["high", "medium", "low"];
 const KINDS = ["missing", "extra", "choice"];
 const RESULTS = ["pass", "fail", "none"];
-const LISTS = ["changes", "rounds", "criteria", "findings", "checks", "decisions", "dependencies", "outsidePlan", "undeclared", "unchecked"];
+const LISTS = ["changes", "rounds", "criteria", "findings", "checks", "decisions", "dependencies", "outsidePlan", "undeclared", "tests", "unchecked"];
 
 function oneOf(name, value, allowed) {
   if (!allowed.includes(value)) throw new Error(`${name} must be one of ${allowed.join(", ")}, not "${value}"`);
@@ -41,6 +41,7 @@ export function parseRun(run) {
     oneOf(`evidence of "${text}"`, evidence, EVIDENCE);
     if (isProven({ evidence }) && !proof) throw new Error(`"${text}" has evidence but no proof`);
   }
+  if (full.tests.some((item) => typeof item !== "string")) throw new Error("tests must be a list of sentences");
   for (const finding of full.findings) oneOf(`status of "${finding.title}"`, finding.status, STATUS);
   for (const check of full.checks) oneOf(`result of ${check.name}`, check.result, RESULTS);
   for (const decision of full.decisions) {
@@ -112,6 +113,7 @@ export function renderBody(run) {
     "Comprobado",
     [
       ...run.criteria.filter(isProven).map((item) => `- ${item.text} — ${item.proof}`),
+      ...run.tests.map((item) => `- Tests: ${item}`),
       ...run.checks.filter((check) => check.result === "pass").map((check) => `- \`${check.name}\` pasa`),
     ],
   );

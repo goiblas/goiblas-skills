@@ -110,6 +110,13 @@ test("with nothing to tell, no section is left empty", () => {
   assert.deepEqual([panelOf(run()).missing, panelOf(run()).extra, panelOf(run()).decisions], [[], [], []]);
 });
 
+test("the PR says which tests stay, or why none does", () => {
+  const body = renderBody(run({ tests: ["Ninguno nuevo: ya lo cubre `cart.test.ts`"] }));
+  assert.match(body, /## Comprobado[\s\S]*- Tests: Ninguno nuevo: ya lo cubre/);
+  assert.doesNotMatch(body, /## Dudas/);
+  assert.throws(() => run({ tests: [{ name: "cart" }] }), /list of sentences/);
+});
+
 test("rejects a run that hides something", () => {
   assert.throws(() => run({ stop: "stuck" }), /reason is required/);
   assert.throws(() => run({ criteria: [] }), /at least one/);

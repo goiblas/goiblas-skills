@@ -652,7 +652,7 @@ repo → tipo → aclarar lo justo → duplicadas → BORRADOR (lo confirmas) �
 
 | Tipo | Etiqueta | Cuándo | Se acepta si |
 |------|----------|--------|--------------|
-| Bug | `type:bug` | Algo falla | Los pasos que fallaban ya funcionan y hay un test |
+| Bug | `type:bug` | Algo falla | Los pasos que fallaban ya funcionan, y se comprobó antes que fallaban |
 | Mejora | `type:feature` | Se sabe qué construir | Cada comportamiento se comprueba usando la app |
 | Técnica | `type:technical` | Refactor, dependencias, CI | Estado final comprobable, sin cambios para el usuario |
 | Rendimiento | `type:performance` | Carga, tamaño, velocidad | Una métrica pasa de X a Y |
@@ -691,6 +691,15 @@ Lleva una tarea hasta una rama lista para revisar. Claude lee el código y elige
 | `deep` | Varias soluciones posibles o mucho alcance | Tres planes en paralelo, se elige el mejor y se construye por fases |
 
 Antes de la PR hay una comprobación corta: ¿cumple la tarea? Al abrirla se lanza siempre `/factory:review`, que la revisa a fondo y decide si la fusiona.
+
+**Todo se comprueba, pero no todo deja un test.** Antes de escribir, mira qué está ya cubierto y elige la prueba más barata que se enteraría del fallo:
+
+- Un bug se reproduce antes de arreglarlo. Un refactor se compara con el código viejo. Lo que se ve o se pulsa se usa en el navegador.
+- Mientras trabaja, solo lanza los tests afectados. Puede usar tests y scripts temporales, y los borra al acabar.
+- **Un test se queda solo si** protege algo que importa o que se rompe con facilidad, y ningún otro se enteraría. En el nivel más rápido posible: unitarios de negocio, integración para lo que solo falla al juntar piezas y navegador para los flujos críticos.
+- Terminar sin tests nuevos vale. La PR dice qué se comprobó, qué tests quedan y por qué, y qué no se pudo comprobar.
+
+La revisión usa el mismo criterio: no pide un test por costumbre, y propone quitar los nuevos que sobran. Si un proyecto quiere otra cosa, lo dice en su `## Implementación`.
 
 **Lo que no sabes del cambio.** Al terminar, un agente nuevo compara lo hecho con lo que pediste: la tarea, lo que has dicho tú y el plan, si lo hay. Solo cuenta lo que notarías al usar la app, y cada cosa sale una vez, en el panel y en la PR:
 
