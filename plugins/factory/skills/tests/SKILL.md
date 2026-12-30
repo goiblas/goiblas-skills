@@ -102,9 +102,17 @@ De lo más barato a lo más caro. Para cuando sepas qué archivos se llevan la m
 
 **El tiempo es minutos por las veces que se lanza.** Un test de 30 segundos que corre en cada ronda pesa más que uno de 5 minutos que corre al publicar. Mira también qué levanta cada suite: navegadores, bases de datos, contenedores. La memoria se paga aunque el test sea corto.
 
+**Qué parte de una tarea es cada nivel.** Si los unitarios son el 2 % del tiempo, borrarlos no ahorra nada: dilo y no los propongas por lentos.
+
+**Cómo se lanza, antes que qué borrar.** Una suite en serie puede bajar varias veces de tiempo sin quitar un test: en grupos a la vez (`--shard`), cada uno con su base de datos y sus servicios, o sin aislar cada archivo (`--no-isolate` en Vitest) si lo que pesa es cargarlos. Mira aparte cuánto es cargar y cuánto ejecutar. Vale solo si salen los mismos tests, con los mismos resultados, y si la memoria del ordenador lo aguanta. Con eso resuelto, vuelve a calcular qué compensa borrar.
+
+`test-report.mjs` suma los tiempos: con varios a la vez, no es lo que esperas delante del reloj. Un archivo sin medir se dice, no se supone rápido.
+
 ### Inestables
 
 Los que digan `flaky` en `stats` o los reintentos del CI. Si hace falta confirmarlo, lanza solo esos archivos 5 veces, con un informe cada una, y pásaselos todos a `test-report.mjs`: `unstable` son los que cambian de resultado. Que salga bien 5 veces no demuestra que sea estable.
+
+Si hay registros de fallos pasados, repártelos en cuatro: encontró un fallo que nadie esperaba, estaba escrito antes que el código, el test estaba mal, o pasó al repetirlo. Solo lo primero dice que el test ha servido. Que nunca haya fallado no demuestra que sobre: eso lo dicen las roturas.
 
 ### Mantenimiento
 
@@ -182,7 +190,7 @@ Deja de cubrirse: <qué, o "nada: lo detecta <otro test>">
 ¿Cuáles paso a tareas? Dime los números, y qué descartas y por qué.
 ```
 
-Si lo que pesa no son los tests, sino cuántas veces se lanzan, dilo primero. La solución entonces es marcar esa suite como lenta en `## Implementación`, para que se pase una vez al final, o ajustar `## CI`. Propón la frase. No la escribas sin su sí.
+Si lo que pesa no son los tests, sino cómo o cuántas veces se lanzan, dilo primero, con el tiempo medido de las dos formas si lo tienes. Lanzarla en grupos es una propuesta más, con su tarea. Si son las veces, la solución es marcar esa suite como lenta en `## Implementación`, para que se pase una vez al final, o ajustar `## CI`. Propón la frase. No la escribas sin su sí.
 
 Si no hay nada que valga la pena, dilo así y no rellenes.
 
