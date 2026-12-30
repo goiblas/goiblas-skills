@@ -2,7 +2,14 @@
 
 import { uptime } from "node:os";
 
-const bootedAt = () => Number(process.env.FACTORY_BOOTED_AT ?? Date.now() - uptime() * 1000);
+/** Null where nobody can ask: the sandbox of Codex on the Mac forbids it. */
+function bootedAt() {
+  try {
+    return Number(process.env.FACTORY_BOOTED_AT ?? Date.now() - uptime() * 1000);
+  } catch {
+    return null;
+  }
+}
 
 /** Joins the spans that overlap, so no minute counts twice. */
 export function lengthOf(spans) {
@@ -18,6 +25,7 @@ export function lengthOf(spans) {
 /** From the last thing a session did before the machine restarted to the first one after, or nothing. */
 export function restartSpans(times) {
   const boot = bootedAt();
+  if (boot === null) return [];
   const before = times.filter((time) => time < boot);
   const after = times.filter((time) => time >= boot);
   if (before.length === 0 || after.length === 0) return [];

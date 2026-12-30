@@ -3,8 +3,9 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import os, { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -13,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { strictSchema, withoutNulls } from "../scripts/lib/codex-agent.mjs";
 import { codexCommand, harnessOf } from "../scripts/lib/harness.mjs";
 import { ofSession } from "../scripts/lib/processes.mjs";
+import { restartSpans } from "../scripts/lib/time-spans.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (path) => readFileSync(join(root, path), "utf8");
@@ -304,4 +306,21 @@ test("the answer in the PR reaches the session, without its text in the terminal
   const [command, terminal, text] = JSON.parse(readFileSync(join(home, "hc.json"), "utf8"));
   assert.deepEqual([command, terminal, text.includes("touch")], ["send", "t7", false]);
   assert.deepEqual(JSON.parse(readFileSync(join(home, "review.answer.json"), "utf8")).answers, ["Fusiona $(touch x)"]);
+});
+
+test("the sandbox does not say when the machine started, and the rest is still measured", () => {
+  const { uptime } = os;
+  const { FACTORY_BOOTED_AT: booted } = process.env;
+  delete process.env.FACTORY_BOOTED_AT;
+  os.uptime = () => {
+    throw new Error("uv_uptime returned EPERM");
+  };
+  syncBuiltinESMExports();
+  try {
+    assert.deepEqual(restartSpans([1, Date.now()]), []);
+  } finally {
+    os.uptime = uptime;
+    syncBuiltinESMExports();
+    if (booted !== undefined) process.env.FACTORY_BOOTED_AT = booted;
+  }
 });
