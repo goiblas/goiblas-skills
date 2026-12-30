@@ -1,6 +1,6 @@
 # goiblas-skills
 
-Marketplace personal de Claude Code con mis skills y agentes.
+Marketplace personal de Claude Code con mis skills y agentes. `factory` funciona también en [Codex](#factory-en-codex).
 
 ## Instalar
 
@@ -543,6 +543,34 @@ Es opcional: sin configurar, el flujo usa valores por defecto. Se puede repetir 
 | `## Panel` | Qué enlaces quieres ver siempre en el panel lateral |
 
 Todas valen en cualquiera de los dos archivos.
+
+### Factory en Codex
+
+Las diez skills funcionan también en Codex, desde el mismo repo. En Claude Code no cambia nada.
+
+```bash
+codex plugin marketplace add goiblas/goiblas-skills
+codex plugin add factory@goiblas-skills
+```
+
+Se lanzan con `$factory:next` en lugar de `/factory:next`, y solo a mano. Abre Codex con permiso para lo que el flujo necesita:
+
+```bash
+codex --approve-for-me --add-dir ~/.goiblas-factory -c sandbox_workspace_write.network_access=true
+```
+
+La primera vez pide confiar en un hook: es el que apunta cuándo una tarea se para a pedirte un permiso. Contesta a esa pregunta, y a la de confiar en la carpeta, antes de lanzar una cola: si no, saldrían en cada tarea y ninguna arrancaría.
+
+**Qué cambia:**
+
+- No hay panel lateral, ni sus pestañas. Las decisiones y los enlaces salen en el chat y en la PR. El estado de la cola, con `$factory:next status`.
+- El plan y las preguntas van en el chat, sin diálogos.
+- Los agentes y los workflows los lanza `scripts/codex.mjs`, cada uno en su propio Codex, con el modelo y el esfuerzo de la sesión. Los modelos de Claude no valen.
+- Si contestas en la PR, la sesión se entera sola solo dentro de la app de Herdr. Fuera, escribe en ella «mira la PR».
+- La cola y las revisiones programadas abren Codex si las lanzaste desde Codex. Al móvil avisa la cola, no la sesión, y solo si tienes también `claude` instalado.
+- La prueba de Sonnet en tareas rápidas no se hace.
+
+**Eventos.** Van a la misma base de datos: fases, tokens por modelo y por agente, tiempos, esperas y cortes por límite de uso o fallo del servidor. En `claude_version` sale `codex <versión>`. Los tokens se leen de los archivos de sesión de Codex, que son internos y pueden cambiar con cualquier versión: si no se entienden, el dato queda vacío.
 
 ### Checks locales y CI
 
@@ -1089,6 +1117,10 @@ plugins/goiblas/
   agents/pr-reviewer.md             agente que revisa una PR
 plugins/factory/
   .claude-plugin/plugin.json        manifiesto del plugin
+  .codex-plugin/plugin.json         el mismo, para Codex
+  codex/instructions.md             cómo se sigue cada skill en Codex
+  codex/hooks.json                  el hook que se usa en Codex
+  skills/*/agents/openai.yaml       hace que Codex solo las lance a mano
   skills/init/SKILL.md              prepara un proyecto para el flujo
   skills/create-task/SKILL.md       crea una tarea como issue de GitHub
   skills/create-task/types.md       los seis tipos, con sus criterios y plantillas
@@ -1133,8 +1165,13 @@ plugins/factory/
   hooks/hooks.json                  cuándo se llama a ese script
   scripts/followup.mjs              cola de revisiones tras el despliegue y su temporizador
   scripts/next.mjs                  cola de tareas en varias sesiones
+  scripts/codex.mjs                 agentes, workflows y espera de la PR en Codex
   scripts/lock.mjs                  un comando cada vez en la carpeta principal
   scripts/event.mjs                 registra y lista eventos
+  scripts/lib/harness.mjs           en qué programa corre una sesión y cómo se abre otra
+  scripts/lib/codex-agent.mjs       lanza un agente en Codex
+  scripts/lib/codex-sessions.mjs    qué agentes y qué tarea tiene cada sesión de Codex
+  scripts/lib/codex-usage.mjs       tokens, esperas y cortes de una sesión de Codex
   scripts/lib/panel.mjs             qué enseña el panel en cada momento
   scripts/lib/try-links.mjs         dónde se puede probar la app
   scripts/lib/shots.mjs             las capturas del panel

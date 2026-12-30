@@ -64,6 +64,18 @@ test("a check that passed is not repeated until the code changes", () => {
   assert.equal(times(), 3);
 });
 
+test("nothing is written in .git, where the sandbox of Codex does not let anyone write", () => {
+  const { repo, git, pass, times } = setup();
+  writeFileSync(join(repo, "new.txt"), "new");
+  const before = git("count-objects", "-v");
+  pass();
+  assert.equal(git("count-objects", "-v"), before);
+  git("add", ".");
+  git("commit", "-qm", "second");
+  assert.equal(pass().status, 0);
+  assert.equal(times(), 1, "and it is the same tree git gives to the commit");
+});
+
 test("the same code in another worktree counts, another folder of it does not", () => {
   const { home, repo, git, pass, times } = setup();
   pass();

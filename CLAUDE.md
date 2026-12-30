@@ -53,6 +53,17 @@ Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta 
 - Los checks de un proyecto se lanzan con `scripts/checks.mjs`, que apunta con qué código han pasado. Sin CI, es lo que permite fusionar: no des por bueno uno que no conste. Su `run` no va en `allowed-tools`, porque ejecuta cualquier comando.
 - En `factory`, solo se fusiona con `scripts/review.mjs`. El criterio está en la skill. Lo que nunca se puede saltar está en `scripts/lib/decision.mjs`, con tests.
 
+## `factory` en Codex
+
+- Las skills se escriben para Claude Code. Cómo se siguen en Codex está solo en `plugins/factory/codex/instructions.md`: no metas excepciones de Codex en cada skill. Si una skill nombra una herramienta nueva de Claude Code, añade ahí su equivalencia.
+- Cada skill lleva la línea «Solo en Codex» bajo el título y un `agents/openai.yaml` con `allow_implicit_invocation: false`: Codex ignora `disable-model-invocation`. Un test lo comprueba.
+- `.codex-plugin/plugin.json` apunta a `codex/hooks.json`, porque Codex rechaza entero un archivo de hooks con `modules`. Su `description` es la misma que la de `.claude-plugin/plugin.json`.
+- Lo que cambia al abrir una sesión está en `scripts/lib/harness.mjs`. Las órdenes que abren Claude Code no cambian por Codex.
+- Codex elige el id de sus sesiones. La cola le pasa uno suyo en `FACTORY_LAUNCH`, y el primer evento de la sesión los une (`scripts/lib/codex-sessions.mjs`).
+- Los agentes se lanzan con `scripts/codex.mjs`, no con los de Codex: así constan sus tokens y sus procesos.
+- Un workflow solo puede usar `args`, `agent`, `parallel`, `phase` y `log`, que es lo que `scripts/codex.mjs` le da.
+- La forma de los archivos de sesión está comprobada con Codex 0.149.1 y 0.180.0. Lo que solo tenga una de las dos necesita alternativa.
+
 ## Workflows
 
 - Cada workflow vive en `plugins/factory/workflows/<nombre>.js` y lo lanza una skill. `meta` lleva solo valores literales y `meta.name` es igual al archivo.

@@ -19,6 +19,8 @@ allowed-tools:
 
 # Audit
 
+**Solo en Codex:** antes de nada, lee entero `../../codex/instructions.md`, contando desde la carpeta de este archivo. En Claude Code, ignora esta línea.
+
 Entrada: `$ARGUMENTS`. `--model` y `--effort` se pasan a todos los agentes.
 
 La revisión de una PR mira si un cambio rompe algo. Esto mira si el producto, tal como está, se entiende y se usa bien.

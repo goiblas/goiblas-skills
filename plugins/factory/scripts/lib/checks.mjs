@@ -6,9 +6,9 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 
 function git(cwd, args, env = {}) {
   const result = spawnSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, ...env }, maxBuffer: 64 * 1024 * 1024 });
@@ -17,13 +17,22 @@ function git(cwd, args, env = {}) {
   return result.stdout.trim();
 }
 
-/** The tree of the folder as it is now. Works on a copy of the index: the user's is never touched. */
+/**
+ * The tree of the folder as it is now. Works on a copy of the index and writes nothing in `.git`: the
+ * user's is never touched, and the sandbox of Codex does not let anyone write there.
+ */
 export function currentTree(cwd) {
   const root = git(cwd, ["rev-parse", "--show-toplevel"]);
   const index = resolve(root, git(root, ["rev-parse", "--git-path", "index"]));
   const dir = mkdtempSync(join(tmpdir(), "factory-index-"));
   try {
-    const env = { GIT_INDEX_FILE: join(dir, "index") };
+    const objects = resolve(root, git(root, ["rev-parse", "--git-path", "objects"]));
+    const env = {
+      GIT_INDEX_FILE: join(dir, "index"),
+      GIT_OBJECT_DIRECTORY: join(dir, "objects"),
+      GIT_ALTERNATE_OBJECT_DIRECTORIES: [objects, process.env.GIT_ALTERNATE_OBJECT_DIRECTORIES].filter(Boolean).join(delimiter),
+    };
+    mkdirSync(env.GIT_OBJECT_DIRECTORY);
     if (existsSync(index)) copyFileSync(index, env.GIT_INDEX_FILE);
     git(root, ["add", "-A"], env);
     return git(root, ["write-tree"], env);

@@ -9,7 +9,8 @@
 //   followup.mjs list | cancel <id> | install | uninstall
 //
 // add queues the `followups` of a review. tick, run by the timer, looks if they are deployed and
-// opens Claude in Herdr when it is their time: it costs no tokens until then. It also opens the
+// opens Claude in Herdr, or Codex if it was queued from there, when it is their time: it costs no
+// tokens until then. It also opens the
 // weekly retro, if retro.mjs has scheduled it.
 // start prints what to check. finish comments the result in the PR and, with --close and nothing
 // wrong, closes the Herdr pane.
@@ -26,6 +27,7 @@ import { parseArgs } from "node:util";
 import { validateReview } from "./lib/decision.mjs";
 import { deployedAt, validateDeploy } from "./lib/deployment.mjs";
 import { gh } from "./lib/gh.mjs";
+import { codexCommand, harnessOf } from "./lib/harness.mjs";
 import { closeHerdr, openInHerdr } from "./lib/herdr.mjs";
 import { notify } from "./lib/notify.mjs";
 import { updatePanel } from "./lib/panel.mjs";
@@ -89,6 +91,7 @@ function add({ file, cwd, deploy }) {
       title,
       check,
       delayMinutes,
+      harness: harnessOf(),
       createdAt: new Date().toISOString(),
     });
     return `${id}  ${title}, ${delayMinutes} min after the deployment`;
@@ -121,7 +124,7 @@ function advance(followup) {
     openInHerdr({
       cwd: current.cwd,
       label: `PR #${current.pr} · ${current.title}`.slice(0, 60),
-      command: `claude --permission-mode auto '/factory:followup ${current.id}'`,
+      command: current.harness === "codex" ? codexCommand(`$factory:followup ${current.id}`) : `claude --permission-mode auto '/factory:followup ${current.id}'`,
     });
   } catch (error) {
     if (now - due > OPEN_LIMIT) return expire(current, "No se ha podido abrir Herdr en 7 días");
@@ -144,7 +147,8 @@ function tick() {
   const schedule = readSchedule();
   if (schedule && isDue(schedule)) {
     try {
-      openInHerdr({ cwd: schedule.cwd, label: "Retro semanal", command: "claude --permission-mode auto '/factory:retro'" });
+      const command = schedule.harness === "codex" ? codexCommand("$factory:retro") : "claude --permission-mode auto '/factory:retro'";
+      openInHerdr({ cwd: schedule.cwd, label: "Retro semanal", command });
       saveSchedule({ ...schedule, lastRun: new Date().toISOString() });
     } catch (error) {
       console.error(`${new Date().toISOString()} retro: ${error.message}`);

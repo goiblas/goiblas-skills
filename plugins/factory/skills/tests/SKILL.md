@@ -27,6 +27,8 @@ allowed-tools:
 
 # Tests
 
+**Solo en Codex:** antes de nada, lee entero `../../codex/instructions.md`, contando desde la carpeta de este archivo. En Claude Code, ignora esta línea.
+
 Entrada: `$ARGUMENTS`
 
 Buscas dónde se va el tiempo de los tests y qué se puede recortar sin quedarse a ciegas: medir → buscar → demostrar → enseñar → crear las tareas que elija el usuario.

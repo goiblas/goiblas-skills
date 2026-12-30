@@ -44,6 +44,8 @@ allowed-tools:
 
 # Review
 
+**Solo en Codex:** antes de nada, lee entero `../../codex/instructions.md`, contando desde la carpeta de este archivo. En Claude Code, ignora esta línea.
+
 Entrada: `$ARGUMENTS`
 
 La implementación ya comprobó que la PR hace lo que pedía la tarea. Esta revisión hace otra cosa: **intenta romperla**, mira qué se ha llevado por delante y si se puede hacer más simple. Después decide.

@@ -15,6 +15,8 @@ allowed-tools:
 
 # Create task
 
+**Solo en Codex:** antes de nada, lee entero `../../codex/instructions.md`, contando desde la carpeta de este archivo. En Claude Code, ignora esta línea.
+
 Petición: `$ARGUMENTS`
 
 Conviertes una idea en una tarea: repo → tipo → aclarar → duplicadas → borrador → el usuario confirma → crear.

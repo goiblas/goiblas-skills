@@ -9,7 +9,7 @@ const RELEVANT = 0.1; // share of the tokens written from which a model is named
 export const STOPS = {
   user: "la has parado tú",
   failures: "han fallado dos tareas seguidas",
-  "usage-limit": "se ha llegado al límite de uso de Claude",
+  "usage-limit": "se ha llegado al límite de uso",
   time: "lleva más de 24 horas",
 };
 
@@ -39,10 +39,10 @@ const dateText = (iso) => {
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
-/** "claude-opus-5-6" is "Opus 5.6". */
+/** "claude-opus-5-6" is "Opus 5.6", and "gpt-5.5" is "GPT 5.5". */
 function modelText(id) {
   const [name, ...version] = id.replace(/^claude-|\[.*\]$|-\d{8}$/g, "").split("-");
-  return [name[0].toUpperCase() + name.slice(1), version.join(".")].filter(Boolean).join(" ");
+  return [name === "gpt" ? "GPT" : name[0].toUpperCase() + name.slice(1), version.join(".")].filter(Boolean).join(" ");
 }
 
 function modelsText(models) {

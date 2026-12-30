@@ -26,6 +26,8 @@ allowed-tools:
 
 # Next
 
+**Solo en Codex:** antes de nada, lee entero `../../codex/instructions.md`, contando desde la carpeta de este archivo. En Claude Code, ignora esta línea.
+
 Entrada: `$ARGUMENTS`
 
 El usuario decide una vez qué se hace. Después las sesiones trabajan solas y él salta a la que le necesita.

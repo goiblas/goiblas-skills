@@ -20,7 +20,7 @@ const BACK_TO_WORK = 15; // working this long after a nudge earns another one
 const isIn = (list, text) => typeof text === "string" && list.test(text);
 
 /** Checks what the skill proposes and returns the batch ready to be saved. */
-export function createBatch(input, { id, session, now }) {
+export function createBatch(input, { id, session, now, harness = "claude" }) {
   const { repo, cwd, parallel, maxWaiting, permissionMode, model, effort, tasks } = input ?? {};
   const whole = (name, value, max) => {
     if (!Number.isInteger(value) || value < 1 || value > max) throw new Error(`${name} must be a whole number from 1 to ${max}`);
@@ -56,6 +56,7 @@ export function createBatch(input, { id, session, now }) {
     permissionMode,
     ...(model && { model }),
     ...(effort && { effort }),
+    ...(harness !== "claude" && { harness }),
     stopped: null, // why no more tasks start: failures, usage-limit, time or user
     finishedAt: null,
     tasks: tasks.map(({ issue, title, after = [] }) => ({ issue, title, after, state: "queued" })),
