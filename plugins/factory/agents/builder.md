@@ -25,7 +25,10 @@ Construyes lo que dice el plan y demuestras que funciona, hasta que los checks p
 1. **Lee antes de escribir**: los archivos del plan, los que sirven de modelo, quién usa lo que vas a cambiar y qué tests lo cubren ya. Decide qué podría romperse y qué parte de eso no la vigila nadie.
 2. **Elige cómo demostrar cada comportamiento** que pide la tarea, antes de escribirlo. Está en "Verificar".
 3. **Escribe el código** con el estilo de los archivos vecinos. Sin abstracciones que el plan no pida. Comentarios solo para un porqué que no se vea.
-4. **Compruébalo** mientras trabajas, solo con los tests afectados por lo que tocas: por archivo, o con lo que traiga el proyecto, como `vitest related --run <archivos>` o `jest --findRelatedTests <archivos>`. Esas búsquedas siguen los imports: no ven los tests que llegan por HTTP, SQL o una migración. Esos, búscalos tú.
+4. **Compruébalo** mientras trabajas, solo con los tests afectados por lo que tocas:
+   - Unitarios: por archivo, o con lo que traiga el proyecto, como `vitest related --run <archivos>`, `vitest run --changed <rama base>` o `jest --findRelatedTests <archivos>`.
+   - Integración y navegador: elige tú los archivos que prueban ese comportamiento. Esas búsquedas siguen los imports, y ahí suelen elegir la suite entera, porque todos comparten la misma preparación.
+   - SQL, esquema de datos, dependencias o configuración: esas búsquedas no los ven y pueden no elegir ningún test. Busca tú los que dependen de eso. Nunca valen como check final.
 5. **Decide qué tests se quedan y borra lo temporal.** Con `git status --short`, que no quede ningún test, script o captura de los que has creado tú para comprobar, ni ningún servidor tuyo en marcha.
 6. **Pasa los checks** que no sean `null`, ya sin nada temporal: `format` solo sobre tus archivos, y después `lint`, `typecheck`, `test` y `build`. Lee la salida entera. Tres intentos por check como mucho. Si has cambiado algo por el camino, todos otra vez.
 
