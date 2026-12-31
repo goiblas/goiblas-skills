@@ -20,6 +20,7 @@ const BACK_TO_WORK = 15; // working this long after a nudge earns another one
 const QUIET_CLOSING = 20; // minutes. More than the 15 it can wait for its turn in the main folder
 
 const SUITE_REST_MS = 15 * 60_000; // without a merge: the user often answers several PRs in a row
+const FIX_ROUNDS = 2; // of tasks for what the suite finds. After them the user looks at it
 const SUITE_QUIET = 90; // minutes. A whole suite writes nothing while it runs
 
 const isIn = (list, text) => typeof text === "string" && list.test(text);
@@ -228,6 +229,36 @@ export function isSuiteCut({ pane, quietMinutes, launchedMinutes, awakeMinutes =
 
 /** The merged tasks that the last full suite did not see. `since` is when it started. */
 export const mergedSince = (batch, since) => batch.tasks.filter((task) => task.state === "merged" && (!since || task.settledAt > since));
+
+/** Whether the next suite only has to repeat what failed: all that has been merged are its own fixes. */
+export function isRecheck(batch, since) {
+  const merged = mergedSince(batch, since);
+  return merged.length > 0 && merged.every((task) => task.fix);
+}
+
+/**
+ * The batch once its full suite has said how it went. `fixes` are the tasks for its failures, which
+ * the queue works on like the rest. A queue that is over or stopped starts nothing, so there they are
+ * only tasks. `needsUser` is false when no failure needs a decision.
+ */
+export function afterSuite(batch, { result, needsUser, fixes = [] }) {
+  const { undecided: before, rounds = 0, ...suite } = batch.suite;
+  const undecided = Boolean(before) || (result === "fail" && needsUser !== false);
+  // What was fixed is fine, but the first suite left something else for the user.
+  if (result === "pass") return { ...batch, suite: undecided ? { ...suite, state: "fail", needsUser: true, undecided, rounds } : { ...suite, state: "pass" } };
+  if (result !== "fail") return { ...batch, suite: { ...suite, state: result, undecided, rounds } };
+  const fresh = fixes.filter(({ issue }) => !batch.tasks.some((task) => task.issue === issue));
+  const spent = rounds >= FIX_ROUNDS;
+  const fixing = !batch.finishedAt && !batch.stopped && !spent && fresh.length > 0;
+  return {
+    ...batch,
+    suite: { ...suite, state: "fail", needsUser: undecided || spent, undecided, rounds: rounds + (fixing ? 1 : 0) },
+    tasks: [...batch.tasks, ...(fixing ? fresh.map(({ issue, title }) => ({ issue, title, after: [], state: "queued", fix: true })) : [])],
+  };
+}
+
+/** Whether what the full suite found is being fixed now, or is about to be. */
+export const isFixing = (batch) => !batch.finishedAt && batch.tasks.some((task) => task.fix && (task.state === "running" || (task.state === "queued" && !batch.stopped)));
 
 /** Nothing is running and nothing will start again without the user starting another batch. */
 export function isFinished(batch) {

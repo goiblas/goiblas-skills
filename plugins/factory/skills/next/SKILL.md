@@ -1,7 +1,7 @@
 ---
 name: next
 description: >-
-  Elige qué tareas abiertas hacer ahora y las trabaja solas, varias a la vez, cada una en su sesión de Claude dentro de Herdr. Propone la lista, su orden y sus límites, y no empieza nada sin tu confirmación. Tu sí es el permiso para que cada tarea haga push de su rama, abra su PR, la revise y la fusione si no hay dudas, y para que al final se pase la suite completa y se creen tareas con lo que falle. También enseña cómo va la cola, la para y la reanuda, y con `sidebar` añade a la barra lateral de Herdr un bloque con lo que te espera.
+  Elige qué tareas abiertas hacer ahora y las trabaja solas, varias a la vez, cada una en su sesión de Claude dentro de Herdr. Propone la lista, su orden y sus límites, y no empieza nada sin tu confirmación. Tu sí es el permiso para que cada tarea haga push de su rama, abra su PR, la revise y la fusione si no hay dudas, y para que al final se pase la suite completa, se creen tareas con lo que falle y se arreglen igual. También enseña cómo va la cola, la para y la reanuda, y con `sidebar` añade a la barra lateral de Herdr un bloque con lo que te espera.
 argument-hint: "[--parallel <n>] [--all] [nº de issue…] | status | stop | resume | suite | sidebar [off]"
 disable-model-invocation: true
 allowed-tools:
@@ -126,7 +126,7 @@ Enséñalo así y termina el turno:
 
 **Límites:** 3 a la vez · con 5 esperándote no empieza más
 **Permisos:** modo automático, sin preguntarte por cada comando
-**Al final:** la suite completa, una vez. Si algo falla, crea su tarea
+**Al final:** la suite completa, una vez. Si algo falla, crea su tarea y la arregla, con las mismas reglas que las demás. Te avisa si no lo consigue en 2 intentos o si tienes que decidir algo
 
 Con tu sí, cada una abre su PR y la fusiona si la revisión no tiene dudas. ¿Empiezo? Dime "sí" o qué cambio.
 ```
@@ -172,7 +172,7 @@ Cola en marcha: <n> tareas, <n> a la vez.
 
 - Cada tarea tiene su espacio en Herdr, con un color según cómo va (🔵 en marcha, 🟣 en revisión, 🔴 te espera, ⚫ fallida, 🟠 suite con fallos que ya están en tareas), y su panel. Las que te necesiten salen también en el panel de esta sesión.
 - Cómo va: `/factory:next status`. Parar: `/factory:next stop`.
-- Al vaciarse, pasa la suite completa y te dice cómo ha ido. <quita la línea sin `finalSuite`>
+- Al vaciarse, pasa la suite completa, arregla lo que falle y te dice cómo ha ido. <quita la línea sin `finalSuite`>
 - El Mac tiene que quedarse abierto y con corriente.
 ```
 

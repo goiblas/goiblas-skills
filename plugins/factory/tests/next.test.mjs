@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { queueOf, queuesToShow, queueView } from "../scripts/lib/queue-view.mjs";
-import { awakeSince, canStillMove, closingOf, createBatch, isFinished, isLeftOpen, isReviewing, isSuiteCut, markOf, stateOf, suiteDue, suiteNeedsUser, suitePending, toLaunch, update } from "../scripts/lib/queue.mjs";
+import { afterSuite, awakeSince, canStillMove, closingOf, createBatch, isFinished, isFixing, isLeftOpen, isRecheck, isReviewing, isSuiteCut, markOf, stateOf, suiteDue, suiteNeedsUser, suitePending, toLaunch, update } from "../scripts/lib/queue.mjs";
 
 const scripts = fileURLToPath(new URL("../scripts", import.meta.url));
 const NOW = "2026-01-01T10:00:00.000Z";
@@ -262,6 +262,40 @@ test("a full suite with failures only needs the user if they are not in tasks ye
   assert.equal(suiteNeedsUser({ state: "pass" }), false);
 });
 
+test("what the full suite finds is fixed in the queue, twice at most", () => {
+  const over = { ...see(create({ finalSuite: true, tasks: [{ issue: 1, title: "a" }] }), { 1: { state: "merged", pr: 11 } }), suite: { state: "running", startedAt: later(5) } };
+  const fail = (batch, issue, more) => afterSuite(batch, { result: "fail", needsUser: false, fixes: [{ issue, title: "x" }], ...more });
+  const first = fail(over, 90);
+  assert.deepEqual([first.suite.needsUser, first.suite.rounds, isFixing(first), isFinished(first)], [false, 1, true, false]);
+  assert.deepEqual(toLaunch(first).map(({ issue }) => issue), [90]);
+
+  const again = (batch) => ({ ...batch, tasks: batch.tasks.map((task) => ({ ...task, state: "merged", settledAt: task.settledAt ?? later(9) })), suite: { ...batch.suite, state: "running" } });
+  const second = fail(again(first), 91);
+  assert.deepEqual([second.suite.needsUser, second.suite.rounds], [false, 2]);
+  const third = fail(again(second), 92);
+  assert.deepEqual([third.suite.needsUser, third.tasks.length, isFixing(third)], [true, 3, false], "now the user looks at it");
+  const passed = afterSuite(again(first), { result: "pass" });
+  assert.deepEqual([passed.suite.state, passed.suite.rounds], ["pass", undefined]);
+
+  assert.equal(fail(over, 1).tasks.length, 1, "a task of the queue is not taken twice");
+  for (const quiet of [{ stopped: "user" }, { finishedAt: later(6) }]) {
+    const only = fail({ ...over, ...quiet }, 90);
+    assert.deepEqual([only.tasks.length, only.suite.needsUser], [1, false], "a queue that is over starts nothing");
+  }
+  const mixed = fail(over, 90, { needsUser: true });
+  assert.deepEqual([mixed.tasks.length, mixed.suite.needsUser], [2, true]);
+  const left = afterSuite(again(mixed), { result: "pass" });
+  assert.deepEqual([left.suite.state, left.suite.needsUser], ["fail", true], "the fix is fine, the decision is still there");
+});
+
+test("only the fixes are checked again, unless something else has been merged", () => {
+  const task = (more) => ({ state: "merged", settledAt: later(9), ...more });
+  const since = later(5);
+  assert.equal(isRecheck({ tasks: [task({ settledAt: later(1) }), task({ fix: true })] }, since), true);
+  assert.equal(isRecheck({ tasks: [task({}), task({ fix: true })] }, since), false);
+  assert.equal(isRecheck({ tasks: [task({ fix: true, state: "waiting" })] }, since), false);
+});
+
 test("after the queue is over, only what can still change is looked at", () => {
   assert.equal(canStillMove({ state: "waiting" }), true);
   assert.equal(canStillMove({ state: "waiting", gone: true, pr: 1 }), true, "the user can merge it by hand");
@@ -377,7 +411,7 @@ test("the queue opens the full suite at the end, and says how it went", () => {
   works(batch(id).suite.session);
   tick();
   assert.equal(commands().length, 3, "opened once: the queue, the task and the suite");
-  assert.deepEqual(JSON.parse(run("next.mjs", ["suite", id]).stdout), { repo: "acme/app", cwd: "/app", merged: [{ issue: 1, title: "Secreto", pr: 11 }] });
+  assert.deepEqual(JSON.parse(run("next.mjs", ["suite", id]).stdout), { repo: "acme/app", cwd: "/app", recheck: false, merged: [{ issue: 1, title: "Secreto", pr: 11 }] });
 
   const done = (data) => run("next.mjs", ["suite-done", id, "--data", JSON.stringify(data)]);
   assert.match(done({ result: "great" }).stderr, /result must be/);
@@ -400,6 +434,47 @@ test("the queue opens the full suite at the end, and says how it went", () => {
   run("next.mjs", ["tick", second]);
   assert.equal(batch(second).suite.state, "cut");
   assert.ok(batch(second).finishedAt, "it does not hold the queue");
+});
+
+test("the queue fixes what the full suite finds and repeats what failed", () => {
+  const { run, set, batch, works, record, log } = setup();
+  const id = run("next.mjs", ["start", "--session", "main"], JSON.stringify(input({ finalSuite: true, tasks: [{ issue: 1, title: "Secreto" }] }))).stdout.match(/Queue (\S+)/)[1];
+  const tick = () => assert.equal(run("next.mjs", ["tick", id]).stderr, "");
+  const opened = () => log("herdr-app").filter(([, name]) => name === "space.new").map(([, , options]) => JSON.parse(options).argv.at(-1));
+  const status = () => run("next.mjs", ["status", id]).stdout;
+  const done = (data) => run("next.mjs", ["suite-done", id, "--data", JSON.stringify(data)]);
+  const merge = (index) => {
+    const { session, issue } = batch(id).tasks[index];
+    works(session);
+    record(session, "review.merged", { pr: issue + 10 });
+    record(session, "review.closed", { pr: issue + 10 });
+    tick();
+  };
+  tick();
+  merge(0);
+  const suite = batch(id).suite.pane;
+  for (const tasks of ["90", [1, 2, 3, 4], ["1; rm -rf /"], [0]]) assert.match(done({ result: "fail", tasks }).stderr, /issue numbers/);
+  assert.equal(done({ result: "fail", failed: 1, created: 1, needsUser: false, tasks: [90] }).stderr, "");
+  assert.match(status(), /con fallos, arreglándolos/);
+  assert.equal(log("terminal-notifier").length, 0, "nobody is needed");
+  tick();
+  assert.match(opened().at(-1), /'\/factory:implement 90 --persistent --worktree --suite-later'$/);
+  assert.equal(batch(id).finishedAt, null);
+
+  merge(1);
+  assert.match(opened().at(-1), /factory:next suite/);
+  assert.match(status(), /repitiendo lo que falló/);
+  const scope = JSON.parse(run("next.mjs", ["suite", id]).stdout);
+  assert.deepEqual([scope.recheck, scope.merged.map(({ issue }) => issue)], [true, [90]]);
+
+  set({ spaces: [{ id: "s", name: "🟠 Suite completa · app", terminal: suite }] });
+  assert.equal(done({ result: "pass", checks: 1 }).stderr, "");
+  const renamed = log("herdr-app").filter(([, name]) => name === "space.rename").map(([, , options]) => JSON.parse(options).name);
+  assert.equal(renamed.at(-1), "🟢 Suite completa · app");
+  tick();
+  assert.ok(batch(id).finishedAt);
+  assert.match(status(), /Suite completa: en verde/);
+  assert.match(run("event.mjs", ["list"]).stdout, /next\.suite.*"result":"pass".*"round":1/);
 });
 
 test("the space of a full suite is red only when it needs the user", () => {
