@@ -244,9 +244,9 @@ test("the color of a task tells what it is doing", () => {
 });
 
 test("a session that is over but never closed is told once", () => {
-  const look = (more) => closingOf({ events: [{ type: "review.merged" }], pane: "open", quietMinutes: 11, ...more });
+  const look = (more) => closingOf({ events: [{ type: "review.merged" }], pane: "open", quietMinutes: 21, ...more });
   assert.equal(look({}), "nudge");
-  assert.equal(look({ quietMinutes: 9 }), "wait", "it is still closing");
+  assert.equal(look({ quietMinutes: 16 }), "wait", "it is still closing");
   assert.equal(look({ awakeMinutes: 2 }), "wait", "the Mac was asleep");
   assert.equal(look({ pane: "blocked" }), "wait", "nobody answers for the user");
   assert.equal(look({ pane: "gone" }), "done");
@@ -472,7 +472,7 @@ test("the nudge is sent once, and it does not count as work", () => {
 });
 
 test("a merged session left open is reminded once, also when the queue is over", () => {
-  const { id, run, sent, record, task, batch } = quietBatch(11);
+  const { id, run, sent, record, task, batch } = quietBatch(21);
   record(task().session, "review.merged", { pr: 11 });
   run("next.mjs", ["tick", id]);
   assert.ok(batch(id).finishedAt);
@@ -486,7 +486,7 @@ test("a merged session left open is reminded once, also when the queue is over",
   recent.record(recent.task().session, "review.merged", { pr: 11 });
   recent.run("next.mjs", ["tick", recent.id]);
   assert.deepEqual([recent.sent().length, recent.task().wrapped], [0, undefined]);
-  recent.works(recent.task().session, 1000, 12);
+  recent.works(recent.task().session, 1000, 21);
   recent.run("next.mjs", ["follow", recent.id]);
   assert.deepEqual([recent.sent().length, recent.task().wrapped], [1, true]);
 });

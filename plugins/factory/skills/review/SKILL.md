@@ -158,9 +158,9 @@ Lanza `factory:pr-reviewer` con `COPY`, `BASE_SHA`, la tarea, los checks, `SLOW_
 
 Sus entradas: `WORKDIR`; `MEDIA_DIR`, `REVIEW_DIR/media`; `SCREENS`, las pantallas que cambian según el diff y los criterios de la tarea, con sus tamaños; `UNREQUESTED`; `PROJECT_RULES`, y `APP_URL` si esta sesión ya tiene levantada la app de `WORKDIR` en ese commit.
 
-**No toques `WORKDIR` hasta que termine:** ni arreglos, ni tests, ni parar su app. Aunque el revisor acabe antes.
+**No toques `WORKDIR` hasta que termine**, tampoco en las fases 3 y 4: ni arreglos, ni tests, ni parar su app. Aunque el revisor acabe antes.
 
-Con los dos informes, compara. Las pantallas, criterios o tamaños que marque el revisor y no se hayan mirado, míralos con otro `visual-checker`, solo esos. Pásale al revisor lo que se haya encontrado.
+Con los dos informes, compara. Las pantallas, criterios, tamaños o cambios sin pedir que marque el revisor y no se hayan mirado, míralos con otro `visual-checker`, solo esos. Pásale al revisor lo que se haya encontrado.
 
 **Si no se cumple algo**, en fila: espera el informe y, si marca interfaz, lanza `visual-checker` con `WORKDIR` igual a `COPY` y las pantallas que dé el revisor.
 
@@ -209,7 +209,7 @@ Acaba cuando no quede nada abierto. Marca `stuck` si llegas al máximo de rondas
 
 ## Fase 4 — Checks completos y CI
 
-Con todo cerrado y antes del veredicto. Hay que verlos pasar en el commit que se va a fusionar.
+Con todo cerrado, sin ningún `visual-checker` en marcha y antes del veredicto. Hay que verlos pasar en el commit que se va a fusionar.
 
 **Sin CI en la PR**, pasa todos los checks, también los lentos salvo con `--suite-later`, envueltos y en una carpeta limpia en `headSha`. Sirve `WORKDIR`. Si no existe, créala. `COPY` no: tiene los tests de usar y tirar del revisor. Los que ya constan terminan al momento. Uno que pueda tardar más de 10 minutos, en segundo plano.
 

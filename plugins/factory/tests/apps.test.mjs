@@ -99,11 +99,12 @@ test("never itself, what it hangs from or a script of the plugin", () => {
 });
 
 test("there is room for one more app only when the computer is at ease", () => {
-  const calm = { pressure: 1, free: 66, load: 4, cores: 8 };
+  const calm = { mac: true, pressure: 1, free: 66, load: 4, cores: 8 };
   assert.equal(whyNoRoom(calm), null);
   assert.match(whyNoRoom({ ...calm, pressure: 2 }), /short of memory/);
   assert.match(whyNoRoom({ ...calm, free: 27 }), /27%/);
   assert.match(whyNoRoom({ ...calm, load: 44 }), /load is 44\.0/);
+  assert.match(whyNoRoom({ ...calm, free: undefined }), /cannot be read/);
   assert.equal(whyNoRoom({ load: 1, cores: 8 }), null, "outside macOS only the load is known");
   const result = spawnSync(process.execPath, [join(scripts, "apps.mjs"), "room"], { cwd: home, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);

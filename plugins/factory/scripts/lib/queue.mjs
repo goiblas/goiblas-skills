@@ -17,7 +17,7 @@ const QUIET_AGAIN = 20; // it answered the nudge and went quiet once more
 const TOO_LONG = 45; // the nudge could not be sent. All of these leave the user knowing within the hour
 const BACK_TO_WORK = 15; // working this long after a nudge earns another one
 
-const QUIET_CLOSING = 10; // minutes. Closing installs and migrates, but it is short
+const QUIET_CLOSING = 20; // minutes. More than the 15 it can wait for its turn in the main folder
 
 const SUITE_REST_MS = 15 * 60_000; // without a merge: the user often answers several PRs in a row
 const SUITE_QUIET = 90; // minutes. A whole suite writes nothing while it runs
