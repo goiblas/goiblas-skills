@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { queueOf, queuesToShow, queueView } from "../scripts/lib/queue-view.mjs";
-import { awakeSince, canStillMove, createBatch, isFinished, isReviewing, isSuiteCut, markOf, stateOf, suiteDue, suitePending, toLaunch, update } from "../scripts/lib/queue.mjs";
+import { awakeSince, canStillMove, closingOf, createBatch, isFinished, isLeftOpen, isReviewing, isSuiteCut, markOf, stateOf, suiteDue, suiteNeedsUser, suitePending, toLaunch, update } from "../scripts/lib/queue.mjs";
 
 const scripts = fileURLToPath(new URL("../scripts", import.meta.url));
 const NOW = "2026-01-01T10:00:00.000Z";
@@ -243,6 +243,25 @@ test("the color of a task tells what it is doing", () => {
   assert.equal(markOf({ state: "queued" }), null);
 });
 
+test("a session that is over but never closed is told once", () => {
+  const look = (more) => closingOf({ events: [{ type: "review.merged" }], pane: "open", quietMinutes: 21, ...more });
+  assert.equal(look({}), "nudge");
+  assert.equal(look({ quietMinutes: 16 }), "wait", "it is still closing");
+  assert.equal(look({ awakeMinutes: 2 }), "wait", "the Mac was asleep");
+  assert.equal(look({ pane: "blocked" }), "wait", "nobody answers for the user");
+  assert.equal(look({ pane: "gone" }), "done");
+  assert.equal(look({ events: [{ type: "review.closed" }], quietMinutes: 500 }), "done", "open on purpose");
+  assert.deepEqual([{ state: "merged", pane: "t1" }, { state: "merged", pane: "t1", wrapped: true }, { state: "skipped" }, { state: "running", pane: "t1" }].map(isLeftOpen), [true, false, false, false]);
+});
+
+test("a full suite with failures only needs the user if they are not in tasks yet", () => {
+  assert.equal(suiteNeedsUser({ state: "fail", needsUser: false }), false);
+  assert.equal(suiteNeedsUser({ state: "fail", needsUser: true }), true);
+  assert.equal(suiteNeedsUser({ state: "fail" }), true, "without saying it, the user looks");
+  assert.equal(suiteNeedsUser({ state: "blocked", needsUser: false }), true);
+  assert.equal(suiteNeedsUser({ state: "pass" }), false);
+});
+
 test("after the queue is over, only what can still change is looked at", () => {
   assert.equal(canStillMove({ state: "waiting" }), true);
   assert.equal(canStillMove({ state: "waiting", gone: true, pr: 1 }), true, "the user can merge it by hand");
@@ -383,6 +402,30 @@ test("the queue opens the full suite at the end, and says how it went", () => {
   assert.ok(batch(second).finishedAt, "it does not hold the queue");
 });
 
+test("the space of a full suite is red only when it needs the user", () => {
+  const { run, set, batch, works, record, log } = setup();
+  for (const [extra, mark, text] of [
+    [{ needsUser: false }, "🟠", /con fallos, ya en tareas/],
+    [{ needsUser: true }, "🔴", /con fallos$/m],
+    [{}, "🔴", /con fallos$/m],
+  ]) {
+    const id = run("next.mjs", ["start", "--session", "main"], JSON.stringify(input({ finalSuite: true, tasks: [{ issue: 1, title: "Secreto" }] }))).stdout.match(/Queue (\S+)/)[1];
+    run("next.mjs", ["tick", id]);
+    works(batch(id).tasks[0].session);
+    record(batch(id).tasks[0].session, "review.merged", { pr: 11 });
+    run("next.mjs", ["tick", id]);
+    set({ spaces: [{ id: "s", name: "🔵 Suite completa · app", terminal: batch(id).suite.pane }] });
+    const done = (data) => run("next.mjs", ["suite-done", id, "--data", JSON.stringify({ result: "fail", failed: 1, created: 1, ...data })]);
+    assert.match(done({ needsUser: "no" }).stderr, /true or false/);
+    assert.equal(done(extra).stderr, "");
+    const renamed = log("herdr-app").filter(([, name]) => name === "space.rename").map(([, , options]) => JSON.parse(options).name);
+    assert.equal(renamed.at(-1), `${mark} Suite completa · app`);
+    set({});
+    run("next.mjs", ["tick", id]);
+    assert.match(run("next.mjs", ["status", id]).stdout, text);
+  }
+});
+
 test("a stopped session is noticed although its file has just been touched", () => {
   const { home, run, batch, works, record } = setup();
   const id = run("next.mjs", ["start", "--session", "main"], JSON.stringify(input())).stdout.match(/Queue (\S+)/)[1];
@@ -426,6 +469,26 @@ test("the nudge is sent once, and it does not count as work", () => {
   run("next.mjs", ["tick", id]);
   assert.deepEqual([sent().length, task().state, task().nudges, task().nudge], [1, "running", 1, undefined]);
   assert.equal(log("terminal-notifier").length, 0);
+});
+
+test("a merged session left open is reminded once, also when the queue is over", () => {
+  const { id, run, sent, record, task, batch } = quietBatch(21);
+  record(task().session, "review.merged", { pr: 11 });
+  run("next.mjs", ["tick", id]);
+  assert.ok(batch(id).finishedAt);
+  assert.deepEqual([sent().length, task().state, task().wrapped], [1, "merged", true]);
+  assert.match(sent()[0][2], /close\.mjs session/);
+  assert.equal(sent()[0][2].includes("\n"), false);
+  run("next.mjs", ["follow", id]);
+  assert.equal(sent().length, 1);
+
+  const recent = quietBatch(2);
+  recent.record(recent.task().session, "review.merged", { pr: 11 });
+  recent.run("next.mjs", ["tick", recent.id]);
+  assert.deepEqual([recent.sent().length, recent.task().wrapped], [0, undefined]);
+  recent.works(recent.task().session, 1000, 21);
+  recent.run("next.mjs", ["follow", recent.id]);
+  assert.deepEqual([recent.sent().length, recent.task().wrapped], [1, true]);
 });
 
 test("a question is never answered with a nudge, and one that cannot be sent is tried again", () => {
@@ -505,7 +568,9 @@ test("a queue that dies is noticed from outside, and can go on", async () => {
   const file = join(home, "data", "batches", id, "batch.json");
   utimesSync(file, new Date(), new Date(Date.now() - 10 * 60_000));
   assert.match(run("next.mjs", ["resume", id]).stdout, /^acme\/app/);
-  assert.match(log("herdr-app").at(-1).join(" "), new RegExp(`run ${id}`));
+  // Not the last one: the session that told the phone closes on its own meanwhile.
+  const opened = log("herdr-app").filter(([, name, options]) => name === "space.new" && options.includes(`run ${id}`));
+  assert.equal(opened.length, 2, "when it started and now");
 });
 
 test("the space of a task shows its state, also when the queue is over", () => {

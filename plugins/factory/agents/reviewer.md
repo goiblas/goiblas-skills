@@ -24,6 +24,7 @@ La revisión a fondo viene después, con la PR abierta. No busques casos raros, 
 - `BASE_SHA`: commit del que sale la rama. Todo se compara contra él.
 - `TASK`: tipo, contexto y criterios de aceptación.
 - `CHECKS`: los comandos del proyecto, o `null`. Lánzalos tal cual. Si uno contesta que ya pasó con este mismo código, es `pass`: no lo repitas. Los marcados como lentos no se lanzan enteros.
+- `TESTED` (opcional): archivos de tests lentos que ya han pasado, con el commit, el modo de la app (desarrollo o compilada) y el comando. Con el mismo código y el mismo modo, no los lances otra vez: cuentan como pasados. Sí si el código ha cambiado desde entonces o si algo te hace dudar de ese resultado, y dilo. Que pasen no demuestra un criterio: mira que el test fallaría sin el cambio.
 - `PROJECT_RULES`: qué le importa y qué le da igual al usuario.
 - `MODE`: `full` o `recheck`.
 - `FINDINGS`: solo en `recheck`.

@@ -49,6 +49,7 @@ allowed-tools:
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" dir *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/apps.mjs" stop *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/apps.mjs" room)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/followup.mjs" add *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" decide *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" watch *)
@@ -118,6 +119,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/checks.mjs" run <nombre> -- <comando del pro
 Apunta con qué código exacto ha pasado cada uno. Mientras no cambie nada, no lo repite: tampoco en otra carpeta ni en la revisión. Usa siempre el mismo nombre y el mismo comando, con `-- bash -c '…'` si lleva `&&`, tuberías o variables. `--force` lo repite, solo si sospechas del resultado.
 
 **Checks lentos.** Los que `## Implementación` marque así, como los de integración o de navegador. No van en `CHECKS`: en cada ronda se lanzan solo sus archivos relacionados con el cambio, sin envolver. Enteros los pasa la revisión, una vez y al final, o la cola con `--suite-later`. Díselo a los agentes junto a los checks, con el comando para lanzar un archivo.
+
+Apunta los archivos lentos que pasen enteros, tuyos o de un agente: commit o estado del código, modo de la app (desarrollo o compilada) y comando. Es `TESTED`: se lo pasas al siguiente agente para que no repita lo mismo con el mismo código. Solo hechos que hayas visto en la salida. Si el código cambia, se vacía. Un archivo a medias, con `-g` o con fallos no cuenta.
 
 **Dónde trabajar.** `BASE` es la rama por defecto.
 
@@ -206,7 +209,7 @@ En los tres caminos, llévalo al panel con `panel.mjs set`. El plan que apruebe 
 En los tres:
 
 - Al pasar de un paso del plan a otro, muévelo en el panel: `node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" at <n> --session "${CLAUDE_SESSION_ID}"`. Con un workflow en marcha no hace falta: ponlo en el paso de construir y, al volver, en el último.
-- Dale al revisor solo sus entradas: `WORKDIR`, `BASE_SHA`, la tarea, los checks, los lentos y `PROJECT_RULES`. Sin el plan, sin tu opinión y sin contarle por qué está así.
+- Dale al revisor solo sus entradas: `WORKDIR`, `BASE_SHA`, la tarea, los checks, los lentos, `TESTED` y `PROJECT_RULES`. Sin el plan, sin tu opinión y sin contarle por qué está así.
 - Se arregla lo `critical` e `important`, los criterios sin prueba y lo que nadie pidió y se puede quitar. Lo `minor` se anota y no se pregunta.
 - Quien construye usa en el navegador lo que ha tocado, en un tamaño. Lo que solo se ve en pantalla queda igualmente como `visual`: los demás tamaños y las capturas son de la revisión de la PR. No lo repitas aquí.
 - En `run.json`, `tests` dice qué tests quedan y por qué, o por qué no hace falta ninguno, y `unchecked`, lo que nadie ha podido comprobar y qué pasaría si falla.

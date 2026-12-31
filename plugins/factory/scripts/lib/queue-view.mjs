@@ -3,6 +3,8 @@
 // Each line is [style, text] or [style, text, url], as hooks/panel.js draws them. A text can start
 // with a mark or with two spaces, to go under the one before.
 
+import { suiteNeedsUser } from "./queue.mjs";
+
 const STALLED_MS = 5 * 60_000; // the queue saves the batch every minute
 const RELEVANT = 0.1; // share of the tokens written from which a model is named
 
@@ -13,7 +15,7 @@ export const STOPS = {
   time: "lleva más de 24 horas",
 };
 
-export const SUITES = {
+const SUITES = {
   waiting: "al final de la cola",
   running: "en marcha",
   pass: "en verde",
@@ -21,6 +23,8 @@ export const SUITES = {
   blocked: "no se ha podido pasar",
   cut: "se ha cortado",
 };
+
+export const suiteText = (suite) => `${SUITES[suite.state]}${suite.state === "fail" && !suiteNeedsUser(suite) ? ", ya en tareas" : ""}`;
 
 /** The unfinished queue of a project or, without one, the last it had. `cwd` is its main folder. */
 export function queueOf(batches, cwd) {
@@ -73,7 +77,7 @@ export function queueView(batch, { models = {}, savedAt, now }) {
   else if (now - savedAt > STALLED_MS) lines.push(["alert", `Sin moverse desde el ${dateText(savedAt)}`], ["item", "Mira el espacio «Cola» en Herdr"]);
   else lines.push(["dim", `En marcha desde el ${dateText(batch.createdAt)} · ${batch.parallel} a la vez`]);
   if (batch.stopped) lines.push(["doubt", `No empieza más: ${STOPS[batch.stopped]}`]);
-  if (batch.suite) lines.push([["fail", "blocked", "cut"].includes(batch.suite.state) ? "alert" : "dim", `Suite completa: ${SUITES[batch.suite.state]}`]);
+  if (batch.suite) lines.push([suiteNeedsUser(batch.suite) ? "alert" : "dim", `Suite completa: ${suiteText(batch.suite)}`]);
 
   const lineOf = (task) => {
     // Without the time it waited for the user, and up to now if it is still going.

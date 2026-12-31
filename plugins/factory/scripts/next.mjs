@@ -41,11 +41,11 @@ import { installMod, refreshMod, uninstallMod } from "./lib/herdr-mod.mjs";
 import { lock } from "./lib/lock.mjs";
 import { buildRuns } from "./lib/metrics.mjs";
 import { notify } from "./lib/notify.mjs";
-import { nudgeText } from "./lib/nudge.mjs";
+import { closingText, nudgeText } from "./lib/nudge.mjs";
 import { updatePanel } from "./lib/panel.mjs";
 import { dataDir } from "./lib/paths.mjs";
-import { awakeSince, canStillMove, createBatch, isFinished, isReviewing, isSuiteCut, markOf, MARKS, mergedSince, needsUser, stateOf, suiteDue, suitePending, toLaunch, update } from "./lib/queue.mjs";
-import { queueOf, queuesToShow, queueView, STOPS, SUITES } from "./lib/queue-view.mjs";
+import { awakeSince, canStillMove, closingOf, createBatch, isFinished, isLeftOpen, isReviewing, isSuiteCut, markOf, MARKS, mergedSince, needsUser, stateOf, suiteDue, suiteNeedsUser, suitePending, toLaunch, update } from "./lib/queue.mjs";
+import { queueOf, queuesToShow, queueView, STOPS, suiteText } from "./lib/queue-view.mjs";
 import { noteFailures, openStore, recordEvent } from "./lib/store.mjs";
 import { isAsking, lastActivity } from "./lib/usage.mjs";
 
@@ -164,14 +164,17 @@ function sessionCommand(batch, session, name, skill) {
   return `claude ${flags} '/${skill}'`;
 }
 
+const eventsOf = (db, session) =>
+  db
+    .prepare("SELECT type, data FROM events WHERE session_id = ? AND type != 'agent.finished' ORDER BY id")
+    .all(session)
+    .map(({ type, data }) => ({ type, data: JSON.parse(data) }));
+
 /** What is known right now of a launched task. */
 function look(batch, task, db) {
   const session = sessionOf(task.session) ?? task.session;
   noteFailures(db, session);
-  const events = db
-    .prepare("SELECT type, data FROM events WHERE session_id = ? AND type != 'agent.finished' ORDER BY id")
-    .all(session)
-    .map(({ type, data }) => ({ type, data: JSON.parse(data) }));
+  const events = eventsOf(db, session);
   const pr = events.findLast((event) => event.data.pr && event.type.startsWith("review."))?.data.pr ?? task.pr;
   const live = pr ? JSON.parse(gh(["pr", "view", String(pr), "-R", batch.repo, "--json", "state"])).state : undefined;
   const last = lastActivity(session);
@@ -244,23 +247,24 @@ function recordSuite(db, batch, data) {
 
 /** Only what went wrong. While the queue goes on, its last notification says it. */
 function tellSuite(batch) {
-  const text = `Suite completa: ${SUITES[batch.suite.state]}`;
+  const text = `Suite completa: ${suiteText(batch.suite)}`;
   tell(batch, { title: text, body: batch.repo.split("/")[1], push: text, terminal: batch.suite.pane });
 }
 
 const RESULTS = ["pass", "fail", "blocked"];
 
-async function suiteDone(id, data) {
+async function suiteDone(id, { needsUser, ...data }) {
   if (!RESULTS.includes(data.result)) throw new Error(`result must be one of: ${RESULTS.join(", ")}`);
+  if (needsUser !== undefined && typeof needsUser !== "boolean") throw new Error("needsUser must be true or false");
   validateEvent("next.suite", data);
   const batch = change(id, (current) => {
     if (current.suite?.state !== "running") throw new Error("that queue has no full suite going");
-    return { ...current, suite: { ...current.suite, state: data.result } };
+    return { ...current, suite: { ...current.suite, state: data.result, ...(needsUser !== undefined && { needsUser }) } };
   });
   recordSuite(await openStore(), batch, data);
   if (data.result === "pass") return closeHerdr();
   try {
-    markSpaces({ [batch.suite.pane]: MARKS.waiting }, Object.values(MARKS));
+    markSpaces({ [batch.suite.pane]: suiteNeedsUser(batch.suite) ? MARKS.waiting : MARKS.noted }, Object.values(MARKS));
   } catch (error) {
     warn("color not changed in Herdr", error);
   }
@@ -282,7 +286,7 @@ function summary(batch) {
   return [
     `${batch.finishedAt ? "Terminada" : "En marcha"} · ${totals.join(" · ")}`,
     ...(batch.stopped ? [`No empieza más: ${STOPS[batch.stopped]}`] : []),
-    ...(batch.suite ? [`Suite completa: ${SUITES[batch.suite.state]}`] : []),
+    ...(batch.suite ? [`Suite completa: ${suiteText(batch.suite)}`] : []),
     "",
     ...batch.tasks.map((task) => {
       const link = task.pr ? `  https://github.com/${batch.repo}/pull/${task.pr}` : "";
@@ -424,6 +428,34 @@ function nudge(batch, seen) {
   return { ...batch, tasks };
 }
 
+/** Tells a session that is over but never closed to finish closing. Once: the queue never closes it. */
+function wrapUp(batch, db) {
+  const awake = awakeSince(batch, now());
+  const tasks = batch.tasks.map((task) => {
+    if (!isLeftOpen(task)) return task;
+    try {
+      const session = sessionOf(task.session) ?? task.session;
+      const last = lastActivity(session);
+      const quietMinutes = last === null ? null : (Date.now() - last) / MINUTE;
+      const pane = paneState(task.pane);
+      const next = closingOf({
+        events: eventsOf(db, session),
+        // The same as in `look`: Herdr does not always see a question.
+        pane: pane === "open" && quietMinutes > 1 && isAsking(session) ? "blocked" : pane,
+        quietMinutes,
+        ...(awake && { awakeMinutes: (Date.now() - Date.parse(awake)) / MINUTE }),
+      });
+      if (next === "wait") return task;
+      if (next === "nudge") sendToPane(task.pane, closingText(Math.round(quietMinutes)));
+      return { ...task, wrapped: true };
+    } catch (error) {
+      warn(`#${task.issue} not told to close`, error); // the next look tries again
+      return task;
+    }
+  });
+  return { ...batch, tasks };
+}
+
 function lookAll(batch, tasks, db) {
   const seen = {};
   for (const task of tasks) {
@@ -442,7 +474,9 @@ async function follow(id) {
   change(id, (current) => {
     if (!current.finishedAt) return current;
     const seen = lookAll(current, current.tasks.filter(canStillMove), db);
-    return showMarks(moveSuite({ ...update(current, seen, now()), stopped: current.stopped }, db));
+    const next = wrapUp({ ...update(current, seen, now()), stopped: current.stopped }, db);
+    save(next); // the same as in `tick`: a message is never sent twice
+    return showMarks(moveSuite(next, db));
   });
 }
 
@@ -453,7 +487,7 @@ async function tick(id) {
     before = current;
     if (current.finishedAt) return current;
     const seen = lookAll(current, current.tasks.filter((item) => item.state === "running" || needsUser(item)), db);
-    let next = nudge(update(current, seen, now()), seen);
+    let next = wrapUp(nudge(update(current, seen, now()), seen), db);
     save(next); // a nudge is never sent twice, whatever happens next
     for (const task of toLaunch(next)) {
       try {
@@ -482,7 +516,7 @@ async function tick(id) {
     }
   }
   if (batch.finishedAt && !before.finishedAt) {
-    const totals = `${countOf(batch, "merged")} fusionadas, ${countOf(batch, "waiting")} te esperan, ${countOf(batch, "failed")} fallidas${batch.suite && batch.suite.state !== "waiting" ? `. Suite completa ${SUITES[batch.suite.state]}` : ""}`;
+    const totals = `${countOf(batch, "merged")} fusionadas, ${countOf(batch, "waiting")} te esperan, ${countOf(batch, "failed")} fallidas${batch.suite && batch.suite.state !== "waiting" ? `. Suite completa ${suiteText(batch.suite)}` : ""}`;
     tell(batch, { title: "Cola terminada", body: totals, push: `cola terminada. ${totals}` });
     try {
       recordEvent(db, {
@@ -555,7 +589,7 @@ async function watch(id) {
   }
   for (;;) {
     const batch = read(id);
-    if (!batch.finishedAt || !(batch.tasks.some(canStillMove) || suitePending(batch)) || Date.now() - Date.parse(batch.finishedAt) > FOLLOW_LIMIT) break;
+    if (!batch.finishedAt || !(batch.tasks.some((task) => canStillMove(task) || isLeftOpen(task)) || suitePending(batch)) || Date.now() - Date.parse(batch.finishedAt) > FOLLOW_LIMIT) break;
     spawnSync(process.execPath, [fileURLToPath(import.meta.url), "follow", id], { stdio: "ignore", timeout: TICK_LIMIT });
     await sleep(POLL_MS);
   }

@@ -5,7 +5,7 @@
 
 export const STATES = ["queued", "running", "waiting", "merged", "closed", "failed", "skipped"];
 const FINAL = ["merged", "closed", "skipped"];
-export const MARKS = { running: "🔵", reviewing: "🟣", waiting: "🔴", failed: "⚫", merged: "🟢", closed: "⚪" };
+export const MARKS = { running: "🔵", reviewing: "🟣", waiting: "🔴", failed: "⚫", merged: "🟢", closed: "⚪", noted: "🟠" };
 const MAX_FAILURES = 2; // in a row: the cause is probably the same
 const MAX_HOURS = 24;
 const GAP_MS = 5 * 60_000; // it looks every minute: after this long, the Mac was asleep
@@ -16,6 +16,8 @@ const UNANSWERED = 10; // minutes given to a nudge
 const QUIET_AGAIN = 20; // it answered the nudge and went quiet once more
 const TOO_LONG = 45; // the nudge could not be sent. All of these leave the user knowing within the hour
 const BACK_TO_WORK = 15; // working this long after a nudge earns another one
+
+const QUIET_CLOSING = 20; // minutes. More than the 15 it can wait for its turn in the main folder
 
 const SUITE_REST_MS = 15 * 60_000; // without a merge: the user often answers several PRs in a row
 const SUITE_QUIET = 90; // minutes. A whole suite writes nothing while it runs
@@ -133,6 +135,19 @@ export const needsUser = (task) => ["waiting", "failed"].includes(task.state);
 /** Whether a task can still change once its queue is over: its session is there, or its PR is open. */
 export const canStillMove = (task) => (task.state === "running" || needsUser(task)) && (!task.gone || Boolean(task.pr));
 
+/** Whether a task is over but nobody has checked yet that its session has closed. */
+export const isLeftOpen = (task) => ["merged", "closed"].includes(task.state) && Boolean(task.pane) && !task.wrapped;
+
+/**
+ * What to do with the session of a task that is over: `done`, `wait` or `nudge`. A `review.closed`
+ * means that it got to the end, also if it stays open on purpose. Same data as `stateOf`.
+ */
+export function closingOf({ events, pane, quietMinutes, awakeMinutes = Infinity }) {
+  if (pane === "gone" || events.some(({ type }) => type === "review.closed")) return "done";
+  if (pane === "blocked" || quietMinutes === null) return "wait";
+  return Math.min(quietMinutes, awakeMinutes) > QUIET_CLOSING ? "nudge" : "wait";
+}
+
 /** Since when the queue has been looking without a break, or null if it always has. */
 export function awakeSince(batch, now) {
   const slept = batch.seenAt && Date.parse(now) - Date.parse(batch.seenAt) > GAP_MS;
@@ -198,6 +213,12 @@ export function suiteDue(batch, now) {
   if (!batch.finishedAt && toLaunch(batch).length > 0) return false;
   return (!batch.finishedAt && isFinished(batch)) || Date.parse(now) - Date.parse(lastMerge(batch)) >= SUITE_REST_MS;
 }
+
+/**
+ * Whether the user has something to do about a full suite. With failures, yes unless the session said
+ * that every one of them is already in a task that can be done without asking.
+ */
+export const suiteNeedsUser = ({ state, needsUser }) => ["blocked", "cut"].includes(state) || (state === "fail" && needsUser !== false);
 
 /** Whether the session with the full suite has ended without saying how it went. Same data as `stateOf`. */
 export function isSuiteCut({ pane, quietMinutes, launchedMinutes, awakeMinutes = Infinity }) {

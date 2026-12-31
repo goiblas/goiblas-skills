@@ -84,7 +84,9 @@ Y, lo último, regístralo desde la carpeta principal. `result` es `pass` (tambi
 node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" suite-done <cola> --data '{"result":"pass","checks":4,"failed":0,"flaky":0,"created":0}'
 ```
 
-En verde cierra este espacio de Herdr unos segundos después. Con fallos lo deja abierto y avisa al usuario. Sin cola, en su lugar:
+Con `fail`, añade `"needsUser":false` solo si cada causa tiene ya una tarea abierta que se puede hacer sin preguntarle: la que has creado con `--ready` o una que ya estaba y no espera una decisión suya. Con `true`, o sin ponerlo, su espacio sale en 🔴. Es `true` si alguna causa se ha quedado sin tarea, si el arreglo pide que elija o si es un fallo de seguridad que solo se cuenta en el chat.
+
+En verde cierra este espacio de Herdr unos segundos después. Con fallos lo deja abierto y avisa al usuario: en 🟠 si ya están en tareas, en 🔴 si le necesitan. Sin cola, en su lugar:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record next.suite --session "${CLAUDE_SESSION_ID}" --project <REPO> --data '{"result":"pass","checks":4,"failed":0,"flaky":0,"created":0}'

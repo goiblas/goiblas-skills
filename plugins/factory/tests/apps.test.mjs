@@ -10,6 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { ofSession } from "../scripts/lib/processes.mjs";
+import { whyNoRoom } from "../scripts/lib/room.mjs";
 
 const scripts = fileURLToPath(new URL("../scripts", import.meta.url));
 const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^CLAUDE/.test(key)));
@@ -95,6 +96,19 @@ test("never itself, what it hangs from or a script of the plugin", () => {
   const pids = (folders) => ofSession(all, { session: "s1", folders, cwds, self: 4 }).map(({ pid }) => pid);
   assert.deepEqual(pids(["/app"]), [6, 7]);
   assert.deepEqual(pids(["/ap"]), []);
+});
+
+test("there is room for one more app only when the computer is at ease", () => {
+  const calm = { mac: true, pressure: 1, free: 66, load: 4, cores: 8 };
+  assert.equal(whyNoRoom(calm), null);
+  assert.match(whyNoRoom({ ...calm, pressure: 2 }), /short of memory/);
+  assert.match(whyNoRoom({ ...calm, free: 27 }), /27%/);
+  assert.match(whyNoRoom({ ...calm, load: 44 }), /load is 44\.0/);
+  assert.match(whyNoRoom({ ...calm, free: undefined }), /cannot be read/);
+  assert.equal(whyNoRoom({ load: 1, cores: 8 }), null, "outside macOS only the load is known");
+  const result = spawnSync(process.execPath, [join(scripts, "apps.mjs"), "room"], { cwd: home, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^(yes|no: .+)\n$/);
 });
 
 test("asks for a session and a project", () => {

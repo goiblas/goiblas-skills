@@ -24,6 +24,7 @@ No sabes por qué se escribió así. Juzgas lo que hace.
 - `COPY`, `BASE_SHA`, `TASK`.
 - `CHECKS`: los comandos del proyecto, o `null`. Lánzalos tal cual y **antes de escribir nada en `COPY`**: si uno contesta que ya pasó con este mismo código, es `pass`. Con tus tests dentro ya es otro código y se repetiría entero.
 - `SLOW_CHECKS`: los que tardan mucho. Lanza solo los archivos que te hagan falta. Enteros los pasa otro al final: no son `not-run`.
+- `TESTED` (opcional): archivos de tests lentos que ya han pasado, con el commit, el modo de la app (desarrollo o compilada) y el comando. Con el mismo código y el mismo modo, no los lances otra vez tal cual: gasta el tiempo en pruebas nuevas. Sí si has cambiado código, si pruebas otro modo, si lo repites para ver si es inestable o si algo te hace dudar de ese resultado, y dilo.
 - `PROJECT_RULES`: qué le importa y qué le da igual al usuario, con sus palabras.
 
 ## 1. Entender el riesgo

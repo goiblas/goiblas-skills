@@ -581,6 +581,7 @@ La primera vez pide confiar en un hook: es el que apunta cuándo una tarea se pa
 - **No se repite lo que ya pasó.** Si el código es el mismo, contesta al momento, aunque pasara en otra carpeta o en otra fase. Cuentan los archivos sin commitear. Un check que falló se repite siempre.
 - **Sin CI en la PR, la revisión solo fusiona si consta** que cada check pasó en ese commit. No basta con que Claude diga que ha pasado.
 - **Los lentos, una vez.** Los que marques así en `## Implementación` se pasan enteros al final, justo antes de fusionar. En cada ronda, solo sus archivos relacionados con el cambio. En las tareas de una cola, ni siquiera ahí: van al vaciarse la cola.
+- **Los archivos de tests lentos ya pasados** se le dicen al siguiente agente, con el commit y si la app iba en desarrollo o compilada, para que no los lance otra vez con el mismo código. Puede repetirlos si duda del resultado. No cuentan para fusionar: eso sigue siendo lo apuntado. En el camino profundo y en modo persistente no llegan a los agentes que construyen, solo a la revisión de la PR.
 - Lo que git ignora no cuenta como código. Si cambias el `.env` o la base de datos y quieres repetir un check, es `--force`.
 
 **Cuándo corre el CI lo dice cada proyecto**, en `## CI`. La idea es que los checks locales basten para fusionar, y que el CI completo corra donde importa y frene si falla:
@@ -769,6 +770,8 @@ preparar → intentar romperla ⇄ arreglar (máx. 10 rondas) → checks complet
 
 **Elige las pruebas según el riesgo:** checks y criterios siempre. Tests de casos límite, regresiones, mutaciones, medidas, seguridad y uso de la app en móvil, tableta y escritorio, cuando el cambio lo pide. Trabaja en una copia desechable del repo, así que puede romper código sin tocar tu trabajo.
 
+**Las pantallas se miran a la vez que se revisa el código,** con la app de la tarea, mientras el revisor usa la de su copia. Son dos copias de la app en marcha a la vez, así que solo lo hace si el ordenador va holgado: en un Mac, con más del 40 % de la memoria libre. Si no, primero una cosa y después la otra.
+
 **También simplifica,** si queda más simple y se comporta igual.
 
 | Salida | Cuándo |
@@ -943,7 +946,7 @@ Mientras tanto, la rama principal puede tener un fallo durante unas horas. Para 
 
 **En varios proyectos a la vez:** puedes tener una cola por repo, y cada una lleva sus propios límites. `status` enseña la de este proyecto y las que estén en marcha en otros. `stop` solo para la de este proyecto.
 
-**Se desatasca sola.** Si una sesión pasa 30 minutos sin avanzar, la cola le escribe que mire si ya ha terminado lo que esperaba y que siga. Si con eso no arranca, te avisa: nunca pasa más de una hora parada sin que lo sepas. No escribe a una que espera un permiso o una respuesta tuya, y el mensaje no aprueba nada. Si se cierra o se cuelga la propia cola, también te avisa, y `resume` la vuelve a abrir.
+**Se desatasca sola.** Si una sesión pasa 30 minutos sin avanzar, la cola le escribe que mire si ya ha terminado lo que esperaba y que siga. Si con eso no arranca, te avisa: nunca pasa más de una hora parada sin que lo sepas. No escribe a una que espera un permiso o una respuesta tuya, y el mensaje no aprueba nada. Si una tarea ya está fusionada y su sesión lleva 20 minutos quieta sin cerrarse, le recuerda una vez que termine de cerrar. Si se cierra o se cuelga la propia cola, también te avisa, y `resume` la vuelve a abrir.
 
 **En el móvil:** las tareas se abren con [Remote Control](https://code.claude.com/docs/en/remote-control), así que te avisan en la app de Claude y puedes contestar desde ahí. Si la sesión está colgada o la cola se ha caído, el aviso lo manda una sesión corta con Haiku, que se cierra sola. Una vez: ejecuta `claude --remote-control`, acepta, y activa en `/config` los dos ajustes «Push when…».
 
@@ -963,6 +966,7 @@ open -n "$(brew --prefix terminal-notifier)/terminal-notifier.app" --args -title
 - 🔴 te espera
 - ⚫ fallida
 - 🟢 fusionada y ⚪ cerrada, si la sesión sigue abierta
+- 🟠 la suite completa ha encontrado fallos, pero ya están en tareas y no te necesita. Si te necesita, 🔴
 
 Los colores siguen al día después de acabar la cola, mientras quede alguna esperándote y hasta 7 días. Si reinicias el Mac, dejan de actualizarse. Puedes cambiar el resto del nombre.
 
@@ -1188,7 +1192,7 @@ plugins/factory/
   scripts/implement.mjs             escribe el texto de la PR y registra los eventos
   scripts/review.mjs                decide, comenta, espera tu respuesta y fusiona
   scripts/close.mjs                 limpia y cierra la sesión de Herdr
-  scripts/apps.mjs                  para la app que ha dejado levantada una sesión
+  scripts/apps.mjs                  para la app que ha dejado levantada una sesión y dice si cabe otra
   scripts/checks.mjs                lanza un check y no lo repite con el mismo código
   scripts/test-report.mjs           dónde se va el tiempo de una suite
   scripts/mutation-report.mjs       qué protege cada test y qué se pierde al quitarlo
@@ -1208,6 +1212,7 @@ plugins/factory/
   scripts/lib/try-links.mjs         dónde se puede probar la app
   scripts/lib/shots.mjs             las capturas del panel
   scripts/lib/apps.mjs              qué carpetas mira al parar la app
+  scripts/lib/room.mjs              si el ordenador puede con otra copia de la app
   scripts/lib/processes.mjs         qué procesos ha dejado en marcha una sesión
   scripts/lib/queue-view.mjs        qué enseña su pestaña Cola
   scripts/lib/run.mjs               qué cuenta como duda
