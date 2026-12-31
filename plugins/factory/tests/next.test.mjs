@@ -568,7 +568,9 @@ test("a queue that dies is noticed from outside, and can go on", async () => {
   const file = join(home, "data", "batches", id, "batch.json");
   utimesSync(file, new Date(), new Date(Date.now() - 10 * 60_000));
   assert.match(run("next.mjs", ["resume", id]).stdout, /^acme\/app/);
-  assert.match(log("herdr-app").at(-1).join(" "), new RegExp(`run ${id}`));
+  // Not the last one: the session that told the phone closes on its own meanwhile.
+  const opened = log("herdr-app").filter(([, name, options]) => name === "space.new" && options.includes(`run ${id}`));
+  assert.equal(opened.length, 2, "when it started and now");
 });
 
 test("the space of a task shows its state, also when the queue is over", () => {
