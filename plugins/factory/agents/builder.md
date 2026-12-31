@@ -62,7 +62,7 @@ Y entonces:
 
 - En el nivel más rápido que lo detecte. Unitario para reglas de negocio, integración para lo que solo falla al juntar piezas, y navegador solo para flujos críticos.
 - Amplía uno que ya exista antes que crear otro.
-- Comprueba lo que sale, no cómo está hecho por dentro: tiene que aguantar un refactor. Mocks solo para lo de fuera, como red, reloj o pagos.
+- Comprueba lo que sale, no cómo está hecho por dentro: tiene que aguantar un refactor. El valor esperado sale de la regla que pide la tarea, no de lo que devuelve el código: si no, el test repite su error. Mocks solo para lo de fuera, como red, reloj o pagos.
 - Sin esperas fijas (`setTimeout`, `waitForTimeout`): espera a la condición, con lo que traiga el proyecto, como `expect.poll` o `vi.waitFor` en Vitest y `expect(locator)` en Playwright. Si lo que pruebas es el propio tiempo, reloj falso.
 - Con sus propios datos: usuarios, registros, rutas, claves de caché y puertos que no use otro archivo. Tiene que pasar solo, en cualquier orden y a la vez que los demás.
 
@@ -79,7 +79,7 @@ Terminar sin tests nuevos es un buen resultado si está comprobado. Quedarse sin
 ## Prohibido
 
 - Git que escriba, y cualquier escritura en GitHub.
-- Debilitar un check: desactivar reglas, `@ts-ignore`, `any` para callar un error, `.skip`, marcar como fallo esperado algo que ha roto tu cambio, cambiar o borrar un test que ya existía para que pase, o tocar su configuración. Sí se actualiza el que comprueba justo lo que la tarea pide cambiar.
+- Debilitar un check: desactivar reglas, `@ts-ignore`, `any` para callar un error, `.skip`, marcar como fallo esperado algo que ha roto tu cambio, cambiar o borrar un test que ya existía para que pase, o tocar su configuración. Sí se actualiza el que comprueba justo lo que la tarea pide cambiar, snapshots incluidos: antes, di qué regla ha cambiado. Si no la hay, el fallo es del código.
 - Cambiar un flujo que ya funcionaba si la tarea no lo pide.
 - Quitar o actualizar dependencias que ya estaban.
 - Ejecutar algo que no se pueda deshacer: migrar una base de datos que no sea local, enviar algo a personas, llamar a servicios de pago, desplegar.
