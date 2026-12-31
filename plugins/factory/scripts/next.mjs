@@ -44,7 +44,7 @@ import { notify } from "./lib/notify.mjs";
 import { closingText, nudgeText } from "./lib/nudge.mjs";
 import { updatePanel } from "./lib/panel.mjs";
 import { dataDir } from "./lib/paths.mjs";
-import { awakeSince, canStillMove, closingOf, createBatch, isFinished, isLeftOpen, isReviewing, isSuiteCut, markOf, MARKS, mergedSince, needsUser, stateOf, suiteDue, suiteNeedsUser, suitePending, toLaunch, update } from "./lib/queue.mjs";
+import { afterSuite, awakeSince, canStillMove, closingOf, createBatch, isFinished, isFixing, isLeftOpen, isRecheck, isReviewing, isSuiteCut, markOf, MARKS, mergedSince, needsUser, stateOf, suiteDue, suiteNeedsUser, suitePending, toLaunch, update } from "./lib/queue.mjs";
 import { queueOf, queuesToShow, queueView, STOPS, suiteText } from "./lib/queue-view.mjs";
 import { noteFailures, openStore, recordEvent } from "./lib/store.mjs";
 import { isAsking, lastActivity } from "./lib/usage.mjs";
@@ -142,8 +142,20 @@ function launchSuite(batch) {
     command: sessionCommand(batch, session, "suite", `factory:next suite ${batch.id}`),
   });
   // The last one that got to the end is where this one starts from.
-  const since = ["pass", "fail"].includes(batch.suite.state) ? batch.suite.startedAt : batch.suite.since;
-  return { ...batch, suite: { state: "running", session, pane, startedAt: now(), ...(since && { since }) } };
+  const { state, startedAt, rounds, undecided, failedPanes = [] } = batch.suite;
+  const since = ["pass", "fail"].includes(state) ? startedAt : batch.suite.since;
+  const recheck = isRecheck(batch, since);
+  return {
+    ...batch,
+    suite: {
+      state: "running",
+      session,
+      pane,
+      startedAt: now(),
+      ...(since && { since }),
+      ...(recheck && { recheck, rounds, undecided, failedPanes: state === "fail" ? [...failedPanes, batch.suite.pane] : failedPanes }),
+    },
+  };
 }
 
 /** `skill` ends up in a command line: only numbers, ids and flags. */
@@ -247,34 +259,63 @@ function recordSuite(db, batch, data) {
 
 /** Only what went wrong. While the queue goes on, its last notification says it. */
 function tellSuite(batch) {
-  const text = `Suite completa: ${suiteText(batch.suite)}`;
+  const text = `Suite completa: ${suiteText(batch)}`;
   tell(batch, { title: text, body: batch.repo.split("/")[1], push: text, terminal: batch.suite.pane });
 }
 
 const RESULTS = ["pass", "fail", "blocked"];
+const MAX_FIXES = 3;
 
-async function suiteDone(id, { needsUser, ...data }) {
+/** The open tasks for what the suite has found, with the title they have in GitHub. */
+function fixesOf(repo, issues) {
+  if (!Array.isArray(issues) || issues.length > MAX_FIXES || !issues.every((issue) => Number.isInteger(issue) && issue > 0)) {
+    throw new Error(`tasks must be up to ${MAX_FIXES} issue numbers`);
+  }
+  return [...new Set(issues)].map((issue) => {
+    let title;
+    try {
+      title = JSON.parse(gh(["issue", "view", String(issue), "-R", repo, "--json", "title"])).title;
+    } catch (error) {
+      warn(`title of #${issue} not read`, error); // if the task is not there either, it is skipped when its turn comes
+    }
+    return { issue, title: title || "Fallo de la suite completa" };
+  });
+}
+
+async function suiteDone(id, { needsUser, tasks = [], ...data }) {
   if (!RESULTS.includes(data.result)) throw new Error(`result must be one of: ${RESULTS.join(", ")}`);
   if (needsUser !== undefined && typeof needsUser !== "boolean") throw new Error("needsUser must be true or false");
   validateEvent("next.suite", data);
+  const fixes = fixesOf(read(id).repo, tasks);
+  let round;
   const batch = change(id, (current) => {
     if (current.suite?.state !== "running") throw new Error("that queue has no full suite going");
-    return { ...current, suite: { ...current.suite, state: data.result, ...(needsUser !== undefined && { needsUser }) } };
+    round = current.suite.rounds ?? 0;
+    return afterSuite(current, { result: data.result, needsUser, fixes });
   });
-  recordSuite(await openStore(), batch, data);
-  if (data.result === "pass") return closeHerdr();
+  recordSuite(await openStore(), batch, { ...data, round });
+  if (data.result === "pass") {
+    const { state, failedPanes = [] } = batch.suite;
+    try {
+      if (state === "pass" && failedPanes.length > 0) markSpaces(Object.fromEntries(failedPanes.map((pane) => [pane, MARKS.merged])), Object.values(MARKS));
+    } catch (error) {
+      warn("color not changed in Herdr", error);
+    }
+    return closeHerdr();
+  }
   try {
     markSpaces({ [batch.suite.pane]: suiteNeedsUser(batch.suite) ? MARKS.waiting : MARKS.noted }, Object.values(MARKS));
   } catch (error) {
     warn("color not changed in Herdr", error);
   }
+  if (isFixing(batch) && !suiteNeedsUser(batch.suite)) return; // the queue goes on, and its end says how it went
   if (batch.finishedAt || !isFinished(batch)) tellSuite(batch);
 }
 
 function suiteScope(id) {
   const { repo, cwd, suite, ...batch } = read(id);
   if (!suite) throw new Error("that queue has no full suite");
-  return { repo, cwd, merged: mergedSince(batch, suite.since).map(({ issue, title, pr }) => ({ issue, title, pr })) };
+  return { repo, cwd, recheck: Boolean(suite.recheck), merged: mergedSince(batch, suite.since).map(({ issue, title, pr }) => ({ issue, title, pr })) };
 }
 
 const countOf = (batch, state) => batch.tasks.filter((task) => task.state === state).length;
@@ -286,7 +327,7 @@ function summary(batch) {
   return [
     `${batch.finishedAt ? "Terminada" : "En marcha"} · ${totals.join(" · ")}`,
     ...(batch.stopped ? [`No empieza más: ${STOPS[batch.stopped]}`] : []),
-    ...(batch.suite ? [`Suite completa: ${suiteText(batch.suite)}`] : []),
+    ...(batch.suite ? [`Suite completa: ${suiteText(batch)}`] : []),
     "",
     ...batch.tasks.map((task) => {
       const link = task.pr ? `  https://github.com/${batch.repo}/pull/${task.pr}` : "";
@@ -516,7 +557,7 @@ async function tick(id) {
     }
   }
   if (batch.finishedAt && !before.finishedAt) {
-    const totals = `${countOf(batch, "merged")} fusionadas, ${countOf(batch, "waiting")} te esperan, ${countOf(batch, "failed")} fallidas${batch.suite && batch.suite.state !== "waiting" ? `. Suite completa ${suiteText(batch.suite)}` : ""}`;
+    const totals = `${countOf(batch, "merged")} fusionadas, ${countOf(batch, "waiting")} te esperan, ${countOf(batch, "failed")} fallidas${batch.suite && batch.suite.state !== "waiting" ? `. Suite completa ${suiteText(batch)}` : ""}`;
     tell(batch, { title: "Cola terminada", body: totals, push: `cola terminada. ${totals}` });
     try {
       recordEvent(db, {

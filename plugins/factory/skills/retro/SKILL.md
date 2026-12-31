@@ -99,6 +99,7 @@ Elige como mucho tres problemas, por lo que cuestan y no por lo fáciles que son
 | Una categoría de `audits` que el usuario casi siempre rechaza | Se busca algo que no le importa: `agents/product-auditor.md` |
 | Colas que acaban por `failures`, o con muchas esperándole (`queues`) | Se eligen tareas que no estaban listas, o los límites no son los buenos: `skills/next/SKILL.md` |
 | `suites` con `fail` a menudo, sobre todo con muchas PR en `merged` | Las tareas eligen mal los tests afectados (fase 4 de `skills/review/SKILL.md`), o la cola es demasiado larga para una sola suite |
+| `suites` con `fail` y `round` de 1 o 2 | Lo que arregla la cola sola no aguanta: mira las tareas que crea `skills/next/suite.md`, o deja de arreglarlo sin el usuario |
 | Interrupciones por permisos | Falta una regla en `allowed-tools` |
 
 **Quitar vale lo mismo que añadir.** Si propones una instrucción nueva, mira si sobra otra.

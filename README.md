@@ -926,7 +926,7 @@ Audita los tests de un proyecto para tener menos y proteger igual lo que importa
 
 Elige qué hacer ahora y lo trabaja solo. Mira las tareas abiertas con la etiqueta `ready`, descarta las que no se pueden hacer sin ti y te propone una lista ordenada. Con tu sí, abre cada una en su espacio de la app de [Herdr](https://herdr.dev), con `/factory:implement --persistent`. La app tiene que estar abierta. No es lo mismo que el comando `herdr` del terminal: son dos programas y no comparten sesiones.
 
-**Tu sí es el permiso** para que cada tarea haga push, abra su PR y la fusione si la revisión no tiene dudas.
+**Tu sí es el permiso** para que cada tarea haga push, abra su PR y la fusione si la revisión no tiene dudas. Vale también para los arreglos de lo que falle al final.
 
 - **Tres a la vez, sin límite de cola.** Se cambia con `--parallel` (hasta 6) o en `## Cola`. Cuando una se fusiona o se queda esperándote, entra la siguiente.
 - **Las que chocan esperan.** Si dos tocan los mismos archivos, la segunda empieza cuando la primera ha terminado.
@@ -936,7 +936,9 @@ Elige qué hacer ahora y lo trabaja solo. Mira las tareas abiertas con la etique
 **La suite completa va una vez, al final.** Si el proyecto tiene checks lentos, cada tarea se fusiona con lint, tipos, unitarios y solo los tests lentos que toca su cambio. Al vaciarse la cola, una sesión aparte pasa todo sobre la rama principal:
 
 - **En verde:** la notificación del final lo dice y su espacio se cierra solo.
-- **Con fallos:** crea una tarea por causa, 3 como mucho, con la PR sospechosa y la etiqueta `ready`. No arregla nada ni deshace ninguna PR. Un test que pasa al repetirlo cuenta como inestable, sin tarea.
+- **Con fallos:** crea una tarea por causa, 3 como mucho, con la PR sospechosa y la etiqueta `ready`, y la cola las arregla como cualquier otra: su sesión, su PR, su revisión y las mismas reglas para fusionar. Después repite solo lo que falló. No deshace ninguna PR. Un test que pasa al repetirlo cuenta como inestable, sin tarea.
+- **Te avisa en rojo** si no lo consigue en 2 intentos o si tienes que decidir algo, como cuando el equivocado es el test. Los arreglos no pueden borrar, saltar ni aflojar un test para que pase.
+- **Si la cola ya ha terminado o la has parado**, solo crea las tareas. Se hacen en la siguiente.
 - **Si la cola se para antes** (la paras tú, fallan dos, pasan 24 horas), la pasa igual sobre lo que se haya fusionado, cuando acaban las que están en marcha. Si está quieta esperándote, a los 15 minutos de la última fusión.
 - **Si fusionas después una que te esperaba**, la vuelve a pasar a los 15 minutos, una vez para todas las que fusiones seguidas. Si ya no queda quien la pase, por ejemplo tras reiniciar el Mac, esa PR pasa los checks lentos enteros antes de fusionarse.
 
@@ -1077,7 +1079,7 @@ Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQ
 | `next.started`, `next.discarded` | Se miran las tareas listas, y si al final no se hace nada |
 | `next.queued` | La lista que apruebas: tamaño, límites y qué cambiaste de la propuesta |
 | `next.finished` | Cómo acaba la cola: fusionadas, esperándote, fallidas, horas y por qué paró |
-| `next.suite` | Cómo ha ido la suite completa del final, y sobre cuántas PR |
+| `next.suite` | Cómo ha ido la suite completa del final, sobre cuántas PR y tras cuántos intentos de arreglarla |
 | `retro.started`, `retro.finished` | Un retro, con cuántas tareas y propuestas |
 | `retro.proposed` | Un cambio propuesto y si lo aceptaste |
 | `retro.measured` | Si ese cambio funcionó |
