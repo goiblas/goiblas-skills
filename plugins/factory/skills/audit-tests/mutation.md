@@ -62,7 +62,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/mutation-report.mjs" read <mutation.json> --
 
 ## A mano
 
-De 3 a 6 roturas por comportamiento, creíbles: las que haría alguien con prisa. Invertir una condición, mover un límite, quitar una comprobación de permiso, olvidar un filtro, devolver el dato de otro.
+De 3 a 6 roturas por comportamiento, creíbles: las que haría alguien con prisa. Invertir una condición, mover un límite, quitar una comprobación de permiso, olvidar un filtro, devolver el dato de otro. En permisos y datos de cada cuenta, quita el filtro de la consulta: con una base de datos simulada que lo ignora, todo sigue en verde.
 
 1. Rompe una sola cosa.
 2. Lanza el candidato y los que se quedarían, por separado, y apunta cuál falla.

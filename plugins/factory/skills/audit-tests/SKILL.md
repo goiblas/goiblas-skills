@@ -121,7 +121,7 @@ git log --since='1 year ago' --format='%h %s' -- <archivo de test>
 git grep -cE '(vi|jest)\.(mock|spyOn|fn)\(' -- '*.test.*' '*.spec.*'
 ```
 
-Un test que cambia en cada refactor, sin que cambie lo que hace el producto, está atado a cómo está escrito el código. Uno que nació de un bug tiene un motivo: búscalo antes de tocarlo.
+Si un cambio del código obliga a tocar el test y casi siempre lo que se cambia es el valor esperado, como al regenerar un snapshot, el test no vigila nada: copia lo que hay. Uno que nació de un bug tiene un motivo: búscalo antes de tocarlo.
 
 ## 4. Buscar
 
@@ -133,7 +133,7 @@ En las zonas elegidas, en los archivos que más pesan y en los que fallan sin mo
 | Varios tests con la misma preparación, cada uno con una comprobación | **Combinar** en uno, o en una tabla de casos |
 | Un barrido de muchos valores que recorren el mismo camino | **Simplificar**: los límites y uno normal |
 | Una comparación exhaustiva: cada píxel, cada fila | **Simplificar**: una muestra fija, siempre la misma |
-| Mira cómo está hecho: llamadas internas, orden, estado privado, un snapshot enorme | **Simplificar**: comprobar el resultado que ve quien lo usa |
+| Mira cómo está hecho: llamadas internas, orden, estado privado, el texto del código, un snapshot enorme | **Simplificar**: comprobar el resultado que ve quien lo usa |
 | Más mocks que comprobaciones, o el mock contesta justo lo que se comprueba | **Migrar** a uno con las piezas reales, o **eliminar** |
 | Preparación larga que hay que tocar con cada cambio | **Simplificar**: datos con valores por defecto, y en el test solo lo que importa |
 | Mide tiempo de reloj con un límite justo | Medir trabajo (consultas, llamadas) o sacarlo a una suite que se lanza a mano |
@@ -141,9 +141,10 @@ En las zonas elegidas, en los archivos que más pesan y en los que fallan sin mo
 | Se lanza aunque no se toque lo que prueba | Lanzarlo solo cuando cambie esa parte, o marcarlo como lento |
 | Comparte datos con otro archivo, o solo pasa en cierto orden | **Simplificar**: cada archivo crea los suyos. Sin eso no se puede lanzar en grupos |
 | Lleva tiempo saltado (`.skip`, `.todo`) | Si el fallo sigue ahí e importa, marcarlo como fallo esperado (`test.fails` en Vitest, `test.failing` en Jest, `test.fail` en Playwright): avisa cuando ya pasa. Si no, **eliminar** |
-| Comprueba el framework, una constante o el propio mock | **Eliminar** |
+| El valor esperado sale del propio código, no de una regla: calculado con la misma función o copiado de su salida | **Simplificar**: escribir a mano el resultado que pide la regla. Si no hay regla, **eliminar** |
+| Comprueba el framework, una constante o el propio mock | **Eliminar**, y con él el código que solo existía para el test |
 
-**Y al revés: lo que falta.** Para cada comportamiento de "Qué importa", di qué test se enteraría si se rompe. Si no hay ninguno, es un hueco.
+**Y al revés: lo que falta.** Para cada comportamiento de "Qué importa", di qué test se enteraría si se rompe. Si no hay ninguno, es un hueco. Empieza por los archivos con arreglos (paso 2) que ningún test ejecuta: ahí ya se ha roto algo sin que nadie se enterara.
 
 No propongas tocar un test de seguridad, permisos, dinero o pérdida de datos solo porque es lento. Un test que nació de un bug solo se quita si otro cubre ese mismo caso.
 
@@ -159,7 +160,9 @@ Se hace en `COPY`, una copia desechable: `git worktree add --detach .claude/work
 
 - **Lo que solo detecta el candidato es lo que se pierde.** Apúntalo con palabras del producto.
 - **Un hueco se demuestra igual:** rompe ese comportamiento y comprueba que todo sigue en verde.
-- Lo que no puedas probar así se dice: "sin demostrar". No lo propongas para eliminar ni combinar, solo para mover o lanzar en otro momento.
+- Lo que no puedas probar así se dice: "sin demostrar". No lo propongas para eliminar ni combinar, solo para mover o lanzar en otro momento. Si aun así el usuario quiere quitar uno lento, propón dejarlo un mes solo antes de publicar, con fecha para borrarlo si no ha encontrado nada.
+- **Que otro test pase por las mismas líneas no lo hace repetido.** La cobertura da candidatos, nunca la respuesta.
+- **Lo que se queda tiene que pasar sin lo que se va**: a veces un test prepara algo que otro usa sin decirlo.
 
 Al terminar, borra la copia si no hay nada que guardar: es tuya y no tiene commits.
 
@@ -204,7 +207,7 @@ Solo las que diga. Con sus números basta. Son de tipo Técnica, y junta en una 
 cat "${CLAUDE_PLUGIN_ROOT}/skills/create-task/types.md"
 ```
 
-El cuerpo dice qué test, cuánto tarda, qué queda en su lugar y qué deja de cubrirse. Uno de los criterios es la prueba: qué roturas del código tienen que seguir detectándose, y con qué test. En un hueco, qué rotura tiene que empezar a detectarse. Escribe las roturas enteras, con archivo y cambio: quien lo haga no verá esta conversación.
+El cuerpo dice qué test, cuánto tarda, qué queda en su lugar y qué deja de cubrirse. Uno de los criterios es la prueba: qué roturas del código tienen que seguir detectándose, y con qué test. En un hueco, qué rotura tiene que empezar a detectarse. Escribe las roturas enteras, con archivo y cambio: quien lo haga no verá esta conversación. Si el mismo defecto se repite en muchos archivos, propón además una regla de lint o un check que lo impida: si no, vuelve.
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/create-task.mjs" --session "${CLAUDE_SESSION_ID}" --repo <REPO> --type technical --title '<título>' --label 'type:technical' --data '{"source":"tests"}' <<'EOF'
