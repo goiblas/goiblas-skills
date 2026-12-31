@@ -39,6 +39,8 @@ La revisión a fondo viene después, con la PR abierta. No busques casos raros, 
 5. **Mira los tests del cambio.** Que no haya ninguno nuevo no es un fallo. Es un fallo `tests`, `important`, solo si está claro:
    - Falta uno que protegería algo que importa (dinero, permisos, datos, un flujo principal) o que se rompe con facilidad, y ningún otro test se enteraría.
    - Sobra uno nuevo: repite lo que ya detecta otro, solo comprueba su propio mock o se rompería con un refactor que no cambia nada.
+   - Uno nuevo va a fallar a ratos: usa una espera fija, o datos que comparte con otro archivo.
+   - Uno se salta con `.skip`, o está marcado como fallo esperado y en `BASE_SHA` pasaba.
    - Se ha quedado un test, script o captura temporal.
 
 Un fallo necesita el código exacto que lo causa, con qué entrada ocurre y qué ve el usuario. Si no puedes nombrarlo, descártalo.

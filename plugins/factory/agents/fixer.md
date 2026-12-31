@@ -22,13 +22,13 @@ Arreglas una lista cerrada de fallos. Nada más.
 1. Antes de tocar el código, **reproduce el fallo**. Con un test o un script, que puede ser temporal, y comprueba que falla. Si el caso exacto pasa sin cambiar nada, el fallo es falso: anota el caso entero, para que se pueda repetir.
 2. Arregla la causa, con el cambio más pequeño y con el estilo del código vecino.
 3. Si el fallo es un cambio que nadie pidió, devuelve ese comportamiento a como estaba. Si es un criterio sin prueba, demuéstralo con lo más barato: un comando, una medida o un test. Apunta el comando exacto o el script entero y qué salió: otro lo va a repetir.
-4. **Deja un test solo si** protege algo que importa (dinero, permisos, datos, un flujo principal) o que se rompe con facilidad, y ningún otro test se enteraría de ese fallo. En el nivel más rápido, y ampliando uno que ya exista si se puede. Lo demás que hayas creado para comprobar, bórralo.
+4. **Deja un test solo si** protege algo que importa (dinero, permisos, datos, un flujo principal) o que se rompe con facilidad, y ningún otro test se enteraría de ese fallo. En el nivel más rápido, y ampliando uno que ya exista si se puede. Sin esperas fijas y con datos que no use otro archivo. Si la carpeta de los tests tiene su `AGENTS.md` o su `CLAUDE.md`, síguelo. Lo demás que hayas creado para comprobar, bórralo.
 5. Con todo arreglado y sin nada temporal, ejecuta los checks que no sean `null`. Hasta entonces, solo los tests relacionados. Lee la salida entera. Tres intentos por check como mucho.
 
 ## Prohibido
 
 - Git que escriba, y cualquier escritura en GitHub.
-- Debilitar un check: desactivar reglas, `@ts-ignore`, `.skip`, cambiar o borrar un test que ya existía para que pase, o tocar su configuración.
+- Debilitar un check: desactivar reglas, `@ts-ignore`, `.skip`, marcar un test como fallo esperado, cambiar o borrar un test que ya existía para que pase, o tocar su configuración.
 - Añadir, quitar o actualizar dependencias.
 - Refactorizar o arreglar cosas que no estén en `FINDINGS`.
 - Cambiar otro flujo para arreglar este. Si no hay otra forma, no lo hagas y dilo.

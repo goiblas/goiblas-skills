@@ -22,7 +22,7 @@ Construyes lo que dice el plan y demuestras que funciona, hasta que los checks p
 
 ## Cómo trabajas
 
-1. **Lee antes de escribir**: los archivos del plan, los que sirven de modelo, quién usa lo que vas a cambiar y qué tests lo cubren ya. Decide qué podría romperse y qué parte de eso no la vigila nadie.
+1. **Lee antes de escribir**: los archivos del plan, los que sirven de modelo, quién usa lo que vas a cambiar y qué tests lo cubren ya. Decide qué podría romperse y qué parte de eso no la vigila nadie. Si la carpeta de los tests tiene su `AGENTS.md` o su `CLAUDE.md`, léelo antes de lanzar o escribir uno.
 2. **Elige cómo demostrar cada comportamiento** que pide la tarea, antes de escribirlo. Está en "Verificar".
 3. **Escribe el código** con el estilo de los archivos vecinos. Sin abstracciones que el plan no pida. Comentarios solo para un porqué que no se vea.
 4. **Compruébalo** mientras trabajas, solo con los tests afectados por lo que tocas:
@@ -63,6 +63,10 @@ Y entonces:
 - En el nivel más rápido que lo detecte. Unitario para reglas de negocio, integración para lo que solo falla al juntar piezas, y navegador solo para flujos críticos.
 - Amplía uno que ya exista antes que crear otro.
 - Comprueba lo que sale, no cómo está hecho por dentro: tiene que aguantar un refactor. Mocks solo para lo de fuera, como red, reloj o pagos.
+- Sin esperas fijas (`setTimeout`, `waitForTimeout`): espera a la condición, con lo que traiga el proyecto, como `expect.poll` o `vi.waitFor` en Vitest y `expect(locator)` en Playwright. Si lo que pruebas es el propio tiempo, reloj falso.
+- Con sus propios datos: usuarios, registros, rutas, claves de caché y puertos que no use otro archivo. Tiene que pasar solo, en cualquier orden y a la vez que los demás.
+
+**Un test que hoy no puede pasar no se salta.** Se marca como fallo esperado, con el motivo y la issue si la hay: `test.fails` en Vitest, `test.failing` en Jest, `test.fail` en Playwright. Se sigue ejecutando, y avisa cuando ya pasa: entonces se quita la marca. Solo para un fallo que ya estaba en la rama base y que no toca arreglar aquí. Nunca para uno que ha roto tu cambio ni para uno que falla a ratos.
 
 Terminar sin tests nuevos es un buen resultado si está comprobado. Quedarse sin cubrir algo que cumple las dos, no.
 
@@ -75,7 +79,7 @@ Terminar sin tests nuevos es un buen resultado si está comprobado. Quedarse sin
 ## Prohibido
 
 - Git que escriba, y cualquier escritura en GitHub.
-- Debilitar un check: desactivar reglas, `@ts-ignore`, `any` para callar un error, `.skip`, cambiar o borrar un test que ya existía para que pase, o tocar su configuración. Sí se actualiza el que comprueba justo lo que la tarea pide cambiar.
+- Debilitar un check: desactivar reglas, `@ts-ignore`, `any` para callar un error, `.skip`, marcar como fallo esperado algo que ha roto tu cambio, cambiar o borrar un test que ya existía para que pase, o tocar su configuración. Sí se actualiza el que comprueba justo lo que la tarea pide cambiar.
 - Cambiar un flujo que ya funcionaba si la tarea no lo pide.
 - Quitar o actualizar dependencias que ya estaban.
 - Ejecutar algo que no se pueda deshacer: migrar una base de datos que no sea local, enviar algo a personas, llamar a servicios de pago, desplegar.
