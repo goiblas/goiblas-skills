@@ -84,6 +84,13 @@ Mira lo que exista, no una lista fija. Con un argumento, solo lo que toque a eso
 - Si los tests viven junto al código y no hay carpeta, las dos o tres que importen van en `## Implementación`.
 - Sin trampas, no crees el archivo.
 
+**Trampas de los tests.** Lo que solo sirve al escribir o lanzar tests no va en el archivo principal, que se lee en todas las sesiones. Va en un `AGENTS.md` dentro de la carpeta de los tests, o en el `CLAUDE.md` si ya está ahí o si el proyecto solo usa ese nombre. En un monorepo, en la carpeta de la suite que las tiene. Los agentes de `factory` lo leen antes de tocar un test.
+
+- Solo lo que alguien haría mal sin saberlo, y que hayas visto en el código, en la configuración o en el historial de sus arreglos: cómo se preparan los datos, qué comparten los archivos, qué ayudante espera a una condición, qué no se puede lanzar a la vez, qué hace falta tener levantado.
+- No repitas las reglas de `factory` ni expliques el framework. 10 líneas como mucho.
+- Si los tests viven junto al código y no hay carpeta, las dos o tres que importen van en `## Implementación`.
+- Sin trampas, no crees el archivo.
+
 **Cuándo corre el CI.** Los checks ya pasan en local antes de fusionar, y queda apuntado con qué código. Repetirlos en GitHub en cada push gasta minutos y rara vez encuentra algo. Donde sí hace falta es antes de que el código llegue a alguien: otra máquina, instalación limpia, todos los navegadores.
 
 - Mira los `on:` de `.github/workflows/` y qué job publica o despliega.
