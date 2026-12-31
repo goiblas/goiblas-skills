@@ -1,7 +1,7 @@
 ---
 name: init
 description: >-
-  Prepara un proyecto para el flujo de factory: lee el repo, deduce los checks, cuándo tiene que correr el CI, cómo limpiar tras fusionar, cómo se despliega y qué enseñar en el panel lateral, y pregunta solo lo que no se puede deducir. Enseña el borrador y no escribe nada en el CLAUDE.md o AGENTS.md del proyecto sin tu confirmación. Nunca hace commit ni push. Se puede repetir para ponerlo al día.
+  Prepara un proyecto para el flujo de factory: lee el repo, deduce los checks, cuándo tiene que correr el CI, cómo limpiar tras fusionar, cómo se despliega y qué enseñar en el panel lateral, y pregunta solo lo que no se puede deducir. Enseña el borrador y no escribe nada en el CLAUDE.md o AGENTS.md del proyecto, ni en el de sus tests, sin tu confirmación. Nunca hace commit ni push. Se puede repetir para ponerlo al día.
 argument-hint: "[qué quieres ajustar | vacío para todo]"
 disable-model-invocation: true
 allowed-tools:
@@ -76,6 +76,13 @@ Mira lo que exista, no una lista fija. Con un argumento, solo lo que toque a eso
 **Al leer scripts, sigue la cadena hasta el final.** `pnpm run setup` puede esconder un comando que recrea la base de datos. Un comando que puede borrar datos no va en `## Al fusionar`: dilo aparte.
 
 **Checks lentos.** Una suite entera que tarda varios minutos, casi siempre la de integración o la de navegador, no se lanza en cada ronda: se pasan solo los tests relacionados, y entera una vez al final. Propón cuáles, con el comando completo y el que lanza un solo archivo. Los tiempos salen del CI o de lo que digan sus reglas: no la lances para medirla. Si nada tarda, no escribas la línea.
+
+**Trampas de los tests.** Lo que solo sirve al escribir o lanzar tests no va en el archivo principal, que se lee en todas las sesiones. Va en un `AGENTS.md` dentro de la carpeta de los tests, o en el `CLAUDE.md` si ya está ahí o si el proyecto solo usa ese nombre. En un monorepo, en la carpeta de la suite que las tiene. Los agentes de `factory` lo leen antes de tocar un test.
+
+- Solo lo que alguien haría mal sin saberlo, y que hayas visto en el código, en la configuración o en el historial de sus arreglos: cómo se preparan los datos, qué comparten los archivos, qué ayudante espera a una condición, qué no se puede lanzar a la vez, qué hace falta tener levantado.
+- No repitas las reglas de `factory` ni expliques el framework. 10 líneas como mucho.
+- Si los tests viven junto al código y no hay carpeta, las dos o tres que importen van en `## Implementación`.
+- Sin trampas, no crees el archivo.
 
 **Cuándo corre el CI.** Los checks ya pasan en local antes de fusionar, y queda apuntado con qué código. Repetirlos en GitHub en cada push gasta minutos y rara vez encuentra algo. Donde sí hace falta es antes de que el código llegue a alguien: otra máquina, instalación limpia, todos los navegadores.
 
@@ -171,6 +178,16 @@ Después, en la carpeta principal:
 - En `## Panel` no pongas la fase, el plan, la issue, la PR ni las versiones de prueba que GitHub conoce: salen solos.
 - Si una regla ya está en el archivo con otro nombre, no la repitas.
 
+El archivo de los tests, si hace falta, es aparte y sin secciones fijas:
+
+```markdown
+# Tests
+
+- Cada archivo crea su tienda con `createShop()`. No uses la de `seed.ts`: la comparten todos.
+- Para esperar a la cola, `waitForJob()`.
+- Los de `billing/` no se pueden lanzar a la vez: comparten el puerto del servidor de pagos.
+```
+
 Enséñalo así y termina el turno:
 
 ````
@@ -180,7 +197,8 @@ Enséñalo así y termina el turno:
 <el texto exacto>
 ```
 
-**De dónde sale:** <una línea por sección: el archivo o el dato>
+**Aparte, para los tests:** <la ruta y el texto exacto, o quita la línea>
+**De dónde sale:** <una línea por sección y por trampa: el archivo o el dato>
 **Se queda por defecto:** <lo que no has escrito y cómo se comportará>
 **Cambio en el CI, aparte:** <el diff del workflow que cumple `## CI`, y cuántos minutos ahorra, o quita la línea>
 **No he podido saber:** <o quita la línea>
@@ -192,13 +210,13 @@ No uses `AskUserQuestion` aquí: su diálogo tapa el borrador.
 
 ## Fase 5 — Escribir
 
-Solo con un sí claro. Añade las secciones al final del archivo, o cambia las que ya había en su sitio, sin tocar nada más. El workflow, solo si ha dicho que sí a ese cambio. Si no, no escribas en `## CI` algo que el workflow no cumple. Enseña `git diff --stat` y termina con:
+Solo con un sí claro. Añade las secciones al final del archivo, o cambia las que ya había en su sitio, sin tocar nada más. El de los tests, en su carpeta. El workflow, solo si ha dicho que sí a ese cambio. Si no, no escribas en `## CI` algo que el workflow no cumple. Enseña `git diff --stat` y termina con:
 
 ```
-Escrito en <archivo>, sin commit. La revisión lo lee de la rama principal: cuenta desde que esté allí.
+Escrito en <archivo o archivos>, sin commit. La revisión lo lee de la rama principal: cuenta desde que esté allí.
 ```
 
-Si pide el commit, hazlo solo con ese archivo. El push, solo si también lo pide, y como manden las normas del repo.
+Si pide el commit, hazlo solo con esos archivos. El push, solo si también lo pide, y como manden las normas del repo.
 
 ## Reglas
 

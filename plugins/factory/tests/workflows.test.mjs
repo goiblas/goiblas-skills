@@ -23,7 +23,7 @@ async function runWorkflow(name, args, answer) {
 
 const plan = { summary: "s", files: [], phases: [{ title: "Una" }], decisions: [] };
 const input = (changes = {}) => ({ workdir: "/w", baseSha: "abc", task: "t", plan, checks: {}, persistent: true, ...changes });
-const built = { status: "done", blocker: "", checks: [], decisions: [], dependencies: [], outsidePlan: [] };
+const built = { status: "done", blocker: "", checks: [], decisions: [], dependencies: [], outsidePlan: [], tests: [], unchecked: [] };
 const proven = { text: "AC", evidence: "test", proof: "a.test.ts" };
 const reviewed = (findings = [], criteria = [proven]) => ({ findings, criteria, doubts: [] });
 const bug = (title, severity = "important") => ({ title, severity, category: "bug", where: "a.ts:1", scenario: "", proof: "", fix: "" });
@@ -110,6 +110,34 @@ test("asks once for a missing proof and then leaves it to the user", async () =>
   assert.equal(result.stop, "clean");
   assert.equal(count("fixer"), 1);
   assert.equal(result.criteria[0].evidence, "none");
+});
+
+const unproven = { text: "El pago llega", evidence: "none", proof: "" };
+const proves = () => ({ results: [{ id: "F1", result: "fixed", note: "node pay.mjs imprime ok" }], checks: [] });
+
+test("a proof that leaves no test reaches the next reviewer, so it can be repeated", async () => {
+  const { result, calls } = await runWorkflow(
+    "build",
+    input(),
+    team({ review: (nth) => reviewed([], [nth === 1 ? unproven : proven]), fixer: proves }),
+  );
+  assert.equal(result.stop, "clean");
+  assert.match(calls.at(-1).prompt, /PROOFS:[\s\S]*node pay\.mjs imprime ok/);
+});
+
+test("a proof that nobody can repeat is not asked for in every round", async () => {
+  const { result, count } = await runWorkflow("build", input(), team({ review: () => reviewed([], [unproven]), fixer: proves }));
+  assert.equal(result.stop, "clean");
+  assert.equal(count("fixer"), 1);
+  assert.equal(result.criteria[0].evidence, "none");
+});
+
+test("tells which tests stay and what nobody could check, from every phase", async () => {
+  const phases = [{ title: "Una" }, { title: "Dos" }];
+  let nth = 0;
+  const builder = () => ({ ...built, tests: [`test ${++nth}`], unchecked: [`hueco ${nth}`] });
+  const { result } = await runWorkflow("build", input({ plan: { ...plan, phases } }), team({ builder }));
+  assert.deepEqual([result.tests, result.unchecked], [["test 1", "test 2"], ["hueco 1", "hueco 2"]]);
 });
 
 test("what is only visible is left for the review of the PR", async () => {

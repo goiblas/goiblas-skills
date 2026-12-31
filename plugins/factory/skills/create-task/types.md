@@ -5,7 +5,7 @@ Cada sección dice qué no puede faltar, cómo son los criterios y la plantilla 
 ## Bug
 
 - **No puede faltar:** qué pasa, qué debería pasar y cómo se reproduce.
-- **Criterios:** los pasos que fallaban ya funcionan, y hay un test que lo cubre. El del test va siempre.
+- **Criterios:** los pasos que fallaban ya funcionan, y se ha comprobado que antes fallaban. Los dos van siempre. Si hace falta un test que se quede lo decide quien lo arregla.
 - **Si no se sabe reproducir**, no inventes los pasos. Di en Contexto cuándo aparece y quita esa sección. El primer criterio pasa a ser "Se conocen los pasos que lo provocan y están anotados en la tarea".
 
 ```markdown
@@ -26,7 +26,7 @@ Cada sección dice qué no puede faltar, cómo son los criterios y la plantilla 
 ## Criterios de aceptación
 
 - [ ] <el resultado correcto al repetir los pasos>
-- [ ] Hay un test que falla sin el arreglo y pasa con él
+- [ ] El fallo se ha reproducido antes del arreglo y ya no ocurre al repetir lo mismo
 ```
 
 ## Mejora

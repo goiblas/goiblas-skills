@@ -170,7 +170,7 @@ test("a workflow runs outside Claude Code, and goes on where it was cut", () => 
   const { home, run, answer, calls } = setup();
   const file = join(home, "build.json");
   writeFileSync(file, JSON.stringify({ workdir: home, baseSha: "a", task: "t", checks: {}, persistent: true, plan: { summary: "", files: [], phases: [{ title: "Una" }], decisions: [] } }));
-  const built = { status: "done", blocker: "", checks: [{ name: "lint", result: "pass", attempts: 1, cause: null }], decisions: [], dependencies: [], outsidePlan: [] };
+  const built = { status: "done", blocker: "", checks: [{ name: "lint", result: "pass", attempts: 1, cause: null }], decisions: [], dependencies: [], outsidePlan: [], tests: [], unchecked: [] };
   const result = () => JSON.parse(readFileSync(join(home, "build.result.json"), "utf8"));
 
   answer({ Builder: built, Reviewer: "FAIL" });

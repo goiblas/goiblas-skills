@@ -40,6 +40,7 @@ allowed-tools:
   - Bash(cat "${CLAUDE_SKILL_DIR}/run-format.md")
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/implement/run-app.md")
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/create-task/types.md")
+  - Bash(cat "${CLAUDE_PLUGIN_ROOT}/agents/builder.md")
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md")
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/review/judgement.md")
   - Bash(cat "${CLAUDE_PLUGIN_ROOT}/skills/review/review-format.md")
@@ -71,7 +72,7 @@ Llevas una tarea hasta una rama lista para revisar: preparar → elegir camino �
 Tres ideas mandan:
 
 - **El proceso se ajusta a la tarea.** Cambiar un texto no necesita un plan. Rehacer un módulo sí.
-- **Hecho es demostrado.** Un criterio está cumplido cuando hay una prueba, no cuando el código parece correcto.
+- **Hecho es demostrado.** Un criterio está cumplido cuando hay una prueba, no cuando el código parece correcto. La prueba no tiene que ser un test, y un test solo se queda si va a servir después.
 - **Quien escribe no aprueba.** La comprobación de aquí es corta: ¿cumple la tarea? Romperla y decidir si se fusiona es trabajo de `factory:review`.
 
 Eres el único que toca git y GitHub.
@@ -181,7 +182,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record implement.routed --session
 El plan que se enseña cabe en una pantalla:
 
 1. **Qué cambia** para quien lo usa, en dos o tres frases.
-2. **Criterios**, y con qué se demuestra cada uno.
+2. **Criterios**, y con qué se demuestra cada uno: lo más barato que se enteraría del fallo. Mira antes qué tests cubren ya esa parte. Di qué tests nuevos se quedan y qué protegen, o que no hace falta ninguno.
 3. **Enfoque** y, si había otra opción seria, por qué no.
 4. **Archivos**, y el que sirve de modelo.
 5. **Fases**, solo si hay más de una. Cada una deja el proyecto funcionando.
@@ -195,7 +196,7 @@ En los tres caminos, llévalo al panel con `panel.mjs set`. El plan que apruebe 
 
 ## Fase 4 — Construir y comprobar
 
-**`quick`**: escribe el cambio y su test, pasa los checks y lanza `factory:reviewer` con `MODE: full`. Arregla tú lo que encuentre y compruébalo con otro `reviewer` en `recheck`.
+**`quick`**: construyes tú, así que valen para ti "Cómo trabajas" y "Verificar" de `cat "${CLAUDE_PLUGIN_ROOT}/agents/builder.md"`: léelo antes de escribir. Con los checks en verde, lanza `factory:reviewer` con `MODE: full`. Arregla tú lo que encuentre y compruébalo con otro `reviewer` en `recheck`.
 
 **`normal`**: lanza `factory:builder` con el plan entero. Después, cada ronda es `factory:reviewer` → `factory:fixer` → `factory:reviewer` nuevo en `recheck`.
 
@@ -206,7 +207,8 @@ En los tres:
 - Al pasar de un paso del plan a otro, muévelo en el panel: `node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" at <n> --session "${CLAUDE_SESSION_ID}"`. Con un workflow en marcha no hace falta: ponlo en el paso de construir y, al volver, en el último.
 - Dale al revisor solo sus entradas: `WORKDIR`, `BASE_SHA`, la tarea, los checks, los lentos y `PROJECT_RULES`. Sin el plan, sin tu opinión y sin contarle por qué está así.
 - Se arregla lo `critical` e `important`, los criterios sin prueba y lo que nadie pidió y se puede quitar. Lo `minor` se anota y no se pregunta.
-- Lo que solo se ve en pantalla queda como `visual`: lo mira la revisión de la PR, en los tamaños que pida el proyecto. No lo repitas aquí.
+- Quien construye usa en el navegador lo que ha tocado, en un tamaño. Lo que solo se ve en pantalla queda igualmente como `visual`: los demás tamaños y las capturas son de la revisión de la PR. No lo repitas aquí.
+- En `run.json`, `tests` dice qué tests quedan y por qué, o por qué no hace falta ninguno, y `unchecked`, lo que nadie ha podido comprobar y qué pasaría si falla.
 - Para con `stuck` si dos rondas seguidas no reducen los fallos abiertos, o con `max-rounds` si llegas al máximo.
 - Si el builder vuelve bloqueado, enseña el error tal cual y pregunta.
 
@@ -214,7 +216,7 @@ En los tres:
 
 Commits atómicos, en inglés y con Conventional Commits, salvo que el historial del repo siga otra convención. Cada uno deja el proyecto funcionando.
 
-- Añade los archivos por su nombre. Mira `git status --short` antes: ni `.env`, ni claves, ni capturas, ni carpetas de build.
+- Añade los archivos por su nombre. Mira `git status --short` antes: ni `.env`, ni claves, ni capturas, ni tests o scripts temporales, ni carpetas de build.
 - Nunca `--no-verify`. Si falla un hook, arregla la causa.
 
 ## Fase 6 — Entregar
@@ -252,6 +254,7 @@ Enseña esto y termina el turno:
 
 ### Ya comprobado
 - <criterio> — <prueba>
+- Tests: <los que quedan y qué protegen, o "ninguno nuevo" y por qué>
 
 ### Pedido y sin hacer
 - <los `missing` de `undeclared`, o quita la sección>
