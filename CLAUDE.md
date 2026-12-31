@@ -43,6 +43,7 @@ Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta 
 - `scripts/close.mjs` borra carpetas y ramas. Nada con cambios sin commitear o commits sin subir, y con tests sobre repos de git de verdad.
 - `scripts/followup.mjs tick` lo ejecuta launchd desde una copia de `scripts/`, sin el resto del plugin: no puede depender de `skills/` ni de paquetes. En el comando que abre Claude va solo el id, nunca texto de la revisión.
 - `scripts/next.mjs` abre sesiones de Claude con permiso para fusionar. Cuándo empieza otra lo decide `scripts/lib/queue.mjs`, que es puro y tiene tests. En el comando va solo el número de la tarea, nunca su texto.
+- En una cola, los checks lentos enteros van una vez, al final, y no en cada tarea (`skills/next/suite.md`). Una PR se fusiona sin ellos solo si van como `deferred` y `scripts/lib/batches.mjs` encuentra viva la cola que los pasará. Cuándo toca lo decide `suiteDue`, en `scripts/lib/queue.mjs`: también después de acabar la cola, si se fusiona algo que esperaba al usuario.
 - La cola solo escribe en una sesión para que siga, con el texto fijo de `nudgeText`. Nunca a una que espera al usuario, ni para contestar o aprobar algo.
 - Al móvil avisa la propia sesión, para que el aviso lleve a donde se contesta. La cola solo avisa por las que no pueden (`silent` en `scripts/lib/queue.mjs`), y su texto va en un comando: nunca el título de una tarea.
 - Todo lo que se le pide a Herdr está en `scripts/lib/herdr.mjs`. Las sesiones se abren en la app (`herdr-app` y `hc`). `herdr` es otro programa, que no comparte nada con ella: solo se usa para cerrar una sesión que ya corre en él.
@@ -52,7 +53,6 @@ Por eso `claude plugin validate` va sin `--strict`: ese modo falla por la falta 
 - Las notificaciones del Mac salen de `scripts/lib/notify.mjs`: con `terminal-notifier`, y con `osascript` si falta o falla. El clic ejecuta un comando de shell, así que en él va solo el id de la terminal, nunca texto de una tarea.
 - Varias sesiones comparten la carpeta principal y la base de datos de eventos: lo que cambie algo en ellas usa `scripts/lib/lock.mjs`.
 - Los checks de un proyecto se lanzan con `scripts/checks.mjs`, que apunta con qué código han pasado. Sin CI, es lo que permite fusionar: no des por bueno uno que no conste. Su `run` no va en `allowed-tools`, porque ejecuta cualquier comando.
-- En una cola, los checks lentos enteros van una vez, al final, y no en cada tarea (`skills/next/suite.md`). Una PR se fusiona sin ellos solo si van como `deferred` y `scripts/lib/batches.mjs` encuentra viva la cola que los pasará. Cuándo toca lo decide `suiteDue`, en `scripts/lib/queue.mjs`: también después de acabar la cola, si se fusiona algo que esperaba al usuario.
 - En `factory`, solo se fusiona con `scripts/review.mjs`. El criterio está en la skill. Lo que nunca se puede saltar está en `scripts/lib/decision.mjs`, con tests.
 
 ## `factory` en Codex
