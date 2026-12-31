@@ -60,7 +60,7 @@ cat "${CLAUDE_PLUGIN_ROOT}/agents/builder.md"
 - **Si hay una cola en marcha, en este proyecto o en otro, no lances suites ni mutaciones aquí**: ralentizan las tareas y las medidas salen mal. Usa los datos que ya hay, deja lo demás en "Sin demostrar" y dilo.
 - De `builder.md` solo cuenta el trozo que empieza en "Se queda un test solo si cumple las dos". Es el criterio de `/factory:implement` para los tests nuevos, y aquí es el mismo: si no, uno escribiría lo que el otro quita. Para quitar uno que ya existe hace falta además demostrarlo.
 
-Lee en el `CLAUDE.md` y el `AGENTS.md` cómo se lanzan los tests, cuáles son lentos, `## CI` y lo que digan que es delicado.
+Lee en el `CLAUDE.md` y el `AGENTS.md` cómo se lanzan los tests, cuáles son lentos, `## CI` y lo que digan que es delicado. Si hay un `AGENTS.md` en la carpeta de los tests, también: ahí están las trampas del proyecto.
 
 ## 2. Qué importa
 
@@ -139,6 +139,8 @@ En las zonas elegidas, en los archivos que más pesan y en los que fallan sin mo
 | Mide tiempo de reloj con un límite justo | Medir trabajo (consultas, llamadas) o sacarlo a una suite que se lanza a mano |
 | Esperas fijas, o levantar algo pesado en cada test | Esperar a la condición. Levantarlo una vez por archivo |
 | Se lanza aunque no se toque lo que prueba | Lanzarlo solo cuando cambie esa parte, o marcarlo como lento |
+| Comparte datos con otro archivo, o solo pasa en cierto orden | **Simplificar**: cada archivo crea los suyos. Sin eso no se puede lanzar en grupos |
+| Lleva tiempo saltado (`.skip`, `.todo`) | Si el fallo sigue ahí e importa, marcarlo como fallo esperado (`test.fails` en Vitest, `test.failing` en Jest, `test.fail` en Playwright): avisa cuando ya pasa. Si no, **eliminar** |
 | Comprueba el framework, una constante o el propio mock | **Eliminar** |
 
 **Y al revés: lo que falta.** Para cada comportamiento de "Qué importa", di qué test se enteraría si se rompe. Si no hay ninguno, es un hueco.
