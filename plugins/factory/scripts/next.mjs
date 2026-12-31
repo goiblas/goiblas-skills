@@ -12,10 +12,13 @@
 //   next.mjs watch  <batch>                        warns if the queue dies and, once it is over, follows its tasks. Started by run, outside Herdr
 //   next.mjs follow <batch>                        one look at the tasks of a queue that is over
 //   next.mjs sidebar [off]                         puts in the sidebar of Herdr who waits for the user, or takes it away
+//   next.mjs suite  <batch>                        what the full suite has to cover, as JSON, for the session that passes it
+//   next.mjs suite-done <batch> --data '<json>'   how it went. In green, closes its space
 //   next.mjs view                                  the queue of the current project, as JSON for the side panel
 //
 // Keys of batch.json: repo, cwd (main folder), parallel, maxWaiting, permissionMode,
-// tasks [{issue, title, after: [issues]}] and, optional, model and effort.
+// tasks [{issue, title, after: [issues]}] and, optional, model, effort and finalSuite: the slow
+// checks are passed whole once, over what has been merged, and not in each task.
 //
 // The queue is a script and costs no tokens. When to start, wait or give up is in lib/queue.mjs.
 //
@@ -29,11 +32,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
-import { CLOSING } from "./lib/catalog.mjs";
+import { CLOSING, validateEvent } from "./lib/catalog.mjs";
 import { sessionOf } from "./lib/codex-sessions.mjs";
 import { gh } from "./lib/gh.mjs";
 import { codexCommand, harnessOf } from "./lib/harness.mjs";
-import { markSpaces, openForAMoment, openInHerdr, outsideEnv, paneState, pin, sendToPane } from "./lib/herdr.mjs";
+import { closeHerdr, markSpaces, openForAMoment, openInHerdr, outsideEnv, paneState, pin, sendToPane } from "./lib/herdr.mjs";
 import { installMod, refreshMod, uninstallMod } from "./lib/herdr-mod.mjs";
 import { lock } from "./lib/lock.mjs";
 import { buildRuns } from "./lib/metrics.mjs";
@@ -41,8 +44,8 @@ import { notify } from "./lib/notify.mjs";
 import { nudgeText } from "./lib/nudge.mjs";
 import { updatePanel } from "./lib/panel.mjs";
 import { dataDir } from "./lib/paths.mjs";
-import { awakeSince, canStillMove, createBatch, isFinished, isReviewing, markOf, MARKS, needsUser, stateOf, toLaunch, update } from "./lib/queue.mjs";
-import { queueOf, queuesToShow, queueView, STOPS } from "./lib/queue-view.mjs";
+import { awakeSince, canStillMove, createBatch, isFinished, isReviewing, isSuiteCut, markOf, MARKS, mergedSince, needsUser, stateOf, suiteDue, suitePending, toLaunch, update } from "./lib/queue.mjs";
+import { queueOf, queuesToShow, queueView, STOPS, SUITES } from "./lib/queue-view.mjs";
 import { noteFailures, openStore, recordEvent } from "./lib/store.mjs";
 import { isAsking, lastActivity } from "./lib/usage.mjs";
 
@@ -125,26 +128,41 @@ function launch(batch, task) {
   const pane = openInHerdr({
     cwd: batch.cwd,
     label: `${MARKS.running} #${task.issue} ${task.title}`.slice(0, 60),
-    command: batch.harness === "codex" ? codexTask(batch, task, session) : claudeTask(batch, task, session),
+    command: sessionCommand(batch, session, `#${task.issue}`, `factory:implement ${task.issue} --persistent --worktree${batch.suite ? " --suite-later" : ""}`),
   });
   return { ...task, state: "running", session, pane, launchedAt: now(), mark: MARKS.running };
 }
 
-function claudeTask(batch, task, session) {
+/** The session that passes the full suite. It belongs to the queue, not to a task. */
+function launchSuite(batch) {
+  const session = randomUUID();
+  const pane = openInHerdr({
+    cwd: batch.cwd,
+    label: `${MARKS.running} Suite completa · ${batch.repo.split("/")[1]}`,
+    command: sessionCommand(batch, session, "suite", `factory:next suite ${batch.id}`),
+  });
+  // The last one that got to the end is where this one starts from.
+  const since = ["pass", "fail"].includes(batch.suite.state) ? batch.suite.startedAt : batch.suite.since;
+  return { ...batch, suite: { state: "running", session, pane, startedAt: now(), ...(since && { since }) } };
+}
+
+/** `skill` ends up in a command line: only numbers, ids and flags. */
+function sessionCommand(batch, session, name, skill) {
+  if (batch.harness === "codex") {
+    // Codex picks the id of its sessions, so until this one says which it is, it goes by the one given here.
+    const { permissionMode, model, effort } = batch;
+    return codexCommand(`$${skill}`, { permissionMode, model, effort, env: { FACTORY_LAUNCH: session } });
+  }
   const flags = [
     `--session-id ${session}`,
     `--permission-mode ${batch.permissionMode}`,
-    `--remote-control '${batch.repo.split("/")[1]} #${task.issue}'`,
+    `--remote-control '${batch.repo.split("/")[1]} ${name}'`,
     `--append-system-prompt '${TELL_THE_USER}'`,
     ...(batch.model ? [`--model '${batch.model}'`] : []),
     ...(batch.effort ? [`--effort ${batch.effort}`] : []),
   ].join(" ");
-  return `claude ${flags} '/factory:implement ${task.issue} --persistent --worktree'`;
+  return `claude ${flags} '/${skill}'`;
 }
-
-/** Codex picks the id of its sessions, so until this one says which it is, it goes by the one given here. */
-const codexTask = ({ permissionMode, model, effort }, task, session) =>
-  codexCommand(`$factory:implement ${task.issue} --persistent --worktree`, { permissionMode, model, effort, env: { FACTORY_LAUNCH: session } });
 
 /** What is known right now of a launched task. */
 function look(batch, task, db) {
@@ -179,6 +197,82 @@ function look(batch, task, db) {
   };
 }
 
+/** Notices a full suite that has died, and starts one if there is something merged to pass it over. */
+function moveSuite(batch, db) {
+  let next = batch;
+  if (next.suite?.state === "running") {
+    try {
+      const session = sessionOf(next.suite.session) ?? next.suite.session;
+      const last = lastActivity(session);
+      const minutesSince = (ms) => (Date.now() - ms) / MINUTE;
+      const awake = awakeSince(next, now());
+      const cut = isSuiteCut({
+        pane: paneState(next.suite.pane),
+        quietMinutes: last === null ? null : minutesSince(last),
+        launchedMinutes: minutesSince(Date.parse(next.suite.startedAt)),
+        ...(awake && { awakeMinutes: minutesSince(Date.parse(awake)) }),
+      });
+      if (cut) {
+        next = { ...next, suite: { ...next.suite, state: "cut" } };
+        recordSuite(db, next, { result: "cut" });
+        if (next.finishedAt || !isFinished(next)) tellSuite(next);
+      }
+    } catch (error) {
+      warn("full suite not looked at", error);
+    }
+  }
+  if (suiteDue(next, now())) {
+    try {
+      next = launchSuite(next);
+    } catch (error) {
+      warn("full suite not started", error); // the next look tries again
+    }
+  }
+  return next;
+}
+
+function recordSuite(db, batch, data) {
+  const { session, startedAt, since } = batch.suite;
+  try {
+    const merged = mergedSince(batch, since).filter((task) => task.settledAt <= startedAt).length;
+    const minutes = Math.round((Date.now() - Date.parse(startedAt)) / MINUTE);
+    recordEvent(db, { type: "next.suite", session: sessionOf(session) ?? session, project: batch.repo, data: { ...data, merged, minutes } });
+  } catch (error) {
+    warn("event not recorded", error);
+  }
+}
+
+/** Only what went wrong. While the queue goes on, its last notification says it. */
+function tellSuite(batch) {
+  const text = `Suite completa: ${SUITES[batch.suite.state]}`;
+  tell(batch, { title: text, body: batch.repo.split("/")[1], push: text, terminal: batch.suite.pane });
+}
+
+const RESULTS = ["pass", "fail", "blocked"];
+
+async function suiteDone(id, data) {
+  if (!RESULTS.includes(data.result)) throw new Error(`result must be one of: ${RESULTS.join(", ")}`);
+  validateEvent("next.suite", data);
+  const batch = change(id, (current) => {
+    if (current.suite?.state !== "running") throw new Error("that queue has no full suite going");
+    return { ...current, suite: { ...current.suite, state: data.result } };
+  });
+  recordSuite(await openStore(), batch, data);
+  if (data.result === "pass") return closeHerdr();
+  try {
+    markSpaces({ [batch.suite.pane]: MARKS.waiting }, Object.values(MARKS));
+  } catch (error) {
+    warn("color not changed in Herdr", error);
+  }
+  if (batch.finishedAt || !isFinished(batch)) tellSuite(batch);
+}
+
+function suiteScope(id) {
+  const { repo, cwd, suite, ...batch } = read(id);
+  if (!suite) throw new Error("that queue has no full suite");
+  return { repo, cwd, merged: mergedSince(batch, suite.since).map(({ issue, title, pr }) => ({ issue, title, pr })) };
+}
+
 const countOf = (batch, state) => batch.tasks.filter((task) => task.state === state).length;
 
 function summary(batch) {
@@ -188,6 +282,7 @@ function summary(batch) {
   return [
     `${batch.finishedAt ? "Terminada" : "En marcha"} · ${totals.join(" · ")}`,
     ...(batch.stopped ? [`No empieza más: ${STOPS[batch.stopped]}`] : []),
+    ...(batch.suite ? [`Suite completa: ${SUITES[batch.suite.state]}`] : []),
     "",
     ...batch.tasks.map((task) => {
       const link = task.pr ? `  https://github.com/${batch.repo}/pull/${task.pr}` : "";
@@ -347,7 +442,7 @@ async function follow(id) {
   change(id, (current) => {
     if (!current.finishedAt) return current;
     const seen = lookAll(current, current.tasks.filter(canStillMove), db);
-    return showMarks({ ...update(current, seen, now()), stopped: current.stopped });
+    return showMarks(moveSuite({ ...update(current, seen, now()), stopped: current.stopped }, db));
   });
 }
 
@@ -369,8 +464,9 @@ async function tick(id) {
       }
       save(next); // a launched session is never forgotten, whatever happens next
     }
-    next = showMarks(next);
-    return isFinished(next) ? { ...next, finishedAt: now() } : next;
+    next = showMarks(moveSuite(next, db));
+    save(next); // the same for the session of the full suite
+    return isFinished(next) && !suiteDue(next, now()) ? { ...next, finishedAt: now() } : next;
   });
 
   try {
@@ -386,7 +482,7 @@ async function tick(id) {
     }
   }
   if (batch.finishedAt && !before.finishedAt) {
-    const totals = `${countOf(batch, "merged")} fusionadas, ${countOf(batch, "waiting")} te esperan, ${countOf(batch, "failed")} fallidas`;
+    const totals = `${countOf(batch, "merged")} fusionadas, ${countOf(batch, "waiting")} te esperan, ${countOf(batch, "failed")} fallidas${batch.suite && batch.suite.state !== "waiting" ? `. Suite completa ${SUITES[batch.suite.state]}` : ""}`;
     tell(batch, { title: "Cola terminada", body: totals, push: `cola terminada. ${totals}` });
     try {
       recordEvent(db, {
@@ -429,7 +525,7 @@ async function run(id) {
     }
     if (batch.finishedAt) break;
     // While something is running, the Mac does not go to sleep by itself.
-    if (process.platform === "darwin" && countOf(batch, "running") > 0) {
+    if (process.platform === "darwin" && (countOf(batch, "running") > 0 || batch.suite?.state === "running")) {
       spawn("caffeinate", ["-i", "-t", "120"], { stdio: "ignore" }).on("error", () => {});
     }
     await sleep(POLL_MS);
@@ -459,7 +555,7 @@ async function watch(id) {
   }
   for (;;) {
     const batch = read(id);
-    if (!batch.finishedAt || !batch.tasks.some(canStillMove) || Date.now() - Date.parse(batch.finishedAt) > FOLLOW_LIMIT) break;
+    if (!batch.finishedAt || !(batch.tasks.some(canStillMove) || suitePending(batch)) || Date.now() - Date.parse(batch.finishedAt) > FOLLOW_LIMIT) break;
     spawnSync(process.execPath, [fileURLToPath(import.meta.url), "follow", id], { stdio: "ignore", timeout: TICK_LIMIT });
     await sleep(POLL_MS);
   }
@@ -467,7 +563,7 @@ async function watch(id) {
 }
 
 try {
-  const { positionals, values } = parseArgs({ allowPositionals: true, options: { session: { type: "string" } } });
+  const { positionals, values } = parseArgs({ allowPositionals: true, options: { session: { type: "string" }, data: { type: "string" } } });
   const [command, id] = positionals;
   if (command === "start") {
     const batch = start(JSON.parse(readFileSync(0, "utf8")), values.session);
@@ -494,12 +590,16 @@ try {
     console.log("Block taken away");
   } else if (command === "sidebar" && id === undefined) {
     console.log(`Block shown in the layout "${installMod()}" of Herdr`);
+  } else if (command === "suite") {
+    console.log(JSON.stringify(suiteScope(id), null, 2));
+  } else if (command === "suite-done") {
+    await suiteDone(id, JSON.parse(values.data ?? "{}"));
   } else if (command === "view") {
     console.log(JSON.stringify(await view()));
   } else if (command === "stop") {
     console.log(stop(id));
   } else {
-    throw new Error("Usage: next.mjs <start|run|tick|status|stop|resume|sidebar|watch|follow|view>");
+    throw new Error("Usage: next.mjs <start|run|tick|status|stop|resume|sidebar|watch|follow|suite|suite-done|view>");
   }
 } catch (error) {
   console.error(`Next error: ${error.message}`);

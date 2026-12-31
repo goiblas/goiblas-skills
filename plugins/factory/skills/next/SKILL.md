@@ -1,8 +1,8 @@
 ---
 name: next
 description: >-
-  Elige qué tareas abiertas hacer ahora y las trabaja solas, varias a la vez, cada una en su sesión de Claude dentro de Herdr. Propone la lista, su orden y sus límites, y no empieza nada sin tu confirmación. Tu sí es el permiso para que cada tarea haga push de su rama, abra su PR, la revise y la fusione si no hay dudas. También enseña cómo va la cola, la para y la reanuda, y con `sidebar` añade a la barra lateral de Herdr un bloque con lo que te espera.
-argument-hint: "[--parallel <n>] [--all] [nº de issue…] | status | stop | resume | sidebar [off]"
+  Elige qué tareas abiertas hacer ahora y las trabaja solas, varias a la vez, cada una en su sesión de Claude dentro de Herdr. Propone la lista, su orden y sus límites, y no empieza nada sin tu confirmación. Tu sí es el permiso para que cada tarea haga push de su rama, abra su PR, la revise y la fusione si no hay dudas, y para que al final se pase la suite completa y se creen tareas con lo que falle. También enseña cómo va la cola, la para y la reanuda, y con `sidebar` añade a la barra lateral de Herdr un bloque con lo que te espera.
+argument-hint: "[--parallel <n>] [--all] [nº de issue…] | status | stop | resume | suite | sidebar [off]"
 disable-model-invocation: true
 allowed-tools:
   - Bash(git rev-parse *)
@@ -10,6 +10,9 @@ allowed-tools:
   - Bash(find ~/.goiblas-factory/runs -name research.md)
   - Bash(git log *)
   - Bash(herdr-app ls)
+  - Bash(git fetch *)
+  - Bash(git worktree add *)
+  - Bash(cat "${CLAUDE_SKILL_DIR}/suite.md")
   - Bash(gh repo view *)
   - Bash(gh issue list *)
   - Bash(gh issue view *)
@@ -20,6 +23,9 @@ allowed-tools:
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" status)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" stop)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" resume)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" suite *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" suite-done *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/apps.mjs" stop *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" sidebar)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" sidebar off)
 ---
@@ -36,12 +42,14 @@ El usuario decide una vez qué se hace. Después las sesiones trabajan solas y �
 - **`stop`** → el mismo script con `stop`. Solo para la de este proyecto: di cuál. Si aquí no hay ninguna en marcha, el error lista las de otros con su identificador: enséñalas, pregunta cuál y, con su respuesta, `stop <id>`. Al pararla no empieza ninguna más; las que están en marcha siguen. Dilo y termina.
 - **`resume`** → el mismo script con `resume`. Vuelve a abrir la cola de este proyecto si su espacio se cerró. Di cuál y termina.
 - **`sidebar`** → el mismo script con `sidebar`, o `sidebar off` para quitarlo. Pone en la app de Herdr el bloque «Te esperan». Lo que imprime dice en qué diseño: si es `factory`, explica que es una copia del principal y que con `sidebar off` vuelve al de antes. Termina.
+- **`suite`** → pasa la suite completa sobre la rama principal, con el identificador de una cola o sin él. Lee `cat "${CLAUDE_SKILL_DIR}/suite.md"`, síguelo y termina.
 - **Lo demás** → sigue aquí. Con números de issue, solo esas. Con `--all`, todas las abiertas y no solo las marcadas.
 
-Tres ideas mandan:
+Cuatro ideas mandan:
 
 - **Solo tareas que se puedan hacer sin él.** Una tarea vaga trabajada sola toda la noche es dinero tirado.
 - **El límite es de tareas a la vez, no de la cola.** Cuando una se fusiona o se queda esperándole, entra la siguiente.
+- **La suite completa, una vez y al final.** Cada tarea se fusiona con lint, tipos, unitarios y los tests lentos que toca su cambio.
 - **Un sí, una vez.** Todo lo que haya que decidir va en la propuesta.
 
 ## 1. Leer
@@ -74,6 +82,9 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record next.started --session "${
 | Tareas a la vez | 3 |
 | PR esperándole a partir de las que no empieza más | 5 |
 | Permisos de las sesiones | `auto` |
+| Suite completa | Al final de la cola, si el proyecto tiene checks lentos |
+
+**La suite completa** va al final si `## Implementación` marca checks lentos o si `## Cola` tiene una línea `Suite completa` con comandos. Sin nada lento, cada tarea ya pasa todos los checks y no hace falta. Con `Suite completa: en cada tarea`, cada una pasa la suya entera y al final no va nada.
 
 **Si no hay ninguna marcada,** no termines: mira las abiertas y propón las que veas listas, diciendo que no llevaban la etiqueta. Su sí vale igual. No pongas etiquetas.
 
@@ -115,6 +126,7 @@ Enséñalo así y termina el turno:
 
 **Límites:** 3 a la vez · con 5 esperándote no empieza más
 **Permisos:** modo automático, sin preguntarte por cada comando
+**Al final:** la suite completa, una vez. Si algo falla, crea su tarea
 
 Con tu sí, cada una abre su PR y la fusiona si la revisión no tiene dudas. ¿Empiezo? Dime "sí" o qué cambio.
 ```
@@ -137,6 +149,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" start --session "${CLAUDE_SESSION_
   "parallel": 3,
   "maxWaiting": 5,
   "permissionMode": "auto",
+  "finalSuite": true,
   "tasks": [
     { "issue": 42, "title": "Total del carrito mal" },
     { "issue": 51, "title": "Filtro por fecha" },
@@ -146,19 +159,20 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/next.mjs" start --session "${CLAUDE_SESSION_
 EOF
 ```
 
-`permissionMode` es `auto`, `acceptEdits` o `manual`. Con los dos últimos, las tareas se pararán a pedir permisos: dilo. Añade `model` o `effort` solo si los pide.
+`permissionMode` es `auto`, `acceptEdits` o `manual`. Con los dos últimos, las tareas se pararán a pedir permisos: dilo. `finalSuite` es si la suite completa va al final: con `false`, cada tarea pasa los checks lentos enteros. Añade `model` o `effort` solo si los pide.
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record next.queued --session "${CLAUDE_SESSION_ID}" --data '{"proposed":4,"tasks":3,"removed":1,"added":0,"withUser":1,"notReady":1,"parallel":3}'
 ```
 
-La cola corre en su propio espacio de la app de Herdr, "Cola", y no gasta tokens. Termina con:
+La cola corre en su propio espacio de la app de Herdr, "Cola", y no gasta tokens. La suite del final sí: la pasa una sesión de Claude, que ella abre. Termina con:
 
 ```
 Cola en marcha: <n> tareas, <n> a la vez.
 
 - Cada tarea tiene su espacio en Herdr, con un color según cómo va (🔵 en marcha, 🟣 en revisión, 🔴 te espera, ⚫ fallida), y su panel. Las que te necesiten salen también en el panel de esta sesión.
 - Cómo va: `/factory:next status`. Parar: `/factory:next stop`.
+- Al vaciarse, pasa la suite completa y te dice cómo ha ido. <quita la línea sin `finalSuite`>
 - El Mac tiene que quedarse abierto y con corriente.
 ```
 

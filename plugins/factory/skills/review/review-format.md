@@ -49,7 +49,7 @@ Lo leen el script que decide y el que escribe el comentario. Si algo no cumple e
 ```
 
 - `task` y `taskType`: quítalos si la PR no tiene issue. `taskType` es `bug`, `feature`, `technical`, `performance`, `research` o `iterative`.
-- `localChecks`: todos, también los lentos, con el mismo nombre con el que se lanzaron. `pass`, `fail`, `not-run` si no se pudo ejecutar, o `none` si el proyecto no lo tiene. Sin CI, un `pass` solo vale si `checks.mjs` lo vio pasar en `headSha`.
+- `localChecks`: todos, también los lentos, con el mismo nombre con el que se lanzaron. `pass`, `fail`, `not-run` si no se pudo ejecutar, `none` si el proyecto no lo tiene, o `deferred` si es uno lento que pasará entero la cola al final. `deferred` solo vale con `--suite-later`, y el script comprueba que esa cola siga viva. Sin CI, un `pass` solo vale si `checks.mjs` lo vio pasar en `headSha`.
 - `ui.viewports`: solo los tamaños que `visual-checker` dio por mirados.
 - `ui.required` y `ui.sizeRule`: solo si una regla del proyecto quita algún tamaño. `required` son los que pide al menos una pantalla de la PR, y `sizeRule` es la frase del proyecto, copiada tal cual: sale en la PR. Por ejemplo, `"required": ["desktop"], "sizeRule": "El editor, solo en escritorio"`. Sin ellos se exigen los tres.
 - `criteria`: todos. `evidence` es `test`, `measure`, `screenshot`, `video`, `command` o `none`. `none` si nadie lo ha comprobado, aunque el código parezca correcto.

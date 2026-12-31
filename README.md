@@ -580,7 +580,7 @@ La primera vez pide confiar en un hook: es el que apunta cuándo una tarea se pa
 
 - **No se repite lo que ya pasó.** Si el código es el mismo, contesta al momento, aunque pasara en otra carpeta o en otra fase. Cuentan los archivos sin commitear. Un check que falló se repite siempre.
 - **Sin CI en la PR, la revisión solo fusiona si consta** que cada check pasó en ese commit. No basta con que Claude diga que ha pasado.
-- **Los lentos, una vez.** Los que marques así en `## Implementación` se pasan enteros al final, justo antes de fusionar. En cada ronda, solo sus archivos relacionados con el cambio.
+- **Los lentos, una vez.** Los que marques así en `## Implementación` se pasan enteros al final, justo antes de fusionar. En cada ronda, solo sus archivos relacionados con el cambio. En las tareas de una cola, ni siquiera ahí: van al vaciarse la cola.
 - Lo que git ignora no cuenta como código. Si cambias el `.env` o la base de datos y quieres repetir un check, es `--force`.
 
 **Cuándo corre el CI lo dice cada proyecto**, en `## CI`. La idea es que los checks locales basten para fusionar, y que el CI completo corra donde importa y frene si falla:
@@ -912,6 +912,7 @@ Busca dónde se va el tiempo de los tests de un proyecto y qué se puede recorta
 /factory:next status
 /factory:next stop
 /factory:next resume
+/factory:next suite
 /factory:next sidebar
 ```
 
@@ -923,6 +924,15 @@ Elige qué hacer ahora y lo trabaja solo. Mira las tareas abiertas con la etique
 - **Las que chocan esperan.** Si dos tocan los mismos archivos, la segunda empieza cuando la primera ha terminado.
 - **Se fusiona de una en una.** Si la rama principal ha cambiado, la PR se pone al día y se vuelve a comprobar.
 - **Las iterativas no entran.** Te las enseña aparte.
+
+**La suite completa va una vez, al final.** Si el proyecto tiene checks lentos, cada tarea se fusiona con lint, tipos, unitarios y solo los tests lentos que toca su cambio. Al vaciarse la cola, una sesión aparte pasa todo sobre la rama principal:
+
+- **En verde:** la notificación del final lo dice y su espacio se cierra solo.
+- **Con fallos:** crea una tarea por causa, 3 como mucho, con la PR sospechosa y la etiqueta `ready`. No arregla nada ni deshace ninguna PR. Un test que pasa al repetirlo cuenta como inestable, sin tarea.
+- **Si la cola se para antes** (la paras tú, fallan dos, pasan 24 horas), la pasa igual sobre lo que se haya fusionado, cuando acaban las que están en marcha. Si está quieta esperándote, a los 15 minutos de la última fusión.
+- **Si fusionas después una que te esperaba**, la vuelve a pasar a los 15 minutos, una vez para todas las que fusiones seguidas. Si ya no queda quien la pase, por ejemplo tras reiniciar el Mac, esa PR pasa los checks lentos enteros antes de fusionarse.
+
+Mientras tanto, la rama principal puede tener un fallo durante unas horas. Para volver a lo de antes en un proyecto, `Suite completa: en cada tarea` en `## Cola`. A mano, sin cola, `/factory:next suite`: enseña los fallos y pregunta antes de crear tareas.
 
 **No empieza más tareas** si fallan dos seguidas, si te esperan cinco, si se acaba el límite de uso de Claude o tras 24 horas. Las que están en marcha siguen.
 
@@ -969,6 +979,7 @@ En el panel de la sesión que la lanzó salen todas las que te esperan, y en la 
 
 - Tareas a la vez: 4
 - Lista para hacerse sola: etiqueta `lista`
+- Suite completa: `pnpm typecheck`, `pnpm test:integration` y `pnpm test:e2e`
 ```
 
 - El Mac no se duerme solo mientras hay tareas en marcha, pero con la tapa cerrada sí.
@@ -1057,6 +1068,7 @@ Cada paso deja un evento en `~/.goiblas-factory/events.db`, una base de datos SQ
 | `next.started`, `next.discarded` | Se miran las tareas listas, y si al final no se hace nada |
 | `next.queued` | La lista que apruebas: tamaño, límites y qué cambiaste de la propuesta |
 | `next.finished` | Cómo acaba la cola: fusionadas, esperándote, fallidas, horas y por qué paró |
+| `next.suite` | Cómo ha ido la suite completa del final, y sobre cuántas PR |
 | `retro.started`, `retro.finished` | Un retro, con cuántas tareas y propuestas |
 | `retro.proposed` | Un cambio propuesto y si lo aceptaste |
 | `retro.measured` | Si ese cambio funcionó |
@@ -1152,6 +1164,7 @@ plugins/factory/
   skills/audit/SKILL.md             revisa el producto y propone tareas
   skills/tests/SKILL.md             busca tests lentos o repetidos y propone recortarlos
   skills/next/SKILL.md              elige qué hacer ahora y lanza la cola
+  skills/next/suite.md              la suite completa del final
   skills/iterate/SKILL.md           reparte cambios pequeños a subagentes, de uno en uno
   workflows/plan-options.js         tres planes en paralelo y se elige uno
   workflows/build.js                construir, comprobar y arreglar por rondas
@@ -1195,6 +1208,7 @@ plugins/factory/
   scripts/lib/trial.mjs             prueba de modelo en las tareas rápidas
   scripts/lib/queue.mjs             cuándo empieza, espera o se para cada tarea
   scripts/lib/decision.mjs          reglas para fusionar
+  scripts/lib/batches.mjs           si una cola pasará la suite completa después
   scripts/lib/checks.mjs            qué checks han pasado y con qué código
   scripts/lib/comment.mjs           comentario de la PR
   scripts/lib/gh.mjs                llamadas a gh

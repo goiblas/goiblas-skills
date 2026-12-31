@@ -13,7 +13,7 @@ const REASONS = ["unrequested", "unverified", "impact", "taste", "doubt", "proje
 const PROBES = ["check", "criteria", "edge-test", "regression", "mutation", "browser", "measure", "security"];
 const FOUND_BY = [...PROBES, "reading", "ci", "user"];
 const FOLLOWUPS = ["performance", "errors", "job", "other"];
-const CHECKS = ["pass", "fail", "not-run", "none"];
+const CHECKS = ["pass", "fail", "not-run", "none", "deferred"];
 const VIEWPORTS = { mobile: "móvil", tablet: "tableta", desktop: "escritorio" };
 
 /** The sizes this PR has to be seen in. All of them, unless a project rule says otherwise. */
@@ -27,6 +27,10 @@ export function skippedViewports(review) {
     .filter((name) => !required.includes(name) && !review.ui.viewports.includes(name))
     .map((name) => VIEWPORTS[name]);
 }
+
+/** Names of the checks left for the full suite at the end of the queue. */
+export const deferredChecks = (review) =>
+  Object.entries(review.localChecks ?? {}).filter(([, value]) => value === "deferred").map(([name]) => name);
 
 /** Throws with every problem found, so the review can be fixed in one go. */
 export function validateReview(review) {
@@ -95,7 +99,8 @@ export function validateReview(review) {
 
 /**
  * `pr` is the live state from GitHub, with `passedChecks`: the local checks recorded as passed on
- * its last commit. Returns the outcome and every reason behind it.
+ * its last commit, and `suiteComes`: a queue will pass the full suite after merging. Returns the
+ * outcome and every reason behind it.
  * A `hard` blocker cannot be waived by the user's yes: it has to be solved first.
  */
 export function decide(review, pr) {
@@ -135,6 +140,10 @@ export function decide(review, pr) {
     const unproven = local.filter(([name, value]) => value === "pass" && !pr.passedChecks.includes(name)).map(([name]) => name);
     if (unproven.length > 0) add("check", "unrecorded-checks", `Sin registro de que pasen en este commit: ${unproven.join(", ")}.`);
   }
+
+  // Only the queue can leave a check for later, and only while there is one to do it.
+  const deferred = deferredChecks(review);
+  if (deferred.length > 0 && !pr.suiteComes) add("check", "deferred-checks", `Ninguna cola va a pasar la suite completa después: falta pasar ${deferred.join(", ")}.`);
 
   for (const finding of review.findings) {
     if (finding.status === "disputed") add("ask", "disputed", `Sin acuerdo: ${finding.title}`);
