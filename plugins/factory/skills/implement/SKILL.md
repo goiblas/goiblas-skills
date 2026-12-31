@@ -49,6 +49,7 @@ allowed-tools:
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" dir *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/apps.mjs" stop *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/apps.mjs" room)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/followup.mjs" add *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" decide *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" watch *)

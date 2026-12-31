@@ -769,6 +769,8 @@ preparar → intentar romperla ⇄ arreglar (máx. 10 rondas) → checks complet
 
 **Elige las pruebas según el riesgo:** checks y criterios siempre. Tests de casos límite, regresiones, mutaciones, medidas, seguridad y uso de la app en móvil, tableta y escritorio, cuando el cambio lo pide. Trabaja en una copia desechable del repo, así que puede romper código sin tocar tu trabajo.
 
+**Las pantallas se miran a la vez que se revisa el código,** con la app de la tarea, mientras el revisor usa la de su copia. Son dos copias de la app en marcha a la vez, así que solo lo hace si el ordenador va holgado: en un Mac, con más del 40 % de la memoria libre. Si no, primero una cosa y después la otra.
+
 **También simplifica,** si queda más simple y se comporta igual.
 
 | Salida | Cuándo |
@@ -1189,7 +1191,7 @@ plugins/factory/
   scripts/implement.mjs             escribe el texto de la PR y registra los eventos
   scripts/review.mjs                decide, comenta, espera tu respuesta y fusiona
   scripts/close.mjs                 limpia y cierra la sesión de Herdr
-  scripts/apps.mjs                  para la app que ha dejado levantada una sesión
+  scripts/apps.mjs                  para la app que ha dejado levantada una sesión y dice si cabe otra
   scripts/checks.mjs                lanza un check y no lo repite con el mismo código
   scripts/test-report.mjs           dónde se va el tiempo de una suite
   scripts/mutation-report.mjs       qué protege cada test y qué se pierde al quitarlo
@@ -1209,6 +1211,7 @@ plugins/factory/
   scripts/lib/try-links.mjs         dónde se puede probar la app
   scripts/lib/shots.mjs             las capturas del panel
   scripts/lib/apps.mjs              qué carpetas mira al parar la app
+  scripts/lib/room.mjs              si el ordenador puede con otra copia de la app
   scripts/lib/processes.mjs         qué procesos ha dejado en marcha una sesión
   scripts/lib/queue-view.mjs        qué enseña su pestaña Cola
   scripts/lib/run.mjs               qué cuenta como duda

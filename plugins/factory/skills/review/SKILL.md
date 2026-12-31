@@ -35,6 +35,7 @@ allowed-tools:
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" dir *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/panel.mjs" *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/apps.mjs" stop *)
+  - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/apps.mjs" room)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/followup.mjs" add *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" decide *)
   - Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs" watch *)
@@ -145,7 +146,21 @@ EOF
 
 Lanza `factory:pr-reviewer` con `COPY`, `BASE_SHA`, la tarea, los checks, `SLOW_CHECKS` y `PROJECT_RULES`. **Guarda su ID.** No le cuentes por qué está hecho así ni lo que tú crees que falla.
 
-Él elige las pruebas según el riesgo del cambio y lo dice en su informe. Si marca interfaz, lanza `factory:visual-checker` y pásale al revisor lo que encuentre. Sus entradas: `WORKDIR` es `COPY`; `MEDIA_DIR`, `REVIEW_DIR/media`; `SCREENS`, las pantallas que da el revisor con sus criterios y sus tamaños; `UNREQUESTED`, y `PROJECT_RULES`.
+Él elige las pruebas según el riesgo del cambio y lo dice en su informe.
+
+**Las pantallas, a la vez.** Si la PR cambia la interfaz, no esperes a ese informe: lanza `factory:visual-checker` en el mismo momento que al revisor. Usa la app de `WORKDIR`, porque el revisor rompe y para la de `COPY`. Solo si se cumple todo:
+
+- `WORKDIR` existe, está limpia y en `headRefOid`.
+- No es la carpeta principal, o el proyecto no tiene base de datos: se van a crear datos.
+- `node "${CLAUDE_PLUGIN_ROOT}/scripts/apps.mjs" room` contesta `yes`. Son dos copias de la app en marcha a la vez, y sin memoria libre todo va más lento. Míralo justo antes de lanzarlo.
+
+Sus entradas: `WORKDIR`; `MEDIA_DIR`, `REVIEW_DIR/media`; `SCREENS`, las pantallas que cambian según el diff y los criterios de la tarea, con sus tamaños; `UNREQUESTED`; `PROJECT_RULES`, y `APP_URL` si esta sesión ya tiene levantada la app de `WORKDIR` en ese commit.
+
+**No toques `WORKDIR` hasta que termine:** ni arreglos, ni tests, ni parar su app. Aunque el revisor acabe antes.
+
+Con los dos informes, compara. Las pantallas, criterios o tamaños que marque el revisor y no se hayan mirado, míralos con otro `visual-checker`, solo esos. Pásale al revisor lo que se haya encontrado.
+
+**Si no se cumple algo**, en fila: espera el informe y, si marca interfaz, lanza `visual-checker` con `WORKDIR` igual a `COPY` y las pantallas que dé el revisor.
 
 **En qué tamaños se mira.** En los tres: móvil, tableta y escritorio. Solo se quita uno si lo dice `## Revisión`, para todo el proyecto o para una parte, como "El editor, solo en escritorio".
 
@@ -185,7 +200,7 @@ Registra cada ronda:
 node "${CLAUDE_PLUGIN_ROOT}/scripts/event.mjs" record review.round --session "${CLAUDE_SESSION_ID}" --data '{"pr":42,"round":1,"opened":3,"fixed":2,"discarded":1,"stillOpen":0}'
 ```
 
-Si un arreglo toca la interfaz, repite `visual-checker`: las capturas viejas ya no valen.
+Si un arreglo toca la interfaz, por pequeño que sea, repite `visual-checker` en las pantallas que cambia: las capturas viejas ya no valen. Con las mismas condiciones que en la fase 2, a la vez que el revisor comprueba la ronda.
 
 Acaba cuando no quede nada abierto. Marca `stuck` si llegas al máximo de rondas o si **dos seguidas no reducen los fallos abiertos**.
 
