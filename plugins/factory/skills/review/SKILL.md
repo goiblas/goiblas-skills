@@ -107,7 +107,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/checks.mjs" run <nombre> -- <comando del pro
 
 Apunta con qué código exacto ha pasado cada uno y no lo repite mientras no cambie nada, aunque pasara en otra carpeta. El nombre y el comando son los mismos que en la implementación. Con `&&`, tuberías o variables, `-- bash -c '…'`.
 
-Los que `## Implementación` marque como **lentos** van aparte, en `SLOW_CHECKS`: el revisor lanza solo los archivos que le hagan falta. Enteros se pasan una vez, en la fase 4.
+Los que `## Implementación` marque como **lentos** van aparte, en `SLOW_CHECKS`: el revisor lanza solo los archivos que le hagan falta. Enteros se pasan una vez, en la fase 4, o al final de la cola si la tarea se implementó con `--suite-later`.
 
 `HAS_CI` es si el repo tiene CI que se ejecute solo en las PR: mira el `on:` de sus workflows. Si `## CI` dice que corre en otro momento, como al publicar, es `false` y valen los checks locales.
 
@@ -193,7 +193,17 @@ Acaba cuando no quede nada abierto. Marca `stuck` si llegas al máximo de rondas
 
 Con todo cerrado y antes del veredicto. Hay que verlos pasar en el commit que se va a fusionar.
 
-**Sin CI en la PR**, pasa todos los checks, también los lentos, envueltos y en una carpeta limpia en `headSha`. Sirve `WORKDIR`. Si no existe, créala. `COPY` no: tiene los tests de usar y tirar del revisor. Los que ya constan terminan al momento. Uno que pueda tardar más de 10 minutos, en segundo plano.
+**Sin CI en la PR**, pasa todos los checks, también los lentos salvo con `--suite-later`, envueltos y en una carpeta limpia en `headSha`. Sirve `WORKDIR`. Si no existe, créala. `COPY` no: tiene los tests de usar y tirar del revisor. Los que ya constan terminan al momento. Uno que pueda tardar más de 10 minutos, en segundo plano.
+
+**Con `--suite-later`**, haya CI o no, los lentos no se pasan enteros: van en `localChecks` como `deferred`. A cambio, lanza en `WORKDIR`, sin envolver, sus archivos afectados en el commit final:
+
+- Los que prueban lo que toca la PR. Elígelos tú, por la función, la ruta o la tabla. `--changed` no ve SQL, esquema, dependencias ni configuración: ahí busca qué tests usan eso.
+- Si toca algo que usa media aplicación, como permisos, sesión o una tabla central, los de los flujos principales que pasan por ahí. No la suite.
+- Los que el revisor ya pasó y ningún commit posterior toca no se repiten.
+
+Lint, tipos y unitarios sí se pasan enteros. Si `decide` contesta `check` por `deferred-checks`, la cola ya no existe y nadie pasará la suite: pasa entonces los lentos enteros, aquí.
+
+**Cuando algo falla:**
 
 - **Falla por el cambio** → es un fallo `critical`, con `foundBy` `check`. Fase 3, y después repite solo lo que falló y lo que diga `decide`.
 - **Falla un test que no tiene que ver** → repite solo ese archivo. Si pasa, repite el check entero una vez y apunta el test como inestable en el resumen. Si vuelve a fallar, mira si ya fallaba en la rama base.
@@ -249,7 +259,7 @@ El script cruza el veredicto con el estado real de la PR. No discutas su resulta
 | `confirm`, `human-review` | Publica lo que necesitas del usuario |
 | `fix` | Fase 3 |
 | `update` | `gh pr update-branch <PR>`, trae los commits y vuelve a la fase 4. Si lo que entra toca los mismos archivos, díselo al revisor |
-| `check` | Falta registro de que esos checks pasen en el commit de la PR. Fase 4 con los que diga, y decide otra vez. Si siguen sin constar, marca `stuck` |
+| `check` | Falta registro de que esos checks pasen en el commit de la PR, o se dejaron para una cola que ya no existe. Fase 4 con los que diga, y decide otra vez. Si siguen sin constar, marca `stuck` |
 | `wait` | Espera y decide otra vez. A la tercera, marca `stuck` |
 | `review-again` | Alguien ha subido commits. Pásaselos al revisor |
 | `stop` | Si se ha fusionado o cerrado, sigue en "Cerrar". Si no, dilo y termina |

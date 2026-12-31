@@ -2,7 +2,7 @@
 name: implement
 description: >-
   Implementa una tarea de GitHub, o una descrita en texto, por el camino que pida su complejidad: rápido, normal o profundo. Al abrir la PR lanza siempre la revisión a fondo, que decide si la fusiona. Por defecto espera a que le pidas la PR. Con --pr la abre sola, y con --persistent además trabaja sin preguntar. Usar --pr o --persistent, o pedir la PR, es el permiso para hacer push de la rama, abrirla y lanzar la revisión.
-argument-hint: "<nº o URL de issue | descripción> [--persistent] [--pr] [--worktree] [--path quick|normal|deep] [--rounds <n>] [--model <modelo>] [--effort <nivel>]"
+argument-hint: "<nº o URL de issue | descripción> [--persistent] [--pr] [--worktree] [--suite-later] [--path quick|normal|deep] [--rounds <n>] [--model <modelo>] [--effort <nivel>]"
 disable-model-invocation: true
 allowed-tools:
   - Bash(git rev-parse *)
@@ -85,6 +85,7 @@ Los archivos de esta skill se leen con `cat "<ruta>"`, tal cual. La herramienta 
 - `--persistent`: modo persistente. Lee ahora `${CLAUDE_SKILL_DIR}/persistent.md`: cambia varias fases.
 - `--pr`: abre la PR al terminar, sin esperar a que el usuario lo pruebe. Vale igual si lo dice `## Implementación` del proyecto.
 - `--worktree`: trabaja en una copia aparte aunque la carpeta esté limpia. Lo usa la cola de `factory:next`: hay otras sesiones en la misma carpeta.
+- `--suite-later`: la suite completa la pasa la cola al final. También lo pone ella. Los checks lentos no se lanzan enteros en ningún momento, tampoco en la revisión, aunque el proyecto pida pasarlos una vez al final: esa vez es la de la cola.
 - `--path`: fuerza el camino. Sin él, lo eliges tú en la fase 2.
 - `--rounds <n>`: máximo de rondas. Por defecto, 3, y 20 en persistente.
 - `--model` y `--effort`: se pasan a todos los agentes. Sin ellos, usan los de la sesión.
@@ -116,7 +117,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/checks.mjs" run <nombre> -- <comando del pro
 
 Apunta con qué código exacto ha pasado cada uno. Mientras no cambie nada, no lo repite: tampoco en otra carpeta ni en la revisión. Usa siempre el mismo nombre y el mismo comando, con `-- bash -c '…'` si lleva `&&`, tuberías o variables. `--force` lo repite, solo si sospechas del resultado.
 
-**Checks lentos.** Los que `## Implementación` marque así, como los de integración o de navegador. No van en `CHECKS`: en cada ronda se lanzan solo sus archivos relacionados con el cambio, sin envolver. Enteros los pasa la revisión, una vez y al final. Díselo a los agentes junto a los checks, con el comando para lanzar un archivo.
+**Checks lentos.** Los que `## Implementación` marque así, como los de integración o de navegador. No van en `CHECKS`: en cada ronda se lanzan solo sus archivos relacionados con el cambio, sin envolver. Enteros los pasa la revisión, una vez y al final, o la cola con `--suite-later`. Díselo a los agentes junto a los checks, con el comando para lanzar un archivo.
 
 **Dónde trabajar.** `BASE` es la rama por defecto.
 
@@ -300,6 +301,7 @@ cat "${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md"
 
 - Donde ponga la carpeta del plugin, es `${CLAUDE_PLUGIN_ROOT}`. La sesión es `${CLAUDE_SESSION_ID}`.
 - Tú eres el autor: arreglas o discutes lo que encuentre el revisor. Conoces el código, y por eso el veredicto no es tuyo.
+- Con `--suite-later`, la revisión lo cumple también: lo dice su fase 4.
 - Al revisor no le pases el plan, `run.json` ni nada de esta conversación.
 
 Si el usuario pide expresamente solo la PR, sin revisar, pasa antes los checks lentos, envueltos, y termina con la URL.

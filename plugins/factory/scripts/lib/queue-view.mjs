@@ -13,6 +13,15 @@ export const STOPS = {
   time: "lleva más de 24 horas",
 };
 
+export const SUITES = {
+  waiting: "al final de la cola",
+  running: "en marcha",
+  pass: "en verde",
+  fail: "con fallos",
+  blocked: "no se ha podido pasar",
+  cut: "se ha cortado",
+};
+
 /** The unfinished queue of a project or, without one, the last it had. `cwd` is its main folder. */
 export function queueOf(batches, cwd) {
   const mine = batches.filter((batch) => batch.cwd === cwd).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -64,6 +73,7 @@ export function queueView(batch, { models = {}, savedAt, now }) {
   else if (now - savedAt > STALLED_MS) lines.push(["alert", `Sin moverse desde el ${dateText(savedAt)}`], ["item", "Mira el espacio «Cola» en Herdr"]);
   else lines.push(["dim", `En marcha desde el ${dateText(batch.createdAt)} · ${batch.parallel} a la vez`]);
   if (batch.stopped) lines.push(["doubt", `No empieza más: ${STOPS[batch.stopped]}`]);
+  if (batch.suite) lines.push([["fail", "blocked", "cut"].includes(batch.suite.state) ? "alert" : "dim", `Suite completa: ${SUITES[batch.suite.state]}`]);
 
   const lineOf = (task) => {
     // Without the time it waited for the user, and up to now if it is still going.

@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { queueOf, queuesToShow, queueView } from "../scripts/lib/queue-view.mjs";
-import { awakeSince, canStillMove, createBatch, isFinished, isReviewing, markOf, stateOf, toLaunch, update } from "../scripts/lib/queue.mjs";
+import { awakeSince, canStillMove, createBatch, isFinished, isReviewing, isSuiteCut, markOf, stateOf, suiteDue, suitePending, toLaunch, update } from "../scripts/lib/queue.mjs";
 
 const scripts = fileURLToPath(new URL("../scripts", import.meta.url));
 const NOW = "2026-01-01T10:00:00.000Z";
@@ -58,6 +58,43 @@ test("it stops starting tasks when it should", () => {
   assert.equal(limit.stopped, "usage-limit");
   assert.equal(isFinished(limit), false);
   assert.equal(see(limit, { 1: { state: "running" } }).stopped, null, "and goes on when the limit is over");
+});
+
+test("the full suite goes once, when there is nothing left to merge", () => {
+  const all = (state) => Object.fromEntries([1, 2, 3, 4].map((issue) => [issue, { state }]));
+  const merged = see(create({ finalSuite: true }), all("merged"));
+  assert.equal(suiteDue(merged, later(1)), true);
+  assert.equal(suiteDue(see(create(), all("merged")), later(1)), false, "not asked for");
+  assert.equal(suiteDue(see(create({ finalSuite: true }), all("failed")), later(1)), false, "nothing merged");
+  assert.equal(suiteDue(see(create({ finalSuite: true }), { ...all("merged"), 4: { state: "running" } }), later(60)), false);
+  assert.throws(() => create({ finalSuite: "yes" }), /finalSuite/);
+
+  const going = { ...merged, suite: { state: "running", startedAt: later(2) } };
+  assert.deepEqual([isFinished(going), suiteDue(going, later(3)), suitePending(going)], [false, false, true]);
+  const over = { ...going, suite: { ...going.suite, state: "pass" } };
+  assert.deepEqual([isFinished(over), suiteDue(over, later(90)), suitePending(over)], [true, false, false]);
+});
+
+test("a queue that stops halfway still passes the suite, and so does what is merged later", () => {
+  const stopped = { ...see(create({ finalSuite: true }), { 1: { state: "merged" }, 2: { state: "merged" } }), stopped: "user" };
+  assert.equal(suiteDue(stopped, later(1)), true);
+
+  const tasks = [{ issue: 1, title: "a" }, { issue: 2, title: "b" }, { issue: 3, title: "c", after: [2] }];
+  const held = see(create({ finalSuite: true, tasks }), { 1: { state: "merged" }, 2: { state: "waiting" } });
+  assert.equal(isFinished(held), false, "it waits for the user");
+  assert.deepEqual([suiteDue(held, later(10)), suiteDue(held, later(16))], [false, true]);
+  assert.equal(suiteDue(see(held, { 2: { state: "waiting", usageLimit: true } }), later(60)), false, "it could not run");
+
+  const finished = { ...held, finishedAt: later(3), stopped: "time", suite: { state: "pass", startedAt: later(2) } };
+  assert.equal(suiteDue(finished, later(60)), false);
+  const answered = update(finished, { 2: { state: "merged" } }, later(100));
+  assert.deepEqual([suiteDue(answered, later(101)), suitePending(answered), suiteDue(answered, later(115))], [false, true, true]);
+});
+
+test("a session with the suite that dies is noticed, and a slow one is left alone", () => {
+  const cut = (changes) => isSuiteCut({ pane: "open", quietMinutes: 1, launchedMinutes: 100, ...changes });
+  assert.deepEqual([cut({}), cut({ quietMinutes: 60 }), cut({ quietMinutes: 91 }), cut({ quietMinutes: 500, awakeMinutes: 2 })], [false, false, true, false]);
+  assert.deepEqual([cut({ pane: "gone" }), cut({ quietMinutes: null }), cut({ quietMinutes: null, launchedMinutes: 2 })], [true, true, false]);
 });
 
 test("reads the state of a task from its session", () => {
@@ -301,6 +338,49 @@ test("a batch from the first task to the summary", () => {
   assert.match(click(), /"terminal":"t-main"/, "and when it ends, the session that launched it");
   assert.match(run("next.mjs", ["status"]).stdout, /^acme\/app \(.+\)\nTerminada · fusionada: 2 · fallida: 1\n/);
   assert.match(run("event.mjs", ["list"]).stdout, /next\.finished.*"merged":2/);
+});
+
+test("the queue opens the full suite at the end, and says how it went", () => {
+  const { run, log, batch, works, record, set } = setup();
+  const start = () => run("next.mjs", ["start", "--session", "main"], JSON.stringify(input({ finalSuite: true, tasks: [{ issue: 1, title: "Secreto" }] }))).stdout.match(/Queue (\S+)/)[1];
+  const commands = () => log("herdr-app").filter(([, name]) => name === "space.new").map(([, , options]) => JSON.parse(options).argv.at(-1));
+  const id = start();
+  const tick = () => assert.equal(run("next.mjs", ["tick", id]).stderr, "");
+  tick();
+  assert.match(commands().at(-1), /'\/factory:implement 1 --persistent --worktree --suite-later'$/);
+  const { session } = batch(id).tasks[0];
+  works(session);
+  record(session, "review.started", { pr: 11 });
+  record(session, "review.merged", { pr: 11 });
+  tick();
+  assert.ok(commands().at(-1).endsWith(`'/factory:next suite ${id}'`));
+  assert.deepEqual([batch(id).suite.state, batch(id).finishedAt], ["running", null]);
+  works(batch(id).suite.session);
+  tick();
+  assert.equal(commands().length, 3, "opened once: the queue, the task and the suite");
+  assert.deepEqual(JSON.parse(run("next.mjs", ["suite", id]).stdout), { repo: "acme/app", cwd: "/app", merged: [{ issue: 1, title: "Secreto", pr: 11 }] });
+
+  const done = (data) => run("next.mjs", ["suite-done", id, "--data", JSON.stringify(data)]);
+  assert.match(done({ result: "great" }).stderr, /result must be/);
+  assert.equal(batch(id).suite.state, "running");
+  assert.equal(done({ result: "fail", checks: 3, failed: 1 }).stderr, "");
+  assert.match(done({ result: "pass" }).stderr, /no full suite going/);
+  assert.equal(log("terminal-notifier").length, 0, "the end of the queue says it");
+  tick();
+  assert.ok(batch(id).finishedAt);
+  assert.match(log("terminal-notifier").at(-1).join(" "), /1 fusionadas.*Suite completa con fallos/);
+  assert.match(run("event.mjs", ["list"]).stdout, /next\.suite.*"merged":1/);
+  assert.match(run("next.mjs", ["status"]).stdout, /Suite completa: con fallos/);
+
+  const second = start();
+  run("next.mjs", ["tick", second]);
+  works(batch(second).tasks[0].session);
+  record(batch(second).tasks[0].session, "review.merged", { pr: 12 });
+  run("next.mjs", ["tick", second]);
+  set({ gone: [batch(second).suite.pane] });
+  run("next.mjs", ["tick", second]);
+  assert.equal(batch(second).suite.state, "cut");
+  assert.ok(batch(second).finishedAt, "it does not hold the queue");
 });
 
 test("a stopped session is noticed although its file has just been touched", () => {

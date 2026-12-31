@@ -17,11 +17,14 @@ const QUIET_AGAIN = 20; // it answered the nudge and went quiet once more
 const TOO_LONG = 45; // the nudge could not be sent. All of these leave the user knowing within the hour
 const BACK_TO_WORK = 15; // working this long after a nudge earns another one
 
+const SUITE_REST_MS = 15 * 60_000; // without a merge: the user often answers several PRs in a row
+const SUITE_QUIET = 90; // minutes. A whole suite writes nothing while it runs
+
 const isIn = (list, text) => typeof text === "string" && list.test(text);
 
 /** Checks what the skill proposes and returns the batch ready to be saved. */
 export function createBatch(input, { id, session, now, harness = "claude" }) {
-  const { repo, cwd, parallel, maxWaiting, permissionMode, model, effort, tasks } = input ?? {};
+  const { repo, cwd, parallel, maxWaiting, permissionMode, model, effort, finalSuite = false, tasks } = input ?? {};
   const whole = (name, value, max) => {
     if (!Number.isInteger(value) || value < 1 || value > max) throw new Error(`${name} must be a whole number from 1 to ${max}`);
   };
@@ -33,6 +36,7 @@ export function createBatch(input, { id, session, now, harness = "claude" }) {
   // These end up in a command line.
   if (model !== undefined && !isIn(/^[\w.-]+(\[1m\])?$/, model)) throw new Error("model is not valid");
   if (effort !== undefined && !isIn(/^[a-z]+$/, effort)) throw new Error("effort is not valid");
+  if (typeof finalSuite !== "boolean") throw new Error("finalSuite must be true or false");
   if (!Array.isArray(tasks) || tasks.length === 0) throw new Error("tasks needs at least one task");
 
   const issues = tasks.map((task) => task.issue);
@@ -57,6 +61,8 @@ export function createBatch(input, { id, session, now, harness = "claude" }) {
     ...(model && { model }),
     ...(effort && { effort }),
     ...(harness !== "claude" && { harness }),
+    // The full suite, once over what has been merged and not in each task. state: waiting, running, pass, fail, blocked or cut
+    ...(finalSuite && { suite: { state: "waiting" } }),
     stopped: null, // why no more tasks start: failures, usage-limit, time or user
     finishedAt: null,
     tasks: tasks.map(({ issue, title, after = [] }) => ({ issue, title, after, state: "queued" })),
@@ -173,10 +179,39 @@ export function toLaunch(batch) {
     .slice(0, Math.max(0, batch.parallel - count("running")));
 }
 
+const lastMerge = (batch) => batch.tasks.filter((task) => task.state === "merged").map((task) => task.settledAt).sort().at(-1);
+
+/** Whether something merged has not been through the full suite yet, or is going through it now. */
+export function suitePending({ suite, ...batch }) {
+  if (!suite) return false;
+  const merged = lastMerge(batch);
+  return suite.state === "running" || Boolean(merged && !(suite.startedAt && merged <= suite.startedAt));
+}
+
+/**
+ * Whether to pass the full suite now. As soon as the queue has emptied or, if it is held by what
+ * waits for the user or is already over, once there has been no merge for a while.
+ */
+export function suiteDue(batch, now) {
+  if (!suitePending(batch) || batch.suite.state === "running") return false;
+  if (batch.tasks.some((task) => task.state === "running" || task.usageLimit)) return false;
+  if (!batch.finishedAt && toLaunch(batch).length > 0) return false;
+  return (!batch.finishedAt && isFinished(batch)) || Date.parse(now) - Date.parse(lastMerge(batch)) >= SUITE_REST_MS;
+}
+
+/** Whether the session with the full suite has ended without saying how it went. Same data as `stateOf`. */
+export function isSuiteCut({ pane, quietMinutes, launchedMinutes, awakeMinutes = Infinity }) {
+  if (pane === "gone") return true;
+  return quietMinutes === null ? launchedMinutes > 10 : Math.min(quietMinutes, awakeMinutes) > SUITE_QUIET;
+}
+
+/** The merged tasks that the last full suite did not see. `since` is when it started. */
+export const mergedSince = (batch, since) => batch.tasks.filter((task) => task.state === "merged" && (!since || task.settledAt > since));
+
 /** Nothing is running and nothing will start again without the user starting another batch. */
 export function isFinished(batch) {
   const has = (state) => batch.tasks.some((task) => task.state === state);
-  if (has("running")) return false;
+  if (has("running") || batch.suite?.state === "running") return false;
   if (["user", "time", "failures"].includes(batch.stopped)) return true;
   // What is queued behind something that waits for the user can still go on when they answer.
   return !has("queued") || !(has("waiting") || toLaunch(batch).length > 0);

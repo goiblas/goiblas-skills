@@ -21,6 +21,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
 import { stopApps } from "./lib/apps.mjs";
+import { suiteComes } from "./lib/batches.mjs";
 import { passedOn, prepare } from "./lib/checks.mjs";
 import { MARKER, mediaPaths, renderComment } from "./lib/comment.mjs";
 import { canMergeWithConfirmation, decide, validateReview } from "./lib/decision.mjs";
@@ -57,6 +58,7 @@ async function readPullRequest(review) {
     behindBy: Number(gh(["api", `repos/${review.repo}/compare/${range}`, "--jq", ".behind_by"])),
     checks,
     passedChecks: checks.length === 0 && !review.hasCi ? await readPassedChecks(review, pr.headRefOid) : [],
+    suiteComes: suiteComes(review),
   };
 }
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
@@ -86,6 +86,27 @@ test("waits, updates or reviews again according to the state of the PR", () => {
   assert.equal(outcome({}, { behindBy: 2, mergeable: "CONFLICTING" }), "confirm", "an update would fail");
   assert.equal(outcome({}, { headSha: "new" }), "review-again");
   assert.equal(outcome({}, { state: "CLOSED" }), "stop");
+});
+
+test("a check can be left for the end of the queue, only while there is one to pass it", () => {
+  const later = { hasCi: false, localChecks: { lint: "pass", integration: "deferred" } };
+  validateReview(review(later));
+  const local = { checks: [], passedChecks: ["lint"] };
+  assert.equal(outcome(later, { ...local, suiteComes: true }), "merge");
+  assert.equal(outcome(later, { ...local, suiteComes: false }), "check");
+  assert.equal(outcome({ localChecks: later.localChecks }, { suiteComes: false }), "check", "with CI too");
+  assert.equal(outcome({ ...later, localChecks: { integration: "deferred" } }, { ...local, suiteComes: true }), "confirm", "something has to have passed");
+  assert.match(renderComment(review(later), decide(review(later), pull({ ...local, suiteComes: true }))), /tests afectados de integration/);
+
+  const home = mkdtempSync(join(tmpdir(), "factory-suite-"));
+  const folder = join(home, "batches", "b");
+  mkdirSync(folder, { recursive: true });
+  const comes = (batch, minutesAgo = 0) => {
+    writeFileSync(join(folder, "batch.json"), JSON.stringify({ repo: "acme/app", tasks: [{ issue: 3 }], suite: { state: "waiting" }, ...batch }));
+    const code = `const { suiteComes } = await import(${JSON.stringify(new URL("../scripts/lib/batches.mjs", import.meta.url).href)}); console.log(suiteComes({ repo: "acme/app", task: 3 }, Date.now() + ${minutesAgo * 60_000}));`;
+    return spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", env: { ...process.env, FACTORY_HOME: home } }).stdout.trim();
+  };
+  assert.deepEqual([comes({}), comes({}, 16), comes({ suite: undefined }), comes({ tasks: [{ issue: 4 }] }), comes({ repo: "acme/other" })], ["true", "false", "false", "false", "false"]);
 });
 
 test("asks a person to look at what is not proven", () => {

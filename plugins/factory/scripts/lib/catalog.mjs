@@ -131,6 +131,10 @@ export const EVENTS = {
     keys: ["tasks", "parallel", "merged", "waiting", "failed", "queued", "stopped", "hours", "nudged", "nudgedMerged"],
   },
 
+  // The full suite over what a queue has merged. Says if leaving it for the end pays off: how often it
+  // fails, and over how many PRs the cause has to be looked for.
+  "next.suite": { phase: "next", keys: ["result", "merged", "checks", "failed", "flaky", "created", "minutes"] },
+
   "retro.started": { phase: "retro", keys: ["weeks"] },
   // What GitHub says about a PR some time later. Only its latest state is kept.
   "pr.outcome": { phase: "retro", keys: ["pr", "state", "hoursOpen", "closedAt", "reverted", "revertedAt", "revertDays"] },

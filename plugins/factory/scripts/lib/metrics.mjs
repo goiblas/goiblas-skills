@@ -237,6 +237,7 @@ export function measure(runs, rows, { from, to }) {
       ]),
     ),
     queues: of("next.finished").map((row) => row.data),
+    suites: of("next.suite").map((row) => row.data),
     speed: {
       workMinutesPerMergedTask: minutes(median(merged.map((item) => item.workMs))),
       waitingMinutesPerMergedTask: minutes(median(merged.map((item) => item.waitingMs))),

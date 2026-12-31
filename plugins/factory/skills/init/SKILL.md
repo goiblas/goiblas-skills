@@ -70,12 +70,19 @@ Mira lo que exista, no una lista fija. Con un argumento, solo lo que toque a eso
 | `## Despliegue` | `vercel.json`, `railway.*`, los workflows que despliegan. Y lo que ve GitHub: `gh api --method GET "repos/<REPO>/deployments?per_page=20" --jq '.[].environment'` |
 | `## Tareas` | Las etiquetas del repo y el idioma de sus últimas issues |
 | `## Revisión` | Las reglas actuales, los flujos principales de la app y las últimas PR con comentarios del usuario. En qué tamaños se usa cada parte, como se explica abajo |
-| `## Cola` | Cuántas tareas a la vez, solo si el usuario no quiere las 3 de siempre. La etiqueta con la que marca lo que está listo |
+| `## Cola` | Cuántas tareas a la vez, solo si el usuario no quiere las 3 de siempre. La etiqueta con la que marca lo que está listo. Qué comandos son la suite completa del final, solo si no son todos los checks de `## Implementación` |
 | `## Panel` | Qué enlaces le sirven siempre: el tablero, los logs, Figma. La versión de prueba de cada PR, solo si GitHub no ve ese despliegue |
 
 **Al leer scripts, sigue la cadena hasta el final.** `pnpm run setup` puede esconder un comando que recrea la base de datos. Un comando que puede borrar datos no va en `## Al fusionar`: dilo aparte.
 
-**Checks lentos.** Una suite entera que tarda varios minutos, casi siempre la de integración o la de navegador, no se lanza en cada ronda: se pasan solo los tests relacionados, y entera una vez al final. Propón cuáles, con el comando completo y el que lanza un solo archivo. Los tiempos salen del CI o de lo que digan sus reglas: no la lances para medirla. Si nada tarda, no escribas la línea.
+**Checks lentos.** Una suite entera que tarda varios minutos, casi siempre la de integración o la de navegador, no se lanza en cada ronda: se pasan solo los tests relacionados, y entera una vez al final: en las tareas de una cola, al vaciarse la cola. Propón cuáles, con el comando completo y el que lanza un solo archivo. Los tiempos salen del CI o de lo que digan sus reglas: no la lances para medirla. Si nada tarda, no escribas la línea.
+
+**Trampas de los tests.** Lo que solo sirve al escribir o lanzar tests no va en el archivo principal, que se lee en todas las sesiones. Va en un `AGENTS.md` dentro de la carpeta de los tests, o en el `CLAUDE.md` si ya está ahí o si el proyecto solo usa ese nombre. En un monorepo, en la carpeta de la suite que las tiene. Los agentes de `factory` lo leen antes de tocar un test.
+
+- Solo lo que alguien haría mal sin saberlo, y que hayas visto en el código, en la configuración o en el historial de sus arreglos: cómo se preparan los datos, qué comparten los archivos, qué ayudante espera a una condición, qué no se puede lanzar a la vez, qué hace falta tener levantado.
+- No repitas las reglas de `factory` ni expliques el framework. 10 líneas como mucho.
+- Si los tests viven junto al código y no hay carpeta, las dos o tres que importen van en `## Implementación`.
+- Sin trampas, no crees el archivo.
 
 **Trampas de los tests.** Lo que solo sirve al escribir o lanzar tests no va en el archivo principal, que se lee en todas las sesiones. Va en un `AGENTS.md` dentro de la carpeta de los tests, o en el `CLAUDE.md` si ya está ahí o si el proyecto solo usa ese nombre. En un monorepo, en la carpeta de la suite que las tiene. Los agentes de `factory` lo leen antes de tocar un test.
 
