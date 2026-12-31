@@ -877,13 +877,13 @@ Ve bien lo repetido, lo inconsistente y lo que no responde. No sabe qué confund
 
 Necesita Playwright en el proyecto y que la app y su base de datos sean locales. Crea datos de prueba con `audit-` en el nombre.
 
-### `/factory:tests`
+### `/factory:audit-tests`
 
 ```text
-/factory:tests
-/factory:tests facturación
-/factory:tests los de navegador
-/factory:tests check 128
+/factory:audit-tests
+/factory:audit-tests facturación
+/factory:audit-tests los de navegador
+/factory:audit-tests check 128
 ```
 
 Audita los tests de un proyecto para tener menos y proteger igual lo que importa: cuáles sobran, cuáles son frágiles, lentos o fallan sin motivo, y qué cosas importantes no protege nadie.
@@ -1142,7 +1142,7 @@ plugins/factory/
   skills/followup/SKILL.md          revisa algo cuando ya está en producción
   skills/retro/SKILL.md             revisa el flujo y propone cambios
   skills/audit/SKILL.md             revisa el producto y propone tareas
-  skills/tests/SKILL.md             audita los tests y propone cuáles recortar o añadir
+  skills/audit-tests/SKILL.md       audita los tests y propone cuáles recortar o añadir
   skills/next/SKILL.md              elige qué hacer ahora y lanza la cola
   skills/iterate/SKILL.md           reparte cambios pequeños a subagentes, de uno en uno
   workflows/plan-options.js         tres planes en paralelo y se elige uno

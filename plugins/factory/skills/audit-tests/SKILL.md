@@ -1,5 +1,5 @@
 ---
-name: tests
+name: audit-tests
 description: >-
   Audita los tests de un proyecto: qué comportamientos protegen, cuáles sobran, son frágiles, tardan demasiado o fallan sin motivo, y qué cosas importantes no protege nadie. Lo demuestra rompiendo el código en una copia desechable (mutation testing). Con `check` compara la protección antes y después de un cambio. Nunca borra ni cambia un test: crea en GitHub solo las tareas que elijas.
 argument-hint: "[parte o suite | vacío para todo el proyecto] | check <PR o rama>"
@@ -32,7 +32,7 @@ allowed-tools:
   - Edit(~/.goiblas-factory/**)
 ---
 
-# Tests
+# Audit tests
 
 **Solo en Codex:** antes de nada, lee entero `../../codex/instructions.md`, contando desde la carpeta de este archivo. En Claude Code, ignora esta línea.
 
@@ -212,7 +212,7 @@ EOF
 
 `## Tareas` del proyecto manda en etiquetas e idioma. Añade `--create-label` si la etiqueta no existe.
 
-Actualiza `history.md` en `TESTS_DIR`: fecha, zonas miradas, tiempos medidos, tareas creadas y lo descartado con su motivo. Termina con los enlaces y di que, con la PR hecha, `/factory:tests check <PR>` compara el antes y el después.
+Actualiza `history.md` en `TESTS_DIR`: fecha, zonas miradas, tiempos medidos, tareas creadas y lo descartado con su motivo. Termina con los enlaces y di que, con la PR hecha, `/factory:audit-tests check <PR>` compara el antes y el después.
 
 ## Comprobar un cambio
 
