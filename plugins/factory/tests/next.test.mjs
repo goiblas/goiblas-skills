@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { queueOf, queuesToShow, queueView } from "../scripts/lib/queue-view.mjs";
-import { awakeSince, canStillMove, createBatch, isFinished, isReviewing, isSuiteCut, markOf, stateOf, suiteDue, suitePending, toLaunch, update } from "../scripts/lib/queue.mjs";
+import { awakeSince, canStillMove, createBatch, isFinished, isReviewing, isSuiteCut, markOf, stateOf, suiteDue, suiteNeedsUser, suitePending, toLaunch, update } from "../scripts/lib/queue.mjs";
 
 const scripts = fileURLToPath(new URL("../scripts", import.meta.url));
 const NOW = "2026-01-01T10:00:00.000Z";
@@ -243,6 +243,14 @@ test("the color of a task tells what it is doing", () => {
   assert.equal(markOf({ state: "queued" }), null);
 });
 
+test("a full suite with failures only needs the user if they are not in tasks yet", () => {
+  assert.equal(suiteNeedsUser({ state: "fail", needsUser: false }), false);
+  assert.equal(suiteNeedsUser({ state: "fail", needsUser: true }), true);
+  assert.equal(suiteNeedsUser({ state: "fail" }), true, "without saying it, the user looks");
+  assert.equal(suiteNeedsUser({ state: "blocked", needsUser: false }), true);
+  assert.equal(suiteNeedsUser({ state: "pass" }), false);
+});
+
 test("after the queue is over, only what can still change is looked at", () => {
   assert.equal(canStillMove({ state: "waiting" }), true);
   assert.equal(canStillMove({ state: "waiting", gone: true, pr: 1 }), true, "the user can merge it by hand");
@@ -381,6 +389,30 @@ test("the queue opens the full suite at the end, and says how it went", () => {
   run("next.mjs", ["tick", second]);
   assert.equal(batch(second).suite.state, "cut");
   assert.ok(batch(second).finishedAt, "it does not hold the queue");
+});
+
+test("the space of a full suite is red only when it needs the user", () => {
+  const { run, set, batch, works, record, log } = setup();
+  for (const [extra, mark, text] of [
+    [{ needsUser: false }, "🟠", /con fallos, ya en tareas/],
+    [{ needsUser: true }, "🔴", /con fallos$/m],
+    [{}, "🔴", /con fallos$/m],
+  ]) {
+    const id = run("next.mjs", ["start", "--session", "main"], JSON.stringify(input({ finalSuite: true, tasks: [{ issue: 1, title: "Secreto" }] }))).stdout.match(/Queue (\S+)/)[1];
+    run("next.mjs", ["tick", id]);
+    works(batch(id).tasks[0].session);
+    record(batch(id).tasks[0].session, "review.merged", { pr: 11 });
+    run("next.mjs", ["tick", id]);
+    set({ spaces: [{ id: "s", name: "🔵 Suite completa · app", terminal: batch(id).suite.pane }] });
+    const done = (data) => run("next.mjs", ["suite-done", id, "--data", JSON.stringify({ result: "fail", failed: 1, created: 1, ...data })]);
+    assert.match(done({ needsUser: "no" }).stderr, /true or false/);
+    assert.equal(done(extra).stderr, "");
+    const renamed = log("herdr-app").filter(([, name]) => name === "space.rename").map(([, , options]) => JSON.parse(options).name);
+    assert.equal(renamed.at(-1), `${mark} Suite completa · app`);
+    set({});
+    run("next.mjs", ["tick", id]);
+    assert.match(run("next.mjs", ["status", id]).stdout, text);
+  }
 });
 
 test("a stopped session is noticed although its file has just been touched", () => {

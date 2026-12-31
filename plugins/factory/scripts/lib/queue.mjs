@@ -5,7 +5,7 @@
 
 export const STATES = ["queued", "running", "waiting", "merged", "closed", "failed", "skipped"];
 const FINAL = ["merged", "closed", "skipped"];
-export const MARKS = { running: "🔵", reviewing: "🟣", waiting: "🔴", failed: "⚫", merged: "🟢", closed: "⚪" };
+export const MARKS = { running: "🔵", reviewing: "🟣", waiting: "🔴", failed: "⚫", merged: "🟢", closed: "⚪", noted: "🟠" };
 const MAX_FAILURES = 2; // in a row: the cause is probably the same
 const MAX_HOURS = 24;
 const GAP_MS = 5 * 60_000; // it looks every minute: after this long, the Mac was asleep
@@ -198,6 +198,12 @@ export function suiteDue(batch, now) {
   if (!batch.finishedAt && toLaunch(batch).length > 0) return false;
   return (!batch.finishedAt && isFinished(batch)) || Date.parse(now) - Date.parse(lastMerge(batch)) >= SUITE_REST_MS;
 }
+
+/**
+ * Whether the user has something to do about a full suite. With failures, yes unless the session said
+ * that every one of them is already in a task that can be done without asking.
+ */
+export const suiteNeedsUser = ({ state, needsUser }) => ["blocked", "cut"].includes(state) || (state === "fail" && needsUser !== false);
 
 /** Whether the session with the full suite has ended without saying how it went. Same data as `stateOf`. */
 export function isSuiteCut({ pane, quietMinutes, launchedMinutes, awakeMinutes = Infinity }) {

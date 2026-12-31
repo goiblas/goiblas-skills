@@ -963,6 +963,7 @@ open -n "$(brew --prefix terminal-notifier)/terminal-notifier.app" --args -title
 - 🔴 te espera
 - ⚫ fallida
 - 🟢 fusionada y ⚪ cerrada, si la sesión sigue abierta
+- 🟠 la suite completa ha encontrado fallos, pero ya están en tareas y no te necesita. Si te necesita, 🔴
 
 Los colores siguen al día después de acabar la cola, mientras quede alguna esperándote y hasta 7 días. Si reinicias el Mac, dejan de actualizarse. Puedes cambiar el resto del nombre.
 

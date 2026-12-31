@@ -44,8 +44,8 @@ import { notify } from "./lib/notify.mjs";
 import { nudgeText } from "./lib/nudge.mjs";
 import { updatePanel } from "./lib/panel.mjs";
 import { dataDir } from "./lib/paths.mjs";
-import { awakeSince, canStillMove, createBatch, isFinished, isReviewing, isSuiteCut, markOf, MARKS, mergedSince, needsUser, stateOf, suiteDue, suitePending, toLaunch, update } from "./lib/queue.mjs";
-import { queueOf, queuesToShow, queueView, STOPS, SUITES } from "./lib/queue-view.mjs";
+import { awakeSince, canStillMove, createBatch, isFinished, isReviewing, isSuiteCut, markOf, MARKS, mergedSince, needsUser, stateOf, suiteDue, suiteNeedsUser, suitePending, toLaunch, update } from "./lib/queue.mjs";
+import { queueOf, queuesToShow, queueView, STOPS, suiteText } from "./lib/queue-view.mjs";
 import { noteFailures, openStore, recordEvent } from "./lib/store.mjs";
 import { isAsking, lastActivity } from "./lib/usage.mjs";
 
@@ -244,23 +244,24 @@ function recordSuite(db, batch, data) {
 
 /** Only what went wrong. While the queue goes on, its last notification says it. */
 function tellSuite(batch) {
-  const text = `Suite completa: ${SUITES[batch.suite.state]}`;
+  const text = `Suite completa: ${suiteText(batch.suite)}`;
   tell(batch, { title: text, body: batch.repo.split("/")[1], push: text, terminal: batch.suite.pane });
 }
 
 const RESULTS = ["pass", "fail", "blocked"];
 
-async function suiteDone(id, data) {
+async function suiteDone(id, { needsUser, ...data }) {
   if (!RESULTS.includes(data.result)) throw new Error(`result must be one of: ${RESULTS.join(", ")}`);
+  if (needsUser !== undefined && typeof needsUser !== "boolean") throw new Error("needsUser must be true or false");
   validateEvent("next.suite", data);
   const batch = change(id, (current) => {
     if (current.suite?.state !== "running") throw new Error("that queue has no full suite going");
-    return { ...current, suite: { ...current.suite, state: data.result } };
+    return { ...current, suite: { ...current.suite, state: data.result, ...(needsUser !== undefined && { needsUser }) } };
   });
   recordSuite(await openStore(), batch, data);
   if (data.result === "pass") return closeHerdr();
   try {
-    markSpaces({ [batch.suite.pane]: MARKS.waiting }, Object.values(MARKS));
+    markSpaces({ [batch.suite.pane]: suiteNeedsUser(batch.suite) ? MARKS.waiting : MARKS.noted }, Object.values(MARKS));
   } catch (error) {
     warn("color not changed in Herdr", error);
   }
@@ -282,7 +283,7 @@ function summary(batch) {
   return [
     `${batch.finishedAt ? "Terminada" : "En marcha"} · ${totals.join(" · ")}`,
     ...(batch.stopped ? [`No empieza más: ${STOPS[batch.stopped]}`] : []),
-    ...(batch.suite ? [`Suite completa: ${SUITES[batch.suite.state]}`] : []),
+    ...(batch.suite ? [`Suite completa: ${suiteText(batch.suite)}`] : []),
     "",
     ...batch.tasks.map((task) => {
       const link = task.pr ? `  https://github.com/${batch.repo}/pull/${task.pr}` : "";
@@ -482,7 +483,7 @@ async function tick(id) {
     }
   }
   if (batch.finishedAt && !before.finishedAt) {
-    const totals = `${countOf(batch, "merged")} fusionadas, ${countOf(batch, "waiting")} te esperan, ${countOf(batch, "failed")} fallidas${batch.suite && batch.suite.state !== "waiting" ? `. Suite completa ${SUITES[batch.suite.state]}` : ""}`;
+    const totals = `${countOf(batch, "merged")} fusionadas, ${countOf(batch, "waiting")} te esperan, ${countOf(batch, "failed")} fallidas${batch.suite && batch.suite.state !== "waiting" ? `. Suite completa ${suiteText(batch.suite)}` : ""}`;
     tell(batch, { title: "Cola terminada", body: totals, push: `cola terminada. ${totals}` });
     try {
       recordEvent(db, {
