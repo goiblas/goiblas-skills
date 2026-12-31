@@ -529,6 +529,8 @@ Flujo de trabajo por tareas, común a todos los proyectos. Crea tareas, las impl
 
 Prepara un proyecto. Lee el repo, deduce los checks, cuándo tiene que correr el CI, la limpieza y el despliegue, y te pregunta lo que no puede saber, sobre todo qué te importa en la revisión. También propone en qué tamaños de pantalla mirar cada parte, según lo que ve en el código. Enseña el texto y lo escribe en el `CLAUDE.md`, o en el `AGENTS.md` si es ahí donde tienes las reglas, solo si le dices que sí. No hace commit.
 
+Si los tests del proyecto tienen trampas, como datos que comparten o cosas que no se pueden lanzar a la vez, propone un `AGENTS.md` corto en su carpeta. Así no ocupan sitio en el archivo principal, y los agentes lo leen antes de tocar un test.
+
 Es opcional: sin configurar, el flujo usa valores por defecto. Se puede repetir para ponerlo al día.
 
 | Sección | Para qué |
@@ -652,7 +654,7 @@ repo → tipo → aclarar lo justo → duplicadas → BORRADOR (lo confirmas) �
 
 | Tipo | Etiqueta | Cuándo | Se acepta si |
 |------|----------|--------|--------------|
-| Bug | `type:bug` | Algo falla | Los pasos que fallaban ya funcionan y hay un test |
+| Bug | `type:bug` | Algo falla | Los pasos que fallaban ya funcionan, y se comprobó antes que fallaban |
 | Mejora | `type:feature` | Se sabe qué construir | Cada comportamiento se comprueba usando la app |
 | Técnica | `type:technical` | Refactor, dependencias, CI | Estado final comprobable, sin cambios para el usuario |
 | Rendimiento | `type:performance` | Carga, tamaño, velocidad | Una métrica pasa de X a Y |
@@ -691,6 +693,17 @@ Lleva una tarea hasta una rama lista para revisar. Claude lee el código y elige
 | `deep` | Varias soluciones posibles o mucho alcance | Tres planes en paralelo, se elige el mejor y se construye por fases |
 
 Antes de la PR hay una comprobación corta: ¿cumple la tarea? Al abrirla se lanza siempre `/factory:review`, que la revisa a fondo y decide si la fusiona.
+
+**Todo se comprueba, pero no todo deja un test.** Antes de escribir, mira qué está ya cubierto y elige la prueba más barata que se enteraría del fallo:
+
+- Un bug se reproduce antes de arreglarlo. Un refactor se compara con el código viejo. Lo que se ve o se pulsa se usa en el navegador.
+- Mientras trabaja, solo lanza los tests afectados. Puede usar tests y scripts temporales, y los borra al acabar.
+- **Un test se queda solo si** protege algo que importa o que se rompe con facilidad, y ningún otro se enteraría. En el nivel más rápido posible: unitarios de negocio, integración para lo que solo falla al juntar piezas y navegador para los flujos críticos.
+- Los que se quedan no usan esperas fijas ni comparten datos con otro archivo, para que no fallen a ratos.
+- Un test que hoy no puede pasar se marca como fallo esperado en vez de saltarlo: así avisa cuando ya se puede quitar la marca.
+- Terminar sin tests nuevos vale. La PR dice qué se comprobó, qué tests quedan y por qué, y qué no se pudo comprobar.
+
+La revisión usa el mismo criterio: no pide un test por costumbre, y propone quitar los nuevos que sobran. Si un proyecto quiere otra cosa, lo dice en su `## Implementación`.
 
 **Lo que no sabes del cambio.** Al terminar, un agente nuevo compara lo hecho con lo que pediste: la tarea, lo que has dicho tú y el plan, si lo hay. Solo cuenta lo que notarías al usar la app, y cada cosa sale una vez, en el panel y en la PR:
 

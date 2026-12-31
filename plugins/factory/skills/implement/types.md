@@ -4,7 +4,7 @@ Sin etiqueta de tipo, dedúcelo de la tarea y dilo.
 
 ## Bug (`type:bug`)
 
-Reproduce el fallo **antes** de tocar nada, con un test que falle por el motivo correcto. Si no consigues reproducirlo, no arregles a ciegas: di qué has probado y qué dato falta. En persistente, esa es la duda que va arriba.
+Reproduce el fallo **antes** de tocar nada, con un test, un script o la app, y que falle por el motivo correcto. Al terminar, repite lo mismo. El test se queda si el fallo puede volver y ningún otro lo detectaría. Si no consigues reproducirlo, no arregles a ciegas: di qué has probado y qué dato falta. En persistente, esa es la duda que va arriba.
 
 **Busca qué PR lo trajo**, con `git log -S` o `git blame` sobre la línea culpable y `gh pr list --state merged --search "<sha>"`. Si la encuentras, regístralo al terminar:
 
@@ -22,7 +22,7 @@ Cada criterio se comprueba usando la app, no solo con tests de funciones. Cubre 
 
 ## Técnica (`type:technical`)
 
-El usuario final no debe notar nada. Antes de empezar, asegúrate de que hay tests sobre lo que vas a mover. Si no los hay, escríbelos primero, en su propio commit, y comprueba que pasan con el código viejo.
+El usuario final no debe notar nada. Antes de empezar, mira qué tests cubren lo que vas a mover. Si no bastan, comprueba que se comporta igual: guarda lo que devuelve el código viejo con entradas variadas y compáralo con el nuevo. Puede ser un script temporal. Si esa parte importa o se rompe con facilidad, escribe un test que se quede, en su propio commit y antes del cambio, y comprueba que pasa con el código viejo.
 
 ## Rendimiento (`type:performance`)
 

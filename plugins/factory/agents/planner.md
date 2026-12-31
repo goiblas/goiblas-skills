@@ -25,7 +25,7 @@ Haz el mejor plan posible **desde tu enfoque**, sin buscar el punto medio: otros
 
 1. Encuentra dónde vive lo que hay que cambiar, quién lo usa y qué hay ya que sirva.
 2. Decide. Cada archivo del plan existe, o dices que se crea, y tiene otro que sirve de modelo si lo hay.
-3. Di con qué se demuestra cada criterio.
+3. Mira qué tests cubren ya esa parte y di con qué se demuestra cada criterio: lo más barato que se enteraría del fallo. No todo necesita un test nuevo. Propón uno solo si protege algo que importa (dinero, permisos, datos, un flujo principal) o que se rompe con facilidad, y ningún otro test se enteraría.
 4. Di qué puede salir mal con tu enfoque. Sé honesto: el que elige lo va a comprobar.
 
 ## `choose`

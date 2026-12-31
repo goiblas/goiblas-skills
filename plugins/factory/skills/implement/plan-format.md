@@ -6,7 +6,7 @@
 {
   "summary": "Añade el cupón al carrito",
   "approach": "El descuento se calcula en el servidor, con el mismo servicio que las ofertas",
-  "criteria": [{ "id": "AC1", "text": "El cupón se aplica a todos los productos", "proof": "test en cart.test.ts" }],
+  "criteria": [{ "id": "AC1", "text": "El cupón se aplica a todos los productos", "proof": "un caso más en cart.test.ts: es dinero" }],
   "files": [{ "path": "src/cart/total.ts", "action": "modify", "why": "Suma el descuento", "pattern": "src/cart/offers.ts" }],
   "phases": [{ "title": "Cálculo", "goal": "El total aplica el cupón", "files": ["src/cart/total.ts"], "done": "pnpm vitest run src/cart" }],
   "decisions": [{ "topic": "rounding", "question": "¿Redondeo por línea o por total?", "choice": "Por línea", "alternative": "Por total", "why": "Es lo que hacen las ofertas", "confidence": "high", "reversible": true }],
@@ -15,6 +15,7 @@
 ```
 
 - `action`: `create`, `modify` o `delete`. Comprueba que existen los archivos que no se crean.
+- `proof`: lo más barato que se enteraría del fallo: un test, un comando, una medida o usar la pantalla. Si es un test nuevo que se queda, di qué protege.
 - `phases`: al menos una. Van en orden, no en paralelo: trabajan sobre la misma carpeta. Sepáralas solo si una sola persona no tendría todo en la cabeza.
 - `confidence`: `high`, `medium` o `low`. `topic`: una etiqueta corta en inglés, sin datos de la tarea.
 
@@ -40,4 +41,4 @@
 
 `builder` es quién escribe y arregla el código, si no es el modelo de la sesión. Solo se usa en persistente: sale de un comando, no lo eliges tú.
 
-Pásala como objeto, no como texto. Devuelve `stop`, `reason`, `rounds`, `findings`, `criteria`, `checks`, `decisions`, `dependencies` y `outsidePlan`. Son los mismos nombres que usa `run.json`.
+Pásala como objeto, no como texto. Devuelve `stop`, `reason`, `rounds`, `findings`, `criteria`, `checks`, `decisions`, `dependencies`, `outsidePlan`, `tests` y `unchecked`. Son los mismos nombres que usa `run.json`.
