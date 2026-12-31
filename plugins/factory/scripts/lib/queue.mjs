@@ -17,6 +17,8 @@ const QUIET_AGAIN = 20; // it answered the nudge and went quiet once more
 const TOO_LONG = 45; // the nudge could not be sent. All of these leave the user knowing within the hour
 const BACK_TO_WORK = 15; // working this long after a nudge earns another one
 
+const QUIET_CLOSING = 10; // minutes. Closing installs and migrates, but it is short
+
 const SUITE_REST_MS = 15 * 60_000; // without a merge: the user often answers several PRs in a row
 const SUITE_QUIET = 90; // minutes. A whole suite writes nothing while it runs
 
@@ -132,6 +134,19 @@ export const needsUser = (task) => ["waiting", "failed"].includes(task.state);
 
 /** Whether a task can still change once its queue is over: its session is there, or its PR is open. */
 export const canStillMove = (task) => (task.state === "running" || needsUser(task)) && (!task.gone || Boolean(task.pr));
+
+/** Whether a task is over but nobody has checked yet that its session has closed. */
+export const isLeftOpen = (task) => ["merged", "closed"].includes(task.state) && Boolean(task.pane) && !task.wrapped;
+
+/**
+ * What to do with the session of a task that is over: `done`, `wait` or `nudge`. A `review.closed`
+ * means that it got to the end, also if it stays open on purpose. Same data as `stateOf`.
+ */
+export function closingOf({ events, pane, quietMinutes, awakeMinutes = Infinity }) {
+  if (pane === "gone" || events.some(({ type }) => type === "review.closed")) return "done";
+  if (pane === "blocked" || quietMinutes === null) return "wait";
+  return Math.min(quietMinutes, awakeMinutes) > QUIET_CLOSING ? "nudge" : "wait";
+}
 
 /** Since when the queue has been looking without a break, or null if it always has. */
 export function awakeSince(batch, now) {

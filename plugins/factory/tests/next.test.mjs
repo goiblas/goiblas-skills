@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { queueOf, queuesToShow, queueView } from "../scripts/lib/queue-view.mjs";
-import { awakeSince, canStillMove, createBatch, isFinished, isReviewing, isSuiteCut, markOf, stateOf, suiteDue, suiteNeedsUser, suitePending, toLaunch, update } from "../scripts/lib/queue.mjs";
+import { awakeSince, canStillMove, closingOf, createBatch, isFinished, isLeftOpen, isReviewing, isSuiteCut, markOf, stateOf, suiteDue, suiteNeedsUser, suitePending, toLaunch, update } from "../scripts/lib/queue.mjs";
 
 const scripts = fileURLToPath(new URL("../scripts", import.meta.url));
 const NOW = "2026-01-01T10:00:00.000Z";
@@ -243,6 +243,17 @@ test("the color of a task tells what it is doing", () => {
   assert.equal(markOf({ state: "queued" }), null);
 });
 
+test("a session that is over but never closed is told once", () => {
+  const look = (more) => closingOf({ events: [{ type: "review.merged" }], pane: "open", quietMinutes: 11, ...more });
+  assert.equal(look({}), "nudge");
+  assert.equal(look({ quietMinutes: 9 }), "wait", "it is still closing");
+  assert.equal(look({ awakeMinutes: 2 }), "wait", "the Mac was asleep");
+  assert.equal(look({ pane: "blocked" }), "wait", "nobody answers for the user");
+  assert.equal(look({ pane: "gone" }), "done");
+  assert.equal(look({ events: [{ type: "review.closed" }], quietMinutes: 500 }), "done", "open on purpose");
+  assert.deepEqual([{ state: "merged", pane: "t1" }, { state: "merged", pane: "t1", wrapped: true }, { state: "skipped" }, { state: "running", pane: "t1" }].map(isLeftOpen), [true, false, false, false]);
+});
+
 test("a full suite with failures only needs the user if they are not in tasks yet", () => {
   assert.equal(suiteNeedsUser({ state: "fail", needsUser: false }), false);
   assert.equal(suiteNeedsUser({ state: "fail", needsUser: true }), true);
@@ -458,6 +469,26 @@ test("the nudge is sent once, and it does not count as work", () => {
   run("next.mjs", ["tick", id]);
   assert.deepEqual([sent().length, task().state, task().nudges, task().nudge], [1, "running", 1, undefined]);
   assert.equal(log("terminal-notifier").length, 0);
+});
+
+test("a merged session left open is reminded once, also when the queue is over", () => {
+  const { id, run, sent, record, task, batch } = quietBatch(11);
+  record(task().session, "review.merged", { pr: 11 });
+  run("next.mjs", ["tick", id]);
+  assert.ok(batch(id).finishedAt);
+  assert.deepEqual([sent().length, task().state, task().wrapped], [1, "merged", true]);
+  assert.match(sent()[0][2], /close\.mjs session/);
+  assert.equal(sent()[0][2].includes("\n"), false);
+  run("next.mjs", ["follow", id]);
+  assert.equal(sent().length, 1);
+
+  const recent = quietBatch(2);
+  recent.record(recent.task().session, "review.merged", { pr: 11 });
+  recent.run("next.mjs", ["tick", recent.id]);
+  assert.deepEqual([recent.sent().length, recent.task().wrapped], [0, undefined]);
+  recent.works(recent.task().session, 1000, 12);
+  recent.run("next.mjs", ["follow", recent.id]);
+  assert.deepEqual([recent.sent().length, recent.task().wrapped], [1, true]);
 });
 
 test("a question is never answered with a nudge, and one that cannot be sent is tried again", () => {

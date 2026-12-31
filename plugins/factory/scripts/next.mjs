@@ -41,10 +41,10 @@ import { installMod, refreshMod, uninstallMod } from "./lib/herdr-mod.mjs";
 import { lock } from "./lib/lock.mjs";
 import { buildRuns } from "./lib/metrics.mjs";
 import { notify } from "./lib/notify.mjs";
-import { nudgeText } from "./lib/nudge.mjs";
+import { closingText, nudgeText } from "./lib/nudge.mjs";
 import { updatePanel } from "./lib/panel.mjs";
 import { dataDir } from "./lib/paths.mjs";
-import { awakeSince, canStillMove, createBatch, isFinished, isReviewing, isSuiteCut, markOf, MARKS, mergedSince, needsUser, stateOf, suiteDue, suiteNeedsUser, suitePending, toLaunch, update } from "./lib/queue.mjs";
+import { awakeSince, canStillMove, closingOf, createBatch, isFinished, isLeftOpen, isReviewing, isSuiteCut, markOf, MARKS, mergedSince, needsUser, stateOf, suiteDue, suiteNeedsUser, suitePending, toLaunch, update } from "./lib/queue.mjs";
 import { queueOf, queuesToShow, queueView, STOPS, suiteText } from "./lib/queue-view.mjs";
 import { noteFailures, openStore, recordEvent } from "./lib/store.mjs";
 import { isAsking, lastActivity } from "./lib/usage.mjs";
@@ -164,14 +164,17 @@ function sessionCommand(batch, session, name, skill) {
   return `claude ${flags} '/${skill}'`;
 }
 
+const eventsOf = (db, session) =>
+  db
+    .prepare("SELECT type, data FROM events WHERE session_id = ? AND type != 'agent.finished' ORDER BY id")
+    .all(session)
+    .map(({ type, data }) => ({ type, data: JSON.parse(data) }));
+
 /** What is known right now of a launched task. */
 function look(batch, task, db) {
   const session = sessionOf(task.session) ?? task.session;
   noteFailures(db, session);
-  const events = db
-    .prepare("SELECT type, data FROM events WHERE session_id = ? AND type != 'agent.finished' ORDER BY id")
-    .all(session)
-    .map(({ type, data }) => ({ type, data: JSON.parse(data) }));
+  const events = eventsOf(db, session);
   const pr = events.findLast((event) => event.data.pr && event.type.startsWith("review."))?.data.pr ?? task.pr;
   const live = pr ? JSON.parse(gh(["pr", "view", String(pr), "-R", batch.repo, "--json", "state"])).state : undefined;
   const last = lastActivity(session);
@@ -425,6 +428,34 @@ function nudge(batch, seen) {
   return { ...batch, tasks };
 }
 
+/** Tells a session that is over but never closed to finish closing. Once: the queue never closes it. */
+function wrapUp(batch, db) {
+  const awake = awakeSince(batch, now());
+  const tasks = batch.tasks.map((task) => {
+    if (!isLeftOpen(task)) return task;
+    try {
+      const session = sessionOf(task.session) ?? task.session;
+      const last = lastActivity(session);
+      const quietMinutes = last === null ? null : (Date.now() - last) / MINUTE;
+      const pane = paneState(task.pane);
+      const next = closingOf({
+        events: eventsOf(db, session),
+        // The same as in `look`: Herdr does not always see a question.
+        pane: pane === "open" && quietMinutes > 1 && isAsking(session) ? "blocked" : pane,
+        quietMinutes,
+        ...(awake && { awakeMinutes: (Date.now() - Date.parse(awake)) / MINUTE }),
+      });
+      if (next === "wait") return task;
+      if (next === "nudge") sendToPane(task.pane, closingText(Math.round(quietMinutes)));
+      return { ...task, wrapped: true };
+    } catch (error) {
+      warn(`#${task.issue} not told to close`, error); // the next look tries again
+      return task;
+    }
+  });
+  return { ...batch, tasks };
+}
+
 function lookAll(batch, tasks, db) {
   const seen = {};
   for (const task of tasks) {
@@ -443,7 +474,9 @@ async function follow(id) {
   change(id, (current) => {
     if (!current.finishedAt) return current;
     const seen = lookAll(current, current.tasks.filter(canStillMove), db);
-    return showMarks(moveSuite({ ...update(current, seen, now()), stopped: current.stopped }, db));
+    const next = wrapUp({ ...update(current, seen, now()), stopped: current.stopped }, db);
+    save(next); // the same as in `tick`: a message is never sent twice
+    return showMarks(moveSuite(next, db));
   });
 }
 
@@ -454,7 +487,7 @@ async function tick(id) {
     before = current;
     if (current.finishedAt) return current;
     const seen = lookAll(current, current.tasks.filter((item) => item.state === "running" || needsUser(item)), db);
-    let next = nudge(update(current, seen, now()), seen);
+    let next = wrapUp(nudge(update(current, seen, now()), seen), db);
     save(next); // a nudge is never sent twice, whatever happens next
     for (const task of toLaunch(next)) {
       try {
@@ -556,7 +589,7 @@ async function watch(id) {
   }
   for (;;) {
     const batch = read(id);
-    if (!batch.finishedAt || !(batch.tasks.some(canStillMove) || suitePending(batch)) || Date.now() - Date.parse(batch.finishedAt) > FOLLOW_LIMIT) break;
+    if (!batch.finishedAt || !(batch.tasks.some((task) => canStillMove(task) || isLeftOpen(task)) || suitePending(batch)) || Date.now() - Date.parse(batch.finishedAt) > FOLLOW_LIMIT) break;
     spawnSync(process.execPath, [fileURLToPath(import.meta.url), "follow", id], { stdio: "ignore", timeout: TICK_LIMIT });
     await sleep(POLL_MS);
   }

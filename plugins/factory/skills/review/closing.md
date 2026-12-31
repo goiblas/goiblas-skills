@@ -69,7 +69,9 @@ Las apunta en el temporizador del Mac, que abre una sesión nueva cuando toca. `
 
 Si sale con código 2, el temporizador no está instalado. No lo instales: di que las revisiones quedan solo en la PR y que se activa con `/factory:followup install`.
 
-## 4. Despedirse
+## 4. Despedirse y cerrar la sesión
+
+**La despedida y el comando van en el mismo mensaje:** escribe el texto entero y, justo debajo y sin terminar el turno, lanza `close.mjs session`. Un mensaje solo con la despedida termina el turno, y la sesión se queda abierta para siempre.
 
 ```
 ## PR #<N>: fusionada | cerrada
@@ -83,9 +85,7 @@ Si sale con código 2, el temporizador no está instalado. No lo instales: di qu
 **Local:** <al día | qué ha quedado sin limpiar y por qué>
 ```
 
-## 5. Cerrar la sesión
-
-La despedida tiene que estar ya escrita en el chat, entera. Solo si `problems` está vacío, el paso 2 ha ido bien y no hay nada que el usuario tenga que contestar. Es siempre lo último que haces:
+El comando, si `problems` está vacío, el paso 2 ha ido bien y no hay nada que el usuario tenga que contestar:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/close.mjs" session --session "${CLAUDE_SESSION_ID}" --repo <REPO> --pr <PR> --data '{"install":"done","migrations":"none","problems":0}'
@@ -93,7 +93,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/close.mjs" session --session "${CLAUDE_SESSI
 
 `install` y `migrations` son `done`, `none` (no hacía falta), `skipped` (no te has atrevido) o `failed`. `problems` es cuántas cosas han quedado sin limpiar.
 
-**Si no se puede cerrar,** lánzalo igual con `--keep`: apunta cómo ha ido y deja la sesión abierta.
+**Si no se cumple algo de eso,** lánzalo igual, también en ese mismo mensaje, con `--keep`: apunta cómo ha ido y deja la sesión abierta.
 
 Dentro de Herdr, cierra el panel unos segundos después, y con él esta sesión de Claude. Fuera de Herdr solo lo apunta. Se puede volver a abrir con `claude --resume`.
 
