@@ -110,6 +110,8 @@ Apunta con qué código exacto ha pasado cada uno y no lo repite mientras no cam
 
 Los que `## Implementación` marque como **lentos** van aparte, en `SLOW_CHECKS`: el revisor lanza solo los archivos que le hagan falta. Enteros se pasan una vez, en la fase 4, o al final de la cola si la tarea se implementó con `--suite-later`.
 
+`TESTED` son los archivos lentos que ya han pasado enteros en `headRefOid`, si la PR se ha implementado en esta sesión: con qué comando y con la app en desarrollo o compilada. Solo lo que hayas visto en la salida, con el mismo código que tiene la PR. Sin ninguno, no lo pases. Es un hecho, no una opinión: no añadas nada más.
+
 `HAS_CI` es si el repo tiene CI que se ejecute solo en las PR: mira el `on:` de sus workflows. Si `## CI` dice que corre en otro momento, como al publicar, es `false` y valen los checks locales.
 
 `BASE_SHA` es `git -C "<COPY>" merge-base HEAD origin/<BASE>`. `REVIEW_DIR` es la carpeta que devuelve este comando, ya creada. Ahí van `review.json` y las capturas, nunca en el repo:
@@ -144,7 +146,7 @@ EOF
 
 ## Fase 2 — Revisar
 
-Lanza `factory:pr-reviewer` con `COPY`, `BASE_SHA`, la tarea, los checks, `SLOW_CHECKS` y `PROJECT_RULES`. **Guarda su ID.** No le cuentes por qué está hecho así ni lo que tú crees que falla.
+Lanza `factory:pr-reviewer` con `COPY`, `BASE_SHA`, la tarea, los checks, `SLOW_CHECKS`, `TESTED` y `PROJECT_RULES`. **Guarda su ID.** No le cuentes por qué está hecho así ni lo que tú crees que falla.
 
 Él elige las pruebas según el riesgo del cambio y lo dice en su informe.
 
@@ -188,6 +190,7 @@ Contesta al **mismo revisor** con `SendMessage` y su ID:
 RONDA <n>. La copia está en <sha>.
 F1: arreglado en <sha>.
 F2: no estoy de acuerdo. <hecho que lo demuestra>
+TESTED: <archivos lentos que has pasado enteros en ese sha y en qué modo, o quita la línea>
 ```
 
 Él comprueba cada arreglo y contesta a cada desacuerdo: lo retira o lo demuestra. **Un desacuerdo se habla dos veces como mucho.** Si sigue, queda como `disputed` y lo decide el usuario.

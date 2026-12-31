@@ -581,6 +581,7 @@ La primera vez pide confiar en un hook: es el que apunta cuándo una tarea se pa
 - **No se repite lo que ya pasó.** Si el código es el mismo, contesta al momento, aunque pasara en otra carpeta o en otra fase. Cuentan los archivos sin commitear. Un check que falló se repite siempre.
 - **Sin CI en la PR, la revisión solo fusiona si consta** que cada check pasó en ese commit. No basta con que Claude diga que ha pasado.
 - **Los lentos, una vez.** Los que marques así en `## Implementación` se pasan enteros al final, justo antes de fusionar. En cada ronda, solo sus archivos relacionados con el cambio. En las tareas de una cola, ni siquiera ahí: van al vaciarse la cola.
+- **Los archivos de tests lentos ya pasados** se le dicen al siguiente agente, con el commit y si la app iba en desarrollo o compilada, para que no los lance otra vez con el mismo código. Puede repetirlos si duda del resultado. No cuentan para fusionar: eso sigue siendo lo apuntado.
 - Lo que git ignora no cuenta como código. Si cambias el `.env` o la base de datos y quieres repetir un check, es `--force`.
 
 **Cuándo corre el CI lo dice cada proyecto**, en `## CI`. La idea es que los checks locales basten para fusionar, y que el CI completo corra donde importa y frene si falla:
